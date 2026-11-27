@@ -573,7 +573,7 @@ nvim/.config/nvim/
 2. `user/init.lua` → `options.lua`, `keymaps.lua`
 3. `user/plugins.lua` → lazy.nvim initialises, installs missing plugins, and loads startup plugins (colorscheme and Treesitter)
 4. Treesitter registers its `FileType` autocmd during startup; other plugins load from their `event`, `cmd`, `keys`, or module trigger
-5. When a file is opened: the LSP group loads on `BufReadPre` → `FileType` attaches Treesitter → clients attach asynchronously → `LspAttach` registers keymaps, hints, and format-on-save
+5. When a file is opened: `FileType` attaches Treesitter → the file is drawn → the LSP group and gitsigns load on `VeryLazy` → clients attach asynchronously → `LspAttach` registers keymaps, hints, and format-on-save
 
 ---
 
@@ -597,7 +597,7 @@ Common lazy-load triggers:
 |-------|---------|
 | `event = "InsertEnter"` | Load when entering insert mode (common for completion) |
 | `event = "VeryLazy"` | Load after UI, ~100ms after startup |
-| `event = { "BufReadPre", "BufNewFile" }` | Load before reading any file — used by the LSP stack |
+| `event = { "BufReadPre", "BufNewFile" }` | Load before reading any file — used by indent-blankline |
 | `ft = "go"` | Load only for Go files |
 | `cmd = "NvimTreeToggle"` | Load when this command is first run |
 | `lazy = false` | Load immediately at startup — required by the current nvim-treesitter main branch |
@@ -666,15 +666,15 @@ Current ownership is deliberate: Ruff formats and lints Python while ty provides
 
 ### How LSP loads when you open a file
 
-The entire LSP stack (nvim-lspconfig + none-ls) is set to `event = { "BufReadPre", "BufNewFile" }`. Here's what happens the moment you open e.g. a Go file:
+The entire LSP stack (nvim-lspconfig + none-ls) is set to `event = "VeryLazy"`, so it loads just after the first paint instead of ahead of the file (it cost ~12 ms there, and everything it produces arrives asynchronously anyway). Here's what happens when you open e.g. a Go file:
 
-1. **`BufReadPre` fires** — lazy.nvim sees the event and loads the LSP plugin group.
-2. **`config =` callbacks run** — `servers.lua` is called, which runs `vim.lsp.config(server, opts)` and `vim.lsp.enable(server)` for every server in its list (including `gopls`).
+1. **The file is drawn, then `VeryLazy` fires** — lazy.nvim loads the LSP plugin group. In a session that is already running the group is loaded, so step 3 happens on `FileType`.
+2. **`config =` callbacks run** — `servers.lua` is called, which runs `vim.lsp.config(server, opts)` and `vim.lsp.enable(server)` for every server in its list (including `gopls`). `vim.lsp.enable` re-fires `FileType` for buffers that are already open, which is what attaches the file given on the command line.
 3. **Server starts asynchronously** — `vim.lsp.enable` launches the server binary (resolved from `PATH` via the mise shim dir) in the background. Neovim is never blocked; you can type immediately.
 4. **`LspAttach` fires** (once the server is ready) — `handlers.lua`'s autocmd registers buffer-local keymaps and enables inlay hints for that buffer.
 5. **none-ls attaches where sources apply** — the central `LspAttach` handler keeps one `BufWritePre` autocmd and the formatter selector prefers an available none-ls source.
 
-Any perceived delay after opening a file comes primarily from the language server starting and indexing the project. The LSP plugin group loads on `BufReadPre`, while heavy test and coverage adapters stay unloaded until their mappings or commands are used.
+Any perceived delay after opening a file comes primarily from the language server starting and indexing the project. The LSP plugin group loads on `VeryLazy`, while heavy test and coverage adapters stay unloaded until their mappings or commands are used.
 
 ### How treesitter loads when you open a file
 

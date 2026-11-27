@@ -101,7 +101,10 @@ return require("lazy").setup({
 	{ "tpope/vim-fugitive", cmd = { "Git", "G" } },
 	{
 		"lewis6991/gitsigns.nvim",
-		event = "BufReadPre",
+		-- After the first paint, not BufReadPre: its signs come from an async
+		-- git call anyway, so loading it (~4 ms) ahead of the file only delayed
+		-- the file. setup() attaches to buffers that are already open.
+		event = "VeryLazy",
 		config = function() require("user.gitsigns") end,
 	},
 
@@ -143,7 +146,11 @@ return require("lazy").setup({
 	-- configs run (it would otherwise only load on InsertEnter via nvim-cmp).
 	{
 		"neovim/nvim-lspconfig",
-		event = { "BufReadPre", "BufNewFile" },
+		-- After the first paint, not BufReadPre: this group (lspconfig, none-ls,
+		-- fidget) took ~12 ms to load before the file could be drawn, and
+		-- everything it produces arrives asynchronously regardless. vim.lsp.enable
+		-- and none-ls both attach to buffers that are already open.
+		event = "VeryLazy",
 		dependencies = {
 			{ "nvimtools/none-ls.nvim", dependencies = "nvimtools/none-ls-extras.nvim" },
 			"hrsh7th/cmp-nvim-lsp",
