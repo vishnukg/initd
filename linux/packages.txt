@@ -53,6 +53,9 @@ kitty
 # from RPM Fusion, including migration from Fedora's restricted driver.
 pulseaudio-utils
 pavucontrol
+# MPRIS media control: hyprland media keys, hyprlock now-playing label, and
+# idle.sh's media-playing suspend guard.
+playerctl
 brightnessctl
 btop
 lsof

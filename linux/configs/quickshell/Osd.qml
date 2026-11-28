@@ -63,7 +63,7 @@ PanelWindow {
             Text {
                 anchors.verticalCenter: parent.verticalCenter
                 text: osd.glyph
-                color: osd.muted ? Theme.textDim : Theme.accent
+                color: osd.muted ? Theme.textDim : Theme.text
                 font.family: "FiraCode Nerd Font"
                 font.pixelSize: 24
             }
@@ -81,8 +81,8 @@ PanelWindow {
                     width: parent.width * Math.max(0, Math.min(1, osd.value))
                     height: parent.height
                     radius: 3
-                    color: osd.muted ? Theme.textDim : Theme.accent
-                    Behavior on width { NumberAnimation { duration: 90 } }
+                    color: osd.muted ? Theme.textDim : Theme.text
+                    Behavior on width { NumberAnimation { duration: 90; easing.type: Easing.OutCubic } }
                 }
             }
 

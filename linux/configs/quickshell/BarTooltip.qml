@@ -56,9 +56,9 @@ Scope {
             y: root.gap
             width: parent.width
             height: parent.height - root.gap
-            implicitWidth: column.implicitWidth + 22
+            implicitWidth: column.implicitWidth + 24
             implicitHeight: column.implicitHeight + 16
-            radius: 10
+            radius: 12
             color: Theme.menu
             border.width: 1
             border.color: "#24ffffff"

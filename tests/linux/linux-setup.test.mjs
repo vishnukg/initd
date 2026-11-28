@@ -545,7 +545,7 @@ install_queued_packages
     const calls = fs.readFileSync(path.join(f.home, 'dnf-calls'), 'utf8').trim().split('\n');
     const installs = calls.filter(call => call.startsWith('dnf install -y --setopt'));
     assert.equal(installs.length, 1, calls.join('\n'));
-    for (const pkg of ['hyprland', 'kitty', 'fish', '@c-development', 'ffmpeg-free', 'gh', '1password',
+    for (const pkg of ['hyprland', 'kitty', 'playerctl', 'fish', '@c-development', 'ffmpeg-free', 'gh', '1password',
         'brave-browser', 'docker-ce', 'docker-compose-plugin']) {
         assert.ok(installs[0].split(' ').includes(pkg), `${pkg} missing from: ${installs[0]}`);
     }

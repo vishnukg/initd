@@ -1,10 +1,9 @@
 import QtQuick
 import QtQuick.Layouts
 
-// One row in a bar dropdown: icon · label · dim tag · checkmark. Used by
-// AudioMenu (quick settings' pages have their own ListRow).
-// Rows that are a readout rather than a choice set `interactive: false`, which
-// drops the hover highlight and the pointer cursor with it.
+// One row in a bar dropdown: elevated glass card matching DockerMenu.qml with
+// icon · label · pill tag · checkmark. Used by AudioMenu (quick settings pages
+// have their own ListRow).
 Item {
     id: root
 
@@ -15,12 +14,18 @@ Item {
     property bool interactive: true
     signal activated()
 
-    height: 34
+    height: 48
 
     Rectangle {
         anchors.fill: parent
-        radius: 7
-        color: rowHover.hovered ? "#18ffffff" : "transparent"
+        radius: 11
+        color: root.checked
+            ? (rowHover.hovered ? "#2bffffff" : "#20ffffff")
+            : (rowHover.hovered ? "#16ffffff" : "#0bffffff")
+        border.width: 1
+        border.color: root.checked
+            ? "#42ffffff"
+            : (rowHover.hovered ? "#1effffff" : "#10ffffff")
 
         Behavior on color {
             ColorAnimation { duration: 100 }
@@ -30,18 +35,18 @@ Item {
     RowLayout {
         anchors {
             fill: parent
-            leftMargin: 10
-            rightMargin: 10
+            leftMargin: 11
+            rightMargin: 11
         }
-        spacing: 9
+        spacing: 10
 
         Text {
-            Layout.preferredWidth: 18
+            Layout.preferredWidth: 22
             horizontalAlignment: Text.AlignHCenter
             text: root.icon
-            color: root.checked ? Theme.accent : Theme.textMuted
+            color: root.checked ? Theme.text : Theme.textMuted
             font.family: "FiraCode Nerd Font"
-            font.pixelSize: 16
+            font.pixelSize: 19
         }
 
         Text {
@@ -50,26 +55,36 @@ Item {
             color: root.checked ? Theme.text : Theme.textMuted
             elide: Text.ElideRight
             font.family: "Inter"
-            font.pixelSize: 14
+            font.pixelSize: 15
             font.weight: root.checked ? Font.DemiBold : Font.Medium
         }
 
-        Text {
+        Rectangle {
             visible: root.tag !== ""
-            text: root.tag
-            color: Theme.textDim
-            font.family: "Inter"
-            font.pixelSize: 11
-            font.weight: Font.DemiBold
+            implicitWidth: tagLabel.implicitWidth + 14
+            implicitHeight: 22
+            radius: 11
+            color: root.checked ? "#22ffffff" : "#12ffffff"
+
+            Text {
+                id: tagLabel
+                anchors.centerIn: parent
+                text: root.tag
+                color: root.checked ? Theme.text : Theme.textDim
+                font.family: "Inter"
+                font.pixelSize: 12
+                font.weight: Font.DemiBold
+            }
         }
 
         Text {
-            Layout.preferredWidth: 14
+            visible: root.checked
+            Layout.preferredWidth: 18
             horizontalAlignment: Text.AlignHCenter
-            text: root.checked ? "󰄬" : ""
-            color: Theme.accent
+            text: "\u{f012c}"
+            color: Theme.text
             font.family: "FiraCode Nerd Font"
-            font.pixelSize: 14
+            font.pixelSize: 17
         }
     }
 

@@ -38,7 +38,7 @@ export const DEFAULT_THEME = {
     textDim: '#656a78',
     textDisabled: '#52566a',
     surface: '#14161d',
-    bar: '#b30b0c10',
+    bar: '#660b0c10',
     menu: '#f20d0e12',
     good: '#8fd6b8',
     warn: '#e8b87a',
@@ -77,7 +77,7 @@ export function parseMatugen(text) {
 }
 
 // Material roles -> the desktop's roles. The bar and menus keep their
-// translucency (70% / 95%) over the wallpaper-tinted surface.
+// translucency (40% / 95%) over the wallpaper-tinted surface.
 export function themeFromScheme(scheme) {
     const take = (role, fallback) => (scheme[role] && HEX.test(scheme[role]) ? scheme[role] : fallback);
     const surface = take('surface_container_low', take('surface', DEFAULT_THEME.surface));
@@ -90,7 +90,7 @@ export function themeFromScheme(scheme) {
         textDim: take('outline', DEFAULT_THEME.textDim),
         textDisabled: take('outline_variant', DEFAULT_THEME.textDisabled),
         surface,
-        bar: '#b3' + deep.slice(1),
+        bar: '#66' + deep.slice(1),
         menu: '#f2' + surface.slice(1),
         good: DEFAULT_THEME.good,
         warn: DEFAULT_THEME.warn,

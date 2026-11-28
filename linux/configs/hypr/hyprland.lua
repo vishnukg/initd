@@ -29,6 +29,7 @@ do
     end
 end
 hl.env("XCURSOR_SIZE", "30")
+hl.env("HYPRCURSOR_SIZE", "30")
 hl.env("XCURSOR_THEME", cursor_theme)
 
 -- Qt apps (EasyEffects, Media Writer) follow the GTK theme the way Omarchy 4
@@ -58,20 +59,6 @@ hl.env("NO_AT_BRIDGE", "1")
 -- shape. Read when each app starts; exported in session_vars below so apps
 -- started by D-Bus and systemd get it too. Takes effect from the next login.
 hl.env("FREETYPE_PROPERTIES", "cff:no-stem-darkening=0 autofitter:no-stem-darkening=0")
-
--- No realtime scheduling for the compositor. Since 0.57, Hyprland asks rtkit
--- for SCHED_RR and in exchange accepts RLIMIT_RTTIME at rtkit's
--- RTTimeUSecMax: 150 ms soft / 200 ms hard of CPU without blocking. Hotplugging
--- the Dell U2725QE (4K@120 over USB-C) overran it: the kernel SIGKILLed
--- Hyprland in the middle of bringing the output up, so there was no core and no
--- crash report, and start-hyprland restarted it in safe mode. The SIGXCPU
--- handler at the soft limit never ran ("Realtime budget exceeded" was never
--- logged), so the time was spent where a signal cannot land. Startup with the
--- monitor already attached survived only because realtime is requested after
--- the first modeset. Hyprland reads this once at startup, after the config is
--- parsed, so it takes effect from the next login; it restores 0.56's normal
--- scheduling.
-hl.env("HYPRLAND_NO_RT", "1")
 
 -- ── Monitors ──────────────────────────────────────────────────────────────────
 -- Wayland replaces the whole autorandr/xsettingsd/Xft.dpi machinery with
@@ -113,9 +100,19 @@ hl.config({
             tap_to_click = true,
         },
     },
-    -- The cursor hides while typing and comes back on the first movement.
+    -- The cursor hides while typing or after 5 s idle and comes back on movement.
     cursor = {
         hide_on_key_press = true,
+        inactive_timeout = 5,
+    },
+
+    -- Effortless 3-finger touchpad workspace swipes: shorter throw and faster
+    -- flick commit so switching feels like macOS Spaces.
+    gestures = {
+        workspace_swipe_distance = 260,
+        workspace_swipe_cancel_ratio = 0.25,
+        workspace_swipe_min_speed_to_force = 15,
+        workspace_swipe_create_new = true,
     },
 })
 
@@ -157,12 +154,19 @@ hl.on("hyprland.start", function()
     -- non-Wayland session, and Chromium/Brave then picked XWayland. Once the
     -- package puts the target where systemd looks, the service and the
     -- start line can go.
+    -- dbus-update-activation-environment --systemd updates both D-Bus and the
+    -- systemd user manager in one call. On a clean login, graphical-session
+    -- (and its PartOf= services) were stopped on the previous exit, so starting
+    -- initd-hyprland-session.service starts hyprmoncfgd and Quickshell once
+    -- with the fresh env. Only if the unit is still active (e.g. after a crash
+    -- that skipped Hyprland's shutdown stop) do we restart them explicitly.
     hl.exec_cmd("sh -c '"
         .. "dbus-update-activation-environment --systemd " .. session_vars
-        .. " && systemctl --user import-environment " .. session_vars
-        .. " && systemctl --user start initd-hyprland-session.service"
-        .. " && systemctl --user restart hyprmoncfgd.service"
-        .. " && systemctl --user restart initd-quickshell.service'")
+        .. " && if systemctl --user is-active --quiet initd-hyprland-session.service; then"
+        .. " systemctl --user restart hyprmoncfgd.service initd-quickshell.service;"
+        .. " else"
+        .. " systemctl --user start initd-hyprland-session.service;"
+        .. " fi'")
 
     -- Polkit auth agent (GNOME ships its own inside gnome-shell; Hyprland needs
     -- one): the password prompt for pkexec, 1Password's system unlock and the
@@ -172,8 +176,16 @@ hl.on("hyprland.start", function()
 
     hl.exec_cmd("hypridle")
     -- The wallpaper link (and the theme files) must exist before hyprpaper
-    -- reads hyprpaper.conf; `ensure` is a no-op when they do.
-    hl.exec_cmd("sh -c 'node ~/.config/wallpaper.mjs ensure; exec hyprpaper'")
+    -- reads hyprpaper.conf. Guard with a cheap shell check so normal logins
+    -- launch hyprpaper directly without paying mise + Node startup first.
+    hl.exec_cmd("sh -c '"
+        .. "[ -e \"$HOME/.local/state/initd/wallpaper\" ]"
+        .. " && [ -f \"$HOME/.local/state/initd/theme.json\" ]"
+        .. " && [ -f \"$HOME/.local/state/initd/rofi.rasi\" ]"
+        .. " && [ -f \"$HOME/.local/state/initd/hyprlock.conf\" ]"
+        .. " && [ -f \"$HOME/.config/gtk-3.0/gtk.css\" ]"
+        .. " || node \"$HOME/.config/wallpaper.mjs\" ensure;"
+        .. " exec hyprpaper'")
     hl.exec_cmd("nm-applet")
     -- blueman-applet runs headless (linux/setup.sh disables its StatusIcon
     -- plugin): the bar draws Bluetooth itself, and the applet stays only as
@@ -195,6 +207,10 @@ hl.bind("XF86AudioRaiseVolume",  hl.dsp.exec_cmd("pactl set-sink-volume @DEFAULT
 hl.bind("XF86AudioLowerVolume",  hl.dsp.exec_cmd("pactl set-sink-volume @DEFAULT_SINK@ -5%"),   { locked = true, repeating = true })
 hl.bind("XF86AudioMute",         hl.dsp.exec_cmd("pactl set-sink-mute @DEFAULT_SINK@ toggle"),  { locked = true })
 hl.bind("XF86AudioMicMute",      hl.dsp.exec_cmd("pactl set-source-mute @DEFAULT_SOURCE@ toggle"), { locked = true })
+hl.bind("XF86AudioPlay",         hl.dsp.exec_cmd("playerctl play-pause"), { locked = true })
+hl.bind("XF86AudioPause",        hl.dsp.exec_cmd("playerctl play-pause"), { locked = true })
+hl.bind("XF86AudioNext",         hl.dsp.exec_cmd("playerctl next"),       { locked = true })
+hl.bind("XF86AudioPrev",         hl.dsp.exec_cmd("playerctl previous"),   { locked = true })
 -- Brightness follows the FOCUSED monitor (linux/scripts/brightness.sh, linked
 -- to ~/.config/brightness.sh): brightnessctl for the laptop panel, DDC/CI via
 -- ddcutil for an external monitor -- so in clamshell mode the keys reach the
@@ -328,6 +344,11 @@ for i = 1, 10 do
     hl.bind(mod .. " + SHIFT + " .. key, hl.dsp.window.move({ workspace = i, follow = false }))
 end
 
+-- Scratchpad overlay workspace: one keystroke to pull down quick notes/tools
+-- without disturbing workspaces 1..10.
+hl.bind(mod .. " + grave",         hl.dsp.workspace.toggle_special("scratch"))
+hl.bind(mod .. " + SHIFT + grave", hl.dsp.window.move({ workspace = "special:scratch", follow = false }))
+
 -- ── Reload / exit ─────────────────────────────────────────────────────────────
 -- Hyprland reloads config live, monitor rules included, so i3's "reload",
 -- "restart" and "re-apply layout" keys collapsed into this one. hyprmoncfgd
@@ -355,18 +376,15 @@ hl.config({
     -- gaps_in is per-side, so 5 gives i3's 10px between windows; the outer gap
     -- grew from i3's 4 to 14 to let the rounded corners and blur breathe.
     general = {
-        gaps_in = 5,
+        gaps_in = 6,
         gaps_out = 14,
-        -- Focus is a border on the focused window only, in the theme's blue
-        -- (DEFAULT_THEME.accent in linux/scripts/theme.mjs). Inactive windows
-        -- keep a fully transparent border of the same size, so nothing shifts
-        -- when focus moves. It replaced dim_inactive (2026-11-09): dimming every
-        -- unfocused window made each focus change a brightness dip across the
-        -- screen, which was more distracting than it was informative.
+        -- Soft pastel sky-blue -> mint-green specular rim on the focused window
+        -- (low brightness via translucency) and a whisper-faint hairline on
+        -- inactive windows so splits stay calm and refined.
         border_size = 2,
         col = {
-            active_border = "rgb(8fb7e8)",
-            inactive_border = "rgba(00000000)",
+            active_border = { colors = { "rgba(a6ccf45c)", "rgba(8fd6b83c)" }, angle = 45 },
+            inactive_border = "rgba(ffffff0f)",
         },
         layout = "dwindle",
         resize_on_border = true,
@@ -386,21 +404,30 @@ hl.config({
 
     group = {
         col = {
-            border_active = "rgba(ffffff14)",
-            border_inactive = "rgba(ffffff0a)",
+            -- Same soft pastel blue -> mint focus rim as general.col above.
+            border_active = { colors = { "rgba(a6ccf45c)", "rgba(8fd6b83c)" }, angle = 45 },
+            border_inactive = "rgba(ffffff0f)",
         },
         groupbar = {
             font_family = "Inter",
             font_size = 11,
-            -- The theme's blue (DEFAULT_THEME in linux/scripts/theme.mjs) for the
-            -- active tab, a flat dark for the rest, no gradient: the tab bar
-            -- then matches the bar and quick settings instead of the old green.
+            font_weight_active = "semibold",
+            height = 22,
+            rounding = 8,
+            indicator_height = 0,
+            gaps_in = 4,
+            gaps_out = 4,
+            keep_upper_gap = true,
+            text_padding = 8,
+            -- Pill-style tabs matching Quickshell instead of flat full-bleed
+            -- bars; subtle translucent blue for active, dark glass for inactive.
             gradients = false,
             col = {
-                active = "rgb(8fb7e8)",
-                inactive = "rgb(1d202b)",
+                active = "rgba(a6c5e840)",
+                inactive = "rgba(1d202b99)",
             },
             text_color = "rgb(ececf1)",
+            text_color_inactive = "rgb(aeb4c3)",
         },
     },
 
@@ -421,33 +448,40 @@ hl.config({
             enabled = true,
             size = 8,
             -- Each pass is a full-screen sample of a 2560x1600 buffer, and this
-            -- is a Wildcat Lake iGPU sharing system memory. The third pass costs
-            -- a full pass worth of bandwidth to widen an already 8px radius by an
-            -- amount that is not visible at this size; two passes look the same
-            -- and leave more headroom for everything compositing on top.
+            -- is a Wildcat Lake iGPU sharing system memory. Two passes look the
+            -- same as three and leave more headroom.
             passes = 2,
+            -- Subtle frosted-glass vibrancy and micro-grain: applies only to
+            -- layers (bar, dropdowns, Quick Settings, rofi) because app windows
+            -- are excluded via no-blur-apps below.
+            vibrancy = 0.16,
+            vibrancy_darkness = 0.2,
+            noise = 0.01,
+            brightness = 0.95,
             ignore_opacity = true,
             new_optimizations = true,
-            -- Floating windows (dialogs, popups) blur the cached wallpaper instead
-            -- of re-sampling the tiled windows under them every frame — the same
-            -- cache tiled windows already use. Tiled windows sit on the wallpaper
-            -- anyway, so only overlapping floats look different.
+            -- Blur the cached wallpaper instead of re-sampling live windows
+            -- underneath on every frame (benefits translucent layers too).
             xray = true,
-            -- Right-click menus and dropdowns get the same frosted glass as
-            -- the windows they belong to; they exist only while open.
-            popups = true,
+            -- Off globally: app windows are opaque (no-blur-apps below), so
+            -- GTK popovers and app menus should not pull a 4K blur pass on this
+            -- iGPU. Quickshell bar popups opt in via blur_popups on its rule.
+            popups = false,
         },
-        -- No dimming: the active border carries focus (see general.border_size),
-        -- and a brightness change on every focus switch was distracting.
+        -- No dimming on normal focus changes: the active border carries focus.
+        -- Gently dim behind modal dialogs and the launcher (rofi) for depth.
         dim_inactive = false,
-        -- A wide, soft drop shadow lifts windows off the wallpaper. Same on
-        -- every window: the active border is the only focus cue.
+        dim_modal = true,
+        dim_around = 0.22,
+        -- Wide, soft drop shadow lifts floating dialogs/popups off the desktop;
+        -- tiled windows disable shadows via no-shadow-tiled below to save GPU
+        -- shader work on 95% of frames.
         shadow = {
             enabled = true,
-            range = 20,
+            range = 22,
             render_power = 3,
-            color = "rgba(00000066)",
-            color_inactive = "rgba(00000066)",
+            color = "rgba(00000055)",
+            color_inactive = "rgba(00000055)",
         },
         -- Off: it samples the framebuffer again on every frame of a move or
         -- resize, which is exactly when the compositor is already busiest, and
@@ -464,8 +498,16 @@ hl.config({
 
     misc = {
         font_family = "Inter",
+        force_default_wallpaper = 0,
         disable_hyprland_logo = true,
         disable_splash_rendering = true,
+        -- Smoothly interpolate manual resizes ($mod+r) and mouse-dragged
+        -- window rearrangements instead of snapping between positions.
+        animate_manual_resizes = true,
+        animate_mouse_windowdragging = true,
+        -- Safety net: if hypridle ever exits while DPMS is off, pressing any
+        -- key still wakes the display directly from the compositor.
+        key_press_enables_dpms = true,
         -- Let a new hyprlock take over a session whose lock client died or
         -- lost its surfaces (an output vanishing mid-lock, as the external
         -- monitor's USB-C link does on resume). Without it the only way out
@@ -473,6 +515,11 @@ hl.config({
         -- this only permits another lock client to claim it. Recovery from a
         -- TTY is in docs/linux-monitors.md.
         allow_session_lock_restore = true,
+    },
+
+    ecosystem = {
+        no_update_news = true,
+        no_donation_nag = true,
     },
 
     -- Fullscreen surfaces scan out straight to the display, skipping the composite
@@ -509,74 +556,123 @@ hl.window_rule({
     no_blur = true,
 })
 
--- Ghostty, the dev box terminal: fully opaque with no blur behind it, so every
--- keystroke echo is one plain surface update rather than a blurred composite of
--- a 4K frame on this iGPU. `opaque` also tells Hyprland nothing under it needs
--- drawing, whatever alpha the client reports.
+-- Skip drop shadows on tiled windows (keep them on floating dialogs/popups
+-- where depth is actually visible) to save GPU shadow passes on normal frames.
 hl.window_rule({
-    name = "ghostty-opacity",
-    match = { class = "com.mitchellh.ghostty" },
-    opacity = "1.0 override 1.0 override 1.0 override",
-    opaque = true,
-    no_blur = true,
+    name = "no-shadow-tiled",
+    match = { float = false },
+    no_shadow = true,
 })
 
--- kitty: opaque with no blur, the same rule as Ghostty. It was the one glass
--- window (0.80 here on top of a 0.92 background alpha, blurred) until
--- 2026-11-20; the active border is still the only focus cue.
+-- Ignore client maximize requests so apps never fight the tiling layout.
 hl.window_rule({
-    name = "kitty-opacity",
-    match = { class = "kitty" },
-    opacity = "1.0 override 1.0 override 1.0 override",
-    opaque = true,
-    no_blur = true,
+    name = "suppress-maximize-events",
+    match = { class = ".*" },
+    suppress_event = "maximize",
 })
 
--- Blur the wallpaper behind Quickshell's translucent island while ignoring the
--- fully transparent remainder of its full-width layer surface.
+-- Fix XWayland drag-and-drop ghost popups stealing focus.
+hl.window_rule({
+    name = "fix-xwayland-drags",
+    match = {
+        class = "^$",
+        title = "^$",
+        xwayland = true,
+        float = true,
+        fullscreen = false,
+        pin = false,
+    },
+    no_focus = true,
+})
+
+-- Ghostty and kitty: explicitly mark opaque so Hyprland knows nothing under
+-- them needs drawing, whatever alpha the client reports, keeping keystroke
+-- echoes to a single plain surface update on this iGPU.
+hl.window_rule({
+    name = "terminal-opaque",
+    match = { class = "^(com\\.mitchellh\\.ghostty|kitty)$" },
+    opaque = true,
+})
+
+-- Float and center system utility dialogs at clean proportions instead of
+-- tiling them across half the screen.
+hl.window_rule({
+    name = "float-system-utilities",
+    match = { class = "^(org\\.pulseaudio\\.pavucontrol|pavucontrol|blueman-manager|nm-connection-editor)$" },
+    float = true,
+    center = true,
+    size = "920 620",
+})
+
+hl.window_rule({
+    name = "float-portals-and-auth",
+    match = { class = "^(xdg-desktop-portal-gtk|polkit-mate-authentication-agent-1)$" },
+    float = true,
+    center = true,
+})
+
+hl.window_rule({
+    name = "float-1password-quick-access",
+    match = { class = "^1password$", title = "^Quick Access" },
+    float = true,
+    center = true,
+})
+
+-- Blur the wallpaper behind Quickshell's translucent island and its bar popups
+-- (AudioMenu, DockerMenu, CalendarPopup) while ignoring the transparent margin.
 hl.layer_rule({
     name = "quickshell-bar-blur",
     match = { namespace = "quickshell-bar" },
     blur = true,
+    blur_popups = true,
     ignore_alpha = 0.20,
 })
 
 -- The same frosted glass for Quickshell's transient surfaces: the volume and
--- brightness indicator, notification banners, the quick settings panel. Each
--- exists only while shown, so the blur costs nothing the rest of the time.
+-- brightness indicator, notification banners, quick settings, overview, and
+-- Alt+Tab switcher. Each exists only while shown, so the blur costs nothing
+-- the rest of the time.
 -- The launcher (rofi): same frosted card. ignore_alpha keeps the blur to the
 -- card itself, not the transparent margin around it.
 hl.layer_rule({
     name = "rofi-blur",
     match = { namespace = "^rofi$" },
     blur = true,
+    dim_around = true,
     ignore_alpha = 0.20,
 })
 
 hl.layer_rule({
     name = "quickshell-overlay-blur",
-    match = { namespace = "^quickshell-(osd|notifications|panel|overview)$" },
+    match = { namespace = "^quickshell-(osd|notifications|panel|overview|switcher)$" },
     blur = true,
     ignore_alpha = 0.20,
 })
 
+-- Alt+Tab auto-hides 600 ms after the last press; skip layersIn/Out animation
+-- so the switcher feels instant.
+hl.layer_rule({
+    name = "switcher-no-anim",
+    match = { namespace = "^quickshell-switcher$" },
+    no_anim = true,
+})
+
 hl.curve("easeOut", { type = "bezier", points = { { 0.16, 1 }, { 0.3, 1 } } })
--- speed is in deciseconds, and this one is pure perceived latency: it is painted
--- on top of the time the terminal takes to map a window (~223ms for kitty, the
--- default; ~680ms for Ghostty, and no Ghostty config knob moves that number).
--- The animation is the part that is actually ours to spend. 3 cost 300ms, 2 cost
--- 200ms, 1 costs 100ms and still reads as a popin rather than a jump. windowsOut
--- stays at 2 — closing is not a wait.
-hl.animation({ leaf = "windows",    enabled = true, speed = 1, bezier = "easeOut", style = "popin 90%" })
-hl.animation({ leaf = "windowsOut", enabled = true, speed = 2, bezier = "easeOut", style = "popin 90%" })
-hl.animation({ leaf = "fade",       enabled = true, speed = 2, bezier = "easeOut" })
-hl.animation({ leaf = "layersIn",   enabled = true, speed = 2, bezier = "easeOut", style = "popin 90%" })
-hl.animation({ leaf = "layersOut",  enabled = true, speed = 2, bezier = "easeOut", style = "fade" })
--- slidefade 20%: the new workspace slides a fifth of the width while fading
--- in, rather than a whole screen; direction still reads, at less motion.
--- 2 (200 ms) rather than 3: a switch is a wait too, and the fade above
--- matches it.
-hl.animation({ leaf = "workspaces", enabled = true, speed = 2, bezier = "easeOut", style = "slidefade 20%" })
+-- Critically-damped spring (zeta ~0.99, zero bounce) used ONLY for layout
+-- moves and resizes: preserves momentum when you chain moves/resizes quickly,
+-- while window opens stay on a crisp 90 ms easeOut bezier.
+hl.curve("smoothMove", { type = "spring", mass = 1, stiffness = 280, damping = 33 })
+hl.animation({ leaf = "border",      enabled = true, speed = 2.0, bezier = "easeOut" })
+hl.animation({ leaf = "windows",     enabled = true, speed = 0.9, bezier = "easeOut", style = "popin 94%" })
+hl.animation({ leaf = "windowsIn",   enabled = true, speed = 0.9, bezier = "easeOut", style = "popin 94%" })
+hl.animation({ leaf = "windowsMove", enabled = true, speed = 2.6, spring = "smoothMove" })
+hl.animation({ leaf = "windowsOut",  enabled = true, speed = 1.4, bezier = "easeOut", style = "popin 94%" })
+hl.animation({ leaf = "fade",        enabled = true, speed = 1.4, bezier = "easeOut" })
+hl.animation({ leaf = "fadeIn",      enabled = true, speed = 0.9, bezier = "easeOut" })
+hl.animation({ leaf = "layersIn",    enabled = true, speed = 1.3, bezier = "easeOut", style = "popin 96%" })
+hl.animation({ leaf = "layersOut",   enabled = true, speed = 1.2, bezier = "easeOut", style = "fade" })
+-- slidefade 12% at 150 ms: crisp workspace switch without a spring tail.
+hl.animation({ leaf = "workspaces",  enabled = true, speed = 1.5, bezier = "easeOut", style = "slidefade 12%" })
 
 -- Each Quickshell surface enters from where it lives: banners from the right
 -- edge, quick settings and the volume/brightness pill down from

@@ -71,7 +71,7 @@ PanelWindow {
                     radius: 14
                     color: selected ? "#22ffffff" : (entryHover.hovered ? "#12ffffff" : "transparent")
                     border.width: selected ? 2 : 0
-                    border.color: Theme.accent
+                    border.color: "#b8ffffff"
 
                     Rectangle {
                         id: frame

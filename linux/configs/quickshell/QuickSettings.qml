@@ -10,11 +10,11 @@ import Quickshell.Services.UPower
 import Quickshell.Wayland
 import "bar-logic.mjs" as BarLogic
 
-// Quick settings, ChromeOS/macOS style: toggles, volume and brightness, the
-// playing media, power actions and the notification history, in one frosted
-// sheet under the bar's right end. Opened by the bar's button or $mod+a
-// (`qs ipc call bar togglePanel`); Esc or a click anywhere else closes it.
-// shell.qml creates it through a LazyLoader only while open.
+// Quick settings Control Center: translucent glass cards, circular icon badges,
+// unified volume/brightness card, media player, power drawer and notification
+// history — matching the frosted card language of DockerMenu, AudioMenu,
+// WeatherMenu and CalendarPopup. Opened by the bar's button or $mod+a
+// (`qs ipc call bar togglePanel`); Esc or a click outside closes it.
 PanelWindow {
     id: sheet
 
@@ -38,7 +38,7 @@ PanelWindow {
     }
     readonly property var adapter: Bluetooth.defaultAdapter
 
-    // "main", or a detail page opened by a tile's arrow: "wifi" | "bluetooth".
+    // "main", or a detail page opened by a tile's arrow: "wifi" | "bluetooth" | "displays".
     property string page: "main"
     readonly property var wifiDevice: Networking.devices.values.find(d => d.type === DeviceType.Wifi) || null
     readonly property var wifiNetworks: wifiDevice ? BarLogic.wifiNetworkList(wifiDevice.networks.values) : []
@@ -88,6 +88,7 @@ PanelWindow {
             return "Connecting…";
         return network.known ? "Saved" : "";
     }
+
     // Power actions need a second click within 3 s, so a stray click never
     // shuts the machine down.
     property string armed: ""
@@ -112,8 +113,8 @@ PanelWindow {
 
     color: "transparent"
     exclusionMode: ExclusionMode.Ignore
-    implicitWidth: 420
-    implicitHeight: body.implicitHeight + 36
+    implicitWidth: 432
+    implicitHeight: body.implicitHeight + 28
 
     anchors {
         top: true
@@ -159,7 +160,7 @@ PanelWindow {
 
     Rectangle {
         anchors.fill: parent
-        radius: 26
+        radius: 20
         color: Theme.menu
         border.width: 1
         border.color: "#24ffffff"
@@ -169,54 +170,80 @@ PanelWindow {
 
         ColumnLayout {
             id: body
-            anchors { left: parent.left; right: parent.right; top: parent.top; margins: 18 }
+            anchors { left: parent.left; right: parent.right; top: parent.top; margins: 14 }
             spacing: 0
 
+            // =================================================================
+            // MAIN PAGE
+            // =================================================================
             ColumnLayout {
                 Layout.fillWidth: true
                 visible: sheet.page === "main"
-                spacing: 14
+                spacing: 12
 
-                // --- Header: battery, then lock and power ---
+                // --- Header: status pill + Lock & Power buttons ---
                 RowLayout {
                     Layout.fillWidth: true
                     spacing: 8
 
-                    Text {
-                        text: sheet.shell.batteryIcon()
-                        color: sheet.shell.batteryColor()
-                        font.family: "FiraCode Nerd Font"
-                        font.pixelSize: 18
-                        visible: UPower.displayDevice.isLaptopBattery
+                    Rectangle {
+                        implicitWidth: statusPillRow.implicitWidth + 18
+                        implicitHeight: 32
+                        radius: 16
+                        color: "#0effffff"
+                        border.width: 1
+                        border.color: "#14ffffff"
+
+                        Row {
+                            id: statusPillRow
+                            anchors.centerIn: parent
+                            spacing: 7
+
+                            Text {
+                                anchors.verticalCenter: parent.verticalCenter
+                                text: UPower.displayDevice.isLaptopBattery
+                                    ? sheet.shell.batteryIcon() : "\u{f00ed}"
+                                color: UPower.displayDevice.isLaptopBattery
+                                    ? sheet.shell.batteryColor() : Theme.text
+                                font.family: "FiraCode Nerd Font"
+                                font.pixelSize: 16
+                            }
+
+                            Text {
+                                anchors.verticalCenter: parent.verticalCenter
+                                text: UPower.displayDevice.isLaptopBattery
+                                    ? sheet.shell.batteryPercentage() + "%"
+                                        + (sheet.shell.batteryPlugged() ? "  ·  Charging" : "")
+                                    : Qt.formatDateTime(sheet.shell.clockDate, "ddd, d MMM")
+                                color: Theme.text
+                                font.family: "Inter"
+                                font.pixelSize: 14
+                                font.weight: Font.DemiBold
+                                font.features: { "tnum": 1 }
+                            }
+                        }
                     }
 
-                    Text {
-                        Layout.fillWidth: true
-                        text: UPower.displayDevice.isLaptopBattery
-                            ? sheet.shell.batteryPercentage() + "%" + (sheet.shell.batteryPlugged() ? "  ·  charging" : "")
-                            : Qt.formatDateTime(sheet.shell.clockDate, "dddd, d MMMM")
-                        color: Theme.textMuted
-                        font.family: "Inter"
-                        font.pixelSize: 13
-                        font.weight: Font.Medium
-                    }
+                    Item { Layout.fillWidth: true }
 
-                    RoundButton {
+                    HeaderButton {
                         glyph: "\u{f033e}"
-                        tip: "Lock"
                         onClicked: sheet.run(["loginctl", "lock-session"])
                     }
 
-                    RoundButton {
+                    HeaderButton {
                         glyph: "\u{f0425}"
-                        tip: "Power"
+                        destructive: true
                         active: powerRow.visible
-                        onClicked: powerRow.visible = !powerRow.visible
+                        onClicked: {
+                            powerRow.visible = !powerRow.visible;
+                            if (!powerRow.visible)
+                                sheet.armed = "";
+                        }
                     }
                 }
 
-                // Power actions, revealed by the power button; each needs a
-                // confirming second click.
+                // --- Power actions drawer (two-step confirmation) ---
                 RowLayout {
                     id: powerRow
                     Layout.fillWidth: true
@@ -236,19 +263,29 @@ PanelWindow {
                             readonly property bool isArmed: sheet.armed === modelData.id
                             Layout.fillWidth: true
                             implicitHeight: 54
-                            radius: 16
-                            color: isArmed ? Theme.bad : powerHover.hovered ? "#24ffffff" : "#12ffffff"
+                            radius: 13
+                            color: isArmed
+                                ? Theme.bad
+                                : powerHover.hovered ? "#22e0788a" : "#0effffff"
+                            border.width: 1
+                            border.color: isArmed
+                                ? Theme.bad
+                                : powerHover.hovered ? "#40e0788a" : "#14ffffff"
+
+                            Behavior on color {
+                                ColorAnimation { duration: 110 }
+                            }
 
                             Column {
                                 anchors.centerIn: parent
-                                spacing: 2
+                                spacing: 3
 
                                 Text {
                                     anchors.horizontalCenter: parent.horizontalCenter
                                     text: modelData.glyph
-                                    color: isArmed ? Theme.onAccent : Theme.text
+                                    color: isArmed ? Theme.onAccent : (powerHover.hovered ? Theme.bad : Theme.text)
                                     font.family: "FiraCode Nerd Font"
-                                    font.pixelSize: 18
+                                    font.pixelSize: 17
                                 }
 
                                 Text {
@@ -256,7 +293,7 @@ PanelWindow {
                                     text: isArmed ? "Confirm" : modelData.label
                                     color: isArmed ? Theme.onAccent : Theme.textMuted
                                     font.family: "Inter"
-                                    font.pixelSize: 11
+                                    font.pixelSize: 12
                                     font.weight: Font.DemiBold
                                 }
                             }
@@ -275,7 +312,7 @@ PanelWindow {
                     }
                 }
 
-                // --- Toggles ---
+                // --- Quick toggles grid (tinted glass cards + circular icon badges) ---
                 GridLayout {
                     Layout.fillWidth: true
                     columns: 2
@@ -305,7 +342,7 @@ PanelWindow {
                     Tile {
                         glyph: "\u{f0335}"
                         title: "Night light"
-                        detail: sheet.shell.nightLightOn ? "Warm" : "Off"
+                        detail: sheet.shell.nightLightOn ? "Warm · 4500K" : "Off"
                         on: sheet.shell.nightLightOn
                         onClicked: sheet.shell.toggleNightLight()
                     }
@@ -313,7 +350,7 @@ PanelWindow {
                     Tile {
                         glyph: sheet.center.doNotDisturb ? "\u{f009b}" : "\u{f009a}"
                         title: "Do Not Disturb"
-                        detail: sheet.center.doNotDisturb ? "On" : "Off"
+                        detail: sheet.center.doNotDisturb ? "Silenced" : "Off"
                         on: sheet.center.doNotDisturb
                         onClicked: sheet.center.doNotDisturb = !sheet.center.doNotDisturb
                     }
@@ -327,86 +364,261 @@ PanelWindow {
                     }
 
                     Tile {
-                        glyph: "\u{f0e09}"
-                        title: "Wallpaper"
-                        detail: "Choose…"
-                        on: false
-                        onClicked: sheet.run(["node", Quickshell.env("HOME") + "/.config/wallpaper.mjs", "pick"])
-                    }
-
-                    Tile {
-                        glyph: "\u{f0456}"
-                        title: "Rotate wallpaper"
-                        detail: rotateFile.on ? "Every hour" : "Off"
-                        on: rotateFile.on
-                        onClicked: {
-                            rotateFile.on = !rotateFile.on;
-                            Quickshell.execDetached(["node", Quickshell.env("HOME") + "/.config/wallpaper.mjs",
-                                "rotation", rotateFile.on ? "on" : "off"]);
-                        }
-                    }
-
-                    Tile {
                         glyph: "\u{f0176}"
                         title: "Keep awake"
                         detail: sheet.shell.keepAwake ? "No auto-lock" : "Off"
                         on: sheet.shell.keepAwake
                         onClicked: sheet.shell.keepAwake = !sheet.shell.keepAwake
                     }
-
-                    Tile {
-                        Layout.columnSpan: 2
-                        glyph: "\u{f0379}"
-                        title: "Displays"
-                        detail: displays.activeProfile !== "" ? displays.activeProfile
-                            : displays.enabledCount + (displays.enabledCount === 1 ? " display" : " displays")
-                        on: false
-                        expandable: true
-                        onClicked: sheet.page = "displays"
-                        onExpanded: sheet.page = "displays"
-                    }
                 }
 
-                // --- Sliders ---
-                SliderRow {
+                // --- Compact utility strip: Displays + Wallpaper (with inline Rotate toggle) ---
+                ColumnLayout {
                     Layout.fillWidth: true
-                    glyph: sheet.shell.audioIcon()
-                    value: sheet.sink && sheet.sink.audio ? sheet.sink.audio.volume : 0
-                    muted: !sheet.sink || !sheet.sink.audio || sheet.sink.audio.muted
-                    onGlyphClicked: if (sheet.sink && sheet.sink.audio) sheet.sink.audio.muted = !sheet.sink.audio.muted
-                    onMoved: v => {
-                        if (sheet.sink && sheet.sink.audio) {
-                            sheet.sink.audio.muted = false;
-                            sheet.sink.audio.volume = v;
+                    spacing: 6
+
+                    // Displays row
+                    Rectangle {
+                        Layout.fillWidth: true
+                        implicitHeight: 50
+                        radius: 13
+                        color: displayRowHover.hovered ? "#16ffffff" : "#0bffffff"
+                        border.width: 1
+                        border.color: displayRowHover.hovered ? "#20ffffff" : "#12ffffff"
+
+                        Behavior on color { ColorAnimation { duration: 100 } }
+
+                        RowLayout {
+                            anchors { fill: parent; leftMargin: 11; rightMargin: 11 }
+                            spacing: 10
+
+                            Rectangle {
+                                Layout.preferredWidth: 32
+                                Layout.preferredHeight: 32
+                                radius: 16
+                                color: "#14ffffff"
+
+                                Text {
+                                    anchors.centerIn: parent
+                                    text: "\u{f0379}"
+                                    color: Theme.text
+                                    font.family: "FiraCode Nerd Font"
+                                    font.pixelSize: 17
+                                }
+                            }
+
+                            Text {
+                                text: "Displays"
+                                color: Theme.text
+                                font.family: "Inter"
+                                font.pixelSize: 14
+                                font.weight: Font.DemiBold
+                            }
+
+                            Item { Layout.fillWidth: true }
+
+                            Rectangle {
+                                implicitWidth: dispBadge.implicitWidth + 14
+                                implicitHeight: 24
+                                radius: 12
+                                color: "#14ffffff"
+
+                                Text {
+                                    id: dispBadge
+                                    anchors.centerIn: parent
+                                    text: displays.activeProfile !== "" ? displays.activeProfile
+                                        : displays.enabledCount + (displays.enabledCount === 1 ? " display" : " displays")
+                                    color: Theme.textMuted
+                                    font.family: "Inter"
+                                    font.pixelSize: 12
+                                    font.weight: Font.DemiBold
+                                }
+                            }
+
+                            Text {
+                                text: "\u{f0142}"
+                                color: Theme.textDim
+                                font.family: "FiraCode Nerd Font"
+                                font.pixelSize: 17
+                            }
+                        }
+
+                        HoverHandler { id: displayRowHover; cursorShape: Qt.PointingHandCursor }
+                        MouseArea {
+                            anchors.fill: parent
+                            cursorShape: Qt.PointingHandCursor
+                            onClicked: sheet.page = "displays"
+                        }
+                    }
+
+                    // Wallpaper row + inline hourly rotation pill
+                    Rectangle {
+                        Layout.fillWidth: true
+                        implicitHeight: 52
+                        radius: 13
+                        color: wallRowHover.hovered ? "#16ffffff" : "#0bffffff"
+                        border.width: 1
+                        border.color: wallRowHover.hovered ? "#20ffffff" : "#12ffffff"
+
+                        Behavior on color { ColorAnimation { duration: 100 } }
+
+                        MouseArea {
+                            anchors.fill: parent
+                            cursorShape: Qt.PointingHandCursor
+                            onClicked: sheet.run(["node", Quickshell.env("HOME") + "/.config/wallpaper.mjs", "pick"])
+                        }
+
+                        HoverHandler { id: wallRowHover; cursorShape: Qt.PointingHandCursor }
+
+                        RowLayout {
+                            anchors { fill: parent; leftMargin: 11; rightMargin: 8 }
+                            spacing: 10
+
+                            Rectangle {
+                                Layout.preferredWidth: 32
+                                Layout.preferredHeight: 32
+                                radius: 16
+                                color: "#14ffffff"
+
+                                Text {
+                                    anchors.centerIn: parent
+                                    text: "\u{f0e09}"
+                                    color: Theme.text
+                                    font.family: "FiraCode Nerd Font"
+                                    font.pixelSize: 17
+                                }
+                            }
+
+                            ColumnLayout {
+                                Layout.fillWidth: true
+                                spacing: 0
+
+                                Text {
+                                    text: "Wallpaper"
+                                    color: Theme.text
+                                    font.family: "Inter"
+                                    font.pixelSize: 14
+                                    font.weight: Font.DemiBold
+                                }
+
+                                Text {
+                                    text: "Choose background…"
+                                    color: Theme.textDim
+                                    font.family: "Inter"
+                                    font.pixelSize: 12
+                                }
+                            }
+
+                            // Inline rotation toggle pill
+                            Rectangle {
+                                implicitWidth: rotPillRow.implicitWidth + 16
+                                implicitHeight: 30
+                                radius: 15
+                                color: rotateFile.on
+                                    ? (rotHover.hovered ? "#30ffffff" : "#24ffffff")
+                                    : (rotHover.hovered ? "#1cffffff" : "#0effffff")
+                                border.width: 1
+                                border.color: rotateFile.on ? "#48ffffff" : "#18ffffff"
+
+                                Behavior on color { ColorAnimation { duration: 100 } }
+
+                                Row {
+                                    id: rotPillRow
+                                    anchors.centerIn: parent
+                                    spacing: 5
+
+                                    Text {
+                                        anchors.verticalCenter: parent.verticalCenter
+                                        text: "\u{f0456}"
+                                        color: rotateFile.on ? Theme.text : Theme.textMuted
+                                        font.family: "FiraCode Nerd Font"
+                                        font.pixelSize: 14
+                                    }
+
+                                    Text {
+                                        anchors.verticalCenter: parent.verticalCenter
+                                        text: rotateFile.on ? "Hourly" : "Rotate"
+                                        color: rotateFile.on ? Theme.text : Theme.textMuted
+                                        font.family: "Inter"
+                                        font.pixelSize: 12
+                                        font.weight: Font.DemiBold
+                                    }
+                                }
+
+                                HoverHandler { id: rotHover; cursorShape: Qt.PointingHandCursor }
+                                MouseArea {
+                                    anchors.fill: parent
+                                    cursorShape: Qt.PointingHandCursor
+                                    onClicked: {
+                                        rotateFile.on = !rotateFile.on;
+                                        Quickshell.execDetached(["node", Quickshell.env("HOME") + "/.config/wallpaper.mjs",
+                                            "rotation", rotateFile.on ? "on" : "off"]);
+                                    }
+                                }
+                            }
                         }
                     }
                 }
 
-                SliderRow {
+                // --- Unified Sliders card (Volume + Brightness) ---
+                Rectangle {
                     Layout.fillWidth: true
-                    glyph: "\u{f00df}"
-                    value: sheet.shell.backlightValue
-                    minimum: 0.02
-                    onMoved: v => sheet.shell.setBrightness(v)
+                    implicitHeight: slidersCol.implicitHeight + 22
+                    radius: 14
+                    color: "#0bffffff"
+                    border.width: 1
+                    border.color: "#12ffffff"
+
+                    ColumnLayout {
+                        id: slidersCol
+                        anchors { fill: parent; margins: 11 }
+                        spacing: 10
+
+                        SliderRow {
+                            Layout.fillWidth: true
+                            glyph: sheet.shell.audioIcon()
+                            value: sheet.sink && sheet.sink.audio ? sheet.sink.audio.volume : 0
+                            muted: !sheet.sink || !sheet.sink.audio || sheet.sink.audio.muted
+                            onGlyphClicked: if (sheet.sink && sheet.sink.audio) sheet.sink.audio.muted = !sheet.sink.audio.muted
+                            onMoved: v => {
+                                if (sheet.sink && sheet.sink.audio) {
+                                    sheet.sink.audio.muted = false;
+                                    sheet.sink.audio.volume = v;
+                                }
+                            }
+                        }
+
+                        SliderRow {
+                            Layout.fillWidth: true
+                            glyph: "\u{f00df}"
+                            value: sheet.shell.backlightValue
+                            minimum: 0.02
+                            onMoved: v => sheet.shell.setBrightness(v)
+                        }
+                    }
                 }
 
-                // --- Now playing ---
+                // --- Now playing card ---
                 Rectangle {
                     Layout.fillWidth: true
                     visible: sheet.player !== null
-                    implicitHeight: 72
-                    radius: 18
-                    color: "#12ffffff"
+                    implicitHeight: 68
+                    radius: 14
+                    color: "#0bffffff"
+                    border.width: 1
+                    border.color: "#12ffffff"
 
                     RowLayout {
-                        anchors { fill: parent; margins: 10 }
-                        spacing: 12
+                        anchors { fill: parent; margins: 9 }
+                        spacing: 11
 
                         Rectangle {
-                            Layout.preferredWidth: 52
-                            Layout.preferredHeight: 52
-                            radius: 12
+                            Layout.preferredWidth: 50
+                            Layout.preferredHeight: 50
+                            radius: 11
                             color: "#14ffffff"
+                            border.width: 1
+                            border.color: "#18ffffff"
                             clip: true
 
                             Image {
@@ -414,14 +626,14 @@ PanelWindow {
                                 source: sheet.player ? sheet.player.trackArtUrl : ""
                                 fillMode: Image.PreserveAspectCrop
                                 asynchronous: true
-                                sourceSize.width: 104
-                                sourceSize.height: 104
+                                sourceSize.width: 100
+                                sourceSize.height: 100
                             }
                         }
 
                         ColumnLayout {
                             Layout.fillWidth: true
-                            spacing: 1
+                            spacing: 2
 
                             Text {
                                 Layout.fillWidth: true
@@ -429,65 +641,100 @@ PanelWindow {
                                 color: Theme.text
                                 elide: Text.ElideRight
                                 font.family: "Inter"
-                                font.pixelSize: 14
+                                font.pixelSize: 15
                                 font.weight: Font.DemiBold
                             }
 
                             Text {
                                 Layout.fillWidth: true
                                 text: sheet.player ? (sheet.player.trackArtist || sheet.player.identity) : ""
-                                color: Theme.textMuted
+                                color: Theme.textDim
                                 elide: Text.ElideRight
                                 font.family: "Inter"
-                                font.pixelSize: 12
+                                font.pixelSize: 13
                             }
                         }
 
-                        RoundButton {
+                        HeaderButton {
                             glyph: "\u{f04ae}"
+                            size: 32
                             onClicked: if (sheet.player) sheet.player.previous()
                         }
 
-                        RoundButton {
+                        HeaderButton {
                             glyph: sheet.player && sheet.player.isPlaying ? "\u{f03e4}" : "\u{f040a}"
-                            active: true
+                            size: 34
+                            accentFill: true
                             onClicked: if (sheet.player) sheet.player.togglePlaying()
                         }
 
-                        RoundButton {
+                        HeaderButton {
                             glyph: "\u{f04ad}"
+                            size: 32
                             onClicked: if (sheet.player) sheet.player.next()
                         }
                     }
                 }
 
+                Rectangle {
+                    Layout.fillWidth: true
+                    implicitHeight: 1
+                    color: "#16ffffff"
+                }
+
                 // --- Notifications ---
                 RowLayout {
                     Layout.fillWidth: true
-                    Layout.topMargin: 2
+                    spacing: 6
 
                     Text {
-                        Layout.fillWidth: true
                         text: "Notifications"
                         color: Theme.text
                         font.family: "Inter"
-                        font.pixelSize: 14
+                        font.pixelSize: 15
                         font.weight: Font.DemiBold
                     }
 
-                    Text {
+                    Rectangle {
                         visible: sheet.center.history.length > 0
-                        text: "Clear all"
-                        color: clearHover.hovered ? Theme.text : Theme.accent
-                        font.family: "Inter"
-                        font.pixelSize: 13
-                        font.weight: Font.DemiBold
+                        implicitWidth: notifCountText.implicitWidth + 12
+                        implicitHeight: 20
+                        radius: 10
+                        color: "#22ffffff"
 
-                        HoverHandler {
-                            id: clearHover
-                            cursorShape: Qt.PointingHandCursor
+                        Text {
+                            id: notifCountText
+                            anchors.centerIn: parent
+                            text: String(sheet.center.history.length)
+                            color: Theme.text
+                            font.family: "Inter"
+                            font.pixelSize: 12
+                            font.weight: Font.DemiBold
+                        }
+                    }
+
+                    Item { Layout.fillWidth: true }
+
+                    Rectangle {
+                        visible: sheet.center.history.length > 0
+                        implicitWidth: clearLabel.implicitWidth + 16
+                        implicitHeight: 24
+                        radius: 12
+                        color: clearHover.hovered ? "#22ffffff" : "#10ffffff"
+
+                        Behavior on color { ColorAnimation { duration: 100 } }
+
+                        Text {
+                            id: clearLabel
+                            anchors.centerIn: parent
+                            text: "Clear all"
+                            color: clearHover.hovered ? Theme.text : Theme.textMuted
+                            font.family: "Inter"
+                            font.pixelSize: 12
+                            font.weight: Font.DemiBold
                         }
 
+                        HoverHandler { id: clearHover; cursorShape: Qt.PointingHandCursor }
                         MouseArea {
                             anchors.fill: parent
                             cursorShape: Qt.PointingHandCursor
@@ -496,22 +743,34 @@ PanelWindow {
                     }
                 }
 
-                Text {
-                    Layout.fillWidth: true
+                Row {
+                    Layout.alignment: Qt.AlignHCenter
                     visible: sheet.center.history.length === 0
-                    topPadding: 6
-                    bottomPadding: 10
-                    horizontalAlignment: Text.AlignHCenter
-                    text: "You're all caught up"
-                    color: Theme.textDim
-                    font.family: "Inter"
-                    font.pixelSize: 13
+                    topPadding: 4
+                    bottomPadding: 6
+                    spacing: 7
+
+                    Text {
+                        anchors.verticalCenter: parent.verticalCenter
+                        text: "\u{f009a}"
+                        color: Theme.textDisabled
+                        font.family: "FiraCode Nerd Font"
+                        font.pixelSize: 14
+                    }
+
+                    Text {
+                        anchors.verticalCenter: parent.verticalCenter
+                        text: "You're all caught up"
+                        color: Theme.textDim
+                        font.family: "Inter"
+                        font.pixelSize: 12
+                    }
                 }
 
                 Flickable {
                     Layout.fillWidth: true
                     visible: sheet.center.history.length > 0
-                    implicitHeight: Math.min(list.implicitHeight, 340)
+                    implicitHeight: Math.min(list.implicitHeight, 300)
                     contentHeight: list.implicitHeight
                     clip: true
                     boundsBehavior: Flickable.StopAtBounds
@@ -519,7 +778,7 @@ PanelWindow {
                     Column {
                         id: list
                         width: parent.width
-                        spacing: 8
+                        spacing: 6
 
                         Repeater {
                             model: ScriptModel {
@@ -531,15 +790,19 @@ PanelWindow {
                                 notification: modelData
                                 width: list.width
                                 compact: true
-                                color: "#12ffffff"
-                                border.width: 0
+                                radius: 13
+                                color: "#0bffffff"
+                                border.width: 1
+                                border.color: "#10ffffff"
                             }
                         }
                     }
                 }
             }
 
-            // --- Wi-Fi page ---
+            // =================================================================
+            // WI-FI SUBPAGE
+            // =================================================================
             ColumnLayout {
                 Layout.fillWidth: true
                 visible: sheet.page === "wifi"
@@ -555,19 +818,19 @@ PanelWindow {
                 Text {
                     Layout.fillWidth: true
                     visible: !Networking.wifiEnabled || sheet.wifiNetworks.length === 0
-                    topPadding: 10
-                    bottomPadding: 10
+                    topPadding: 12
+                    bottomPadding: 12
                     horizontalAlignment: Text.AlignHCenter
                     text: !Networking.wifiEnabled ? "Wi-Fi is off" : "Looking for networks…"
                     color: Theme.textDim
                     font.family: "Inter"
-                    font.pixelSize: 13
+                    font.pixelSize: 12
                 }
 
                 Flickable {
                     Layout.fillWidth: true
                     visible: Networking.wifiEnabled && sheet.wifiNetworks.length > 0
-                    implicitHeight: Math.min(networkList.implicitHeight, 384)
+                    implicitHeight: Math.min(networkList.implicitHeight, 360)
                     contentHeight: networkList.implicitHeight
                     clip: true
                     boundsBehavior: Flickable.StopAtBounds
@@ -575,7 +838,7 @@ PanelWindow {
                     Column {
                         id: networkList
                         width: parent.width
-                        spacing: 2
+                        spacing: 6
 
                         Repeater {
                             model: ScriptModel {
@@ -607,7 +870,9 @@ PanelWindow {
                 }
             }
 
-            // --- Bluetooth page ---
+            // =================================================================
+            // BLUETOOTH SUBPAGE
+            // =================================================================
             ColumnLayout {
                 Layout.fillWidth: true
                 visible: sheet.page === "bluetooth"
@@ -623,20 +888,20 @@ PanelWindow {
                 Text {
                     Layout.fillWidth: true
                     visible: !sheet.adapter || !sheet.adapter.enabled || sheet.btDevices.length === 0
-                    topPadding: 10
-                    bottomPadding: 10
+                    topPadding: 12
+                    bottomPadding: 12
                     horizontalAlignment: Text.AlignHCenter
                     text: !sheet.adapter ? "No Bluetooth adapter"
                         : !sheet.adapter.enabled ? "Bluetooth is off" : "No paired devices"
                     color: Theme.textDim
                     font.family: "Inter"
-                    font.pixelSize: 13
+                    font.pixelSize: 12
                 }
 
                 Flickable {
                     Layout.fillWidth: true
                     visible: !!sheet.adapter && sheet.adapter.enabled && sheet.btDevices.length > 0
-                    implicitHeight: Math.min(deviceList.implicitHeight, 384)
+                    implicitHeight: Math.min(deviceList.implicitHeight, 360)
                     contentHeight: deviceList.implicitHeight
                     clip: true
                     boundsBehavior: Flickable.StopAtBounds
@@ -644,7 +909,7 @@ PanelWindow {
                     Column {
                         id: deviceList
                         width: parent.width
-                        spacing: 2
+                        spacing: 6
 
                         Repeater {
                             model: ScriptModel {
@@ -672,7 +937,9 @@ PanelWindow {
                 }
             }
 
-            // --- Displays page ---
+            // =================================================================
+            // DISPLAYS SUBPAGE
+            // =================================================================
             ColumnLayout {
                 Layout.fillWidth: true
                 visible: sheet.page === "displays"
@@ -704,9 +971,6 @@ PanelWindow {
                     visible: displays.profiles.length > 0
                 }
 
-                // hyprmoncfg validates before it commits; a profile it cannot
-                // lay out (saved against another monitor) fails with a
-                // notification saying why, and the layout stays as it was.
                 Repeater {
                     model: displays.profiles
 
@@ -719,7 +983,6 @@ PanelWindow {
                         highlighted: modelData.active
                         onClicked: {
                             displays.applyProfile(modelData.name);
-                            // The layout is about to change under the sheet.
                             sheet.close();
                         }
                     }
@@ -733,102 +996,133 @@ PanelWindow {
                     onClicked: sheet.run(["kitty", "-e", "hyprmoncfg", "tui"])
                 }
             }
-
         }
     }
 
-    // --- Pieces ---
+    // =========================================================================
+    // COMPONENTS
+    // =========================================================================
 
-    component RoundButton: Rectangle {
-        id: round
+    component HeaderButton: Rectangle {
+        id: hbtn
         property string glyph: ""
-        property string tip: ""
+        property int size: 32
         property bool active: false
+        property bool accentFill: false
+        property bool destructive: false
         signal clicked()
 
-        implicitWidth: 38
-        implicitHeight: 38
-        radius: 19
-        color: active ? Theme.accent : roundHover.hovered ? "#24ffffff" : "#12ffffff"
+        implicitWidth: size
+        implicitHeight: size
+        radius: size / 2
+        color: accentFill
+            ? (hbtnHover.hovered ? "#ffffff" : Theme.text)
+            : active
+                ? (destructive ? "#2be0788a" : "#26ffffff")
+                : hbtnHover.hovered
+                    ? (destructive ? "#20e0788a" : "#1effffff")
+                    : "#0effffff"
+        border.width: accentFill ? 0 : 1
+        border.color: active
+            ? (destructive ? "#50e0788a" : "#48ffffff")
+            : (hbtnHover.hovered ? "#22ffffff" : "#14ffffff")
+
+        Behavior on color { ColorAnimation { duration: 100 } }
 
         Text {
             anchors.centerIn: parent
-            text: round.glyph
-            color: round.active ? Theme.onAccent : Theme.text
+            text: hbtn.glyph
+            color: hbtn.accentFill
+                ? Theme.onAccent
+                : (hbtn.active && hbtn.destructive)
+                    ? Theme.bad
+                    : Theme.text
             font.family: "FiraCode Nerd Font"
-            font.pixelSize: 18
+            font.pixelSize: 16
         }
 
-        HoverHandler {
-            id: roundHover
-            cursorShape: Qt.PointingHandCursor
-        }
-
+        HoverHandler { id: hbtnHover; cursorShape: Qt.PointingHandCursor }
         MouseArea {
             anchors.fill: parent
             cursorShape: Qt.PointingHandCursor
-            onClicked: round.clicked()
+            onClicked: hbtn.clicked()
         }
     }
 
+    // Monochrome frosted-glass Control Center tile: circular white icon badge
+    // and luminous frosted glass fill when active; dark recessed glass when off.
     component Tile: Rectangle {
         id: tile
         property string glyph: ""
         property string title: ""
         property string detail: ""
         property bool on: false
-        // Shows an arrow that opens a detail page; the rest of the tile still toggles.
         property bool expandable: false
         signal clicked()
         signal expanded()
 
         Layout.fillWidth: true
-        implicitHeight: 64
-        radius: 18
-        color: on ? Theme.accent : tileHover.hovered ? "#24ffffff" : "#12ffffff"
+        implicitHeight: 62
+        radius: 14
+        color: on
+            ? (tileHover.hovered ? "#2bffffff" : "#20ffffff")
+            : (tileHover.hovered ? "#15ffffff" : "#0affffff")
+        border.width: 1
+        border.color: on
+            ? (tileHover.hovered ? "#58ffffff" : "#3effffff")
+            : (tileHover.hovered ? "#1effffff" : "#12ffffff")
+
+        Behavior on color { ColorAnimation { duration: 110 } }
 
         RowLayout {
-            anchors { fill: parent; leftMargin: 14; rightMargin: tile.expandable ? 44 : 12 }
-            spacing: 12
+            anchors { fill: parent; leftMargin: 11; rightMargin: tile.expandable ? 36 : 11 }
+            spacing: 10
 
-            Text {
-                text: tile.glyph
-                color: tile.on ? Theme.onAccent : Theme.text
-                font.family: "FiraCode Nerd Font"
-                font.pixelSize: 20
+            // Circular icon badge
+            Rectangle {
+                Layout.preferredWidth: 36
+                Layout.preferredHeight: 36
+                radius: 18
+                color: tile.on ? Theme.text : "#14ffffff"
+
+                Behavior on color { ColorAnimation { duration: 110 } }
+
+                Text {
+                    anchors.centerIn: parent
+                    text: tile.glyph
+                    color: tile.on ? Theme.onAccent : Theme.textMuted
+                    font.family: "FiraCode Nerd Font"
+                    font.pixelSize: 18
+                }
             }
 
             ColumnLayout {
                 Layout.fillWidth: true
-                spacing: 0
+                spacing: 1
 
                 Text {
                     Layout.fillWidth: true
                     text: tile.title
-                    color: tile.on ? Theme.onAccent : Theme.text
+                    color: Theme.text
                     elide: Text.ElideRight
                     font.family: "Inter"
-                    font.pixelSize: 13
+                    font.pixelSize: 14
                     font.weight: Font.DemiBold
                 }
 
                 Text {
                     Layout.fillWidth: true
                     text: tile.detail
-                    color: tile.on ? Theme.onAccent : Theme.textMuted
-                    opacity: tile.on ? 0.8 : 1
+                    color: tile.on ? Theme.textMuted : Theme.textDim
                     elide: Text.ElideRight
                     font.family: "Inter"
-                    font.pixelSize: 11
+                    font.pixelSize: 12
+                    font.weight: Font.Medium
                 }
             }
         }
 
-        HoverHandler {
-            id: tileHover
-            cursorShape: Qt.PointingHandCursor
-        }
-
+        HoverHandler { id: tileHover; cursorShape: Qt.PointingHandCursor }
         MouseArea {
             anchors.fill: parent
             cursorShape: Qt.PointingHandCursor
@@ -837,17 +1131,20 @@ PanelWindow {
 
         Rectangle {
             visible: tile.expandable
-            anchors { right: parent.right; top: parent.top; bottom: parent.bottom; margins: 6 }
-            width: 32
-            radius: 12
-            color: arrowArea.containsMouse ? (tile.on ? "#26000000" : "#24ffffff") : "transparent"
+            anchors { right: parent.right; verticalCenter: parent.verticalCenter; rightMargin: 6 }
+            width: 26
+            height: 36
+            radius: 9
+            color: arrowArea.containsMouse ? "#20ffffff" : "transparent"
+
+            Behavior on color { ColorAnimation { duration: 100 } }
 
             Text {
                 anchors.centerIn: parent
                 text: "\u{f0142}"
-                color: tile.on ? Theme.onAccent : Theme.textMuted
+                color: tile.on ? Theme.text : Theme.textDim
                 font.family: "FiraCode Nerd Font"
-                font.pixelSize: 18
+                font.pixelSize: 16
             }
 
             MouseArea {
@@ -870,9 +1167,9 @@ PanelWindow {
 
         Layout.fillWidth: true
         Layout.bottomMargin: 4
-        spacing: 8
+        spacing: 10
 
-        RoundButton {
+        HeaderButton {
             glyph: "\u{f0141}"
             onClicked: header.back()
         }
@@ -886,22 +1183,23 @@ PanelWindow {
             font.weight: Font.DemiBold
         }
 
-        // On/off switch.
         Rectangle {
             visible: header.showSwitch
-            implicitWidth: 46
-            implicitHeight: 26
-            radius: 13
-            color: header.on ? Theme.accent : "#2effffff"
+            implicitWidth: 44
+            implicitHeight: 24
+            radius: 12
+            color: header.on ? Theme.text : "#24ffffff"
+
+            Behavior on color { ColorAnimation { duration: 120 } }
 
             Rectangle {
-                width: 20
-                height: 20
-                radius: 10
+                width: 18
+                height: 18
+                radius: 9
                 y: 3
                 x: header.on ? parent.width - width - 3 : 3
                 color: header.on ? Theme.onAccent : Theme.textMuted
-                Behavior on x { NumberAnimation { duration: 120 } }
+                Behavior on x { NumberAnimation { duration: 130; easing.type: Easing.OutCubic } }
             }
 
             MouseArea {
@@ -919,23 +1217,30 @@ PanelWindow {
         property string tag: ""
         property string trailing: ""
         property bool highlighted: false
-        // False for read-only rows (the connected monitors).
         property bool interactive: true
         signal clicked()
 
-        implicitHeight: tag !== "" ? 52 : 44
-        radius: 14
-        color: row.interactive && rowArea.containsMouse ? "#18ffffff" : "transparent"
+        implicitHeight: tag !== "" ? 54 : 46
+        radius: 11
+        color: row.highlighted
+            ? (row.interactive && rowArea.containsMouse ? "#2affffff" : "#20ffffff")
+            : (row.interactive && rowArea.containsMouse ? "#16ffffff" : "#0bffffff")
+        border.width: 1
+        border.color: row.highlighted
+            ? "#42ffffff"
+            : (row.interactive && rowArea.containsMouse ? "#1effffff" : "#10ffffff")
+
+        Behavior on color { ColorAnimation { duration: 100 } }
 
         RowLayout {
-            anchors { fill: parent; leftMargin: 12; rightMargin: 12 }
-            spacing: 12
+            anchors { fill: parent; leftMargin: 11; rightMargin: 11 }
+            spacing: 10
 
             Text {
                 Layout.preferredWidth: 22
                 horizontalAlignment: Text.AlignHCenter
                 text: row.glyph
-                color: row.highlighted ? Theme.accent : Theme.text
+                color: row.highlighted ? Theme.text : Theme.textMuted
                 font.family: "FiraCode Nerd Font"
                 font.pixelSize: 18
             }
@@ -947,10 +1252,10 @@ PanelWindow {
                 Text {
                     Layout.fillWidth: true
                     text: row.label
-                    color: row.highlighted ? Theme.accent : Theme.text
+                    color: row.highlighted ? Theme.text : Theme.textMuted
                     elide: Text.ElideRight
                     font.family: "Inter"
-                    font.pixelSize: 13
+                    font.pixelSize: 15
                     font.weight: row.highlighted ? Font.DemiBold : Font.Medium
                 }
 
@@ -958,10 +1263,10 @@ PanelWindow {
                     Layout.fillWidth: true
                     visible: row.tag !== ""
                     text: row.tag
-                    color: Theme.textMuted
+                    color: row.highlighted ? Theme.textMuted : Theme.textDim
                     elide: Text.ElideRight
                     font.family: "Inter"
-                    font.pixelSize: 11
+                    font.pixelSize: 12
                 }
             }
 
@@ -986,11 +1291,11 @@ PanelWindow {
 
     component SectionLabel: Text {
         Layout.fillWidth: true
-        Layout.topMargin: 6
-        leftPadding: 12
+        Layout.topMargin: 4
+        leftPadding: 4
         color: Theme.textDim
         font.family: "Inter"
-        font.pixelSize: 12
+        font.pixelSize: 11
         font.weight: Font.DemiBold
     }
 
@@ -1003,16 +1308,25 @@ PanelWindow {
         signal moved(real v)
         signal glyphClicked()
 
-        spacing: 12
+        spacing: 10
 
-        Text {
-            Layout.preferredWidth: 24
-            horizontalAlignment: Text.AlignHCenter
-            text: slider.glyph
-            color: slider.muted ? Theme.textDim : Theme.text
-            font.family: "FiraCode Nerd Font"
-            font.pixelSize: 20
+        Rectangle {
+            Layout.preferredWidth: 28
+            Layout.preferredHeight: 28
+            radius: 14
+            color: glyphHover.hovered ? "#1effffff" : "transparent"
 
+            Behavior on color { ColorAnimation { duration: 100 } }
+
+            Text {
+                anchors.centerIn: parent
+                text: slider.glyph
+                color: slider.muted ? Theme.textDim : Theme.textMuted
+                font.family: "FiraCode Nerd Font"
+                font.pixelSize: 17
+            }
+
+            HoverHandler { id: glyphHover; cursorShape: Qt.PointingHandCursor }
             MouseArea {
                 anchors.fill: parent
                 cursorShape: Qt.PointingHandCursor
@@ -1023,20 +1337,21 @@ PanelWindow {
         Item {
             id: track
             Layout.fillWidth: true
-            implicitHeight: 28
+            implicitHeight: 22
 
             Rectangle {
                 anchors.verticalCenter: parent.verticalCenter
                 width: parent.width
-                height: 28
-                radius: 14
-                color: "#18ffffff"
+                height: 10
+                radius: 5
+                color: "#1cffffff"
 
                 Rectangle {
                     height: parent.height
-                    radius: 14
+                    radius: 5
                     width: Math.max(height, parent.width * Math.max(0, Math.min(1, slider.value)))
-                    color: slider.muted ? Theme.textDisabled : Theme.accent
+                    color: slider.muted ? Theme.textDisabled : Theme.text
+                    Behavior on width { NumberAnimation { duration: 60; easing.type: Easing.OutCubic } }
                 }
             }
 
@@ -1048,21 +1363,17 @@ PanelWindow {
                 }
                 onPressed: mouse => apply(mouse.x)
                 onPositionChanged: mouse => { if (pressed) apply(mouse.x); }
-                onWheel: wheel => {
-                    const step = wheel.angleDelta.y > 0 || wheel.angleDelta.x < 0 ? 0.05 : -0.05;
-                    slider.moved(Math.max(slider.minimum, Math.min(1, slider.value + step)));
-                }
             }
         }
 
         Text {
-            Layout.preferredWidth: 40
+            Layout.preferredWidth: 42
             horizontalAlignment: Text.AlignRight
-            text: Math.round(slider.value * 100) + "%"
-            color: Theme.textMuted
+            text: slider.muted ? "Mute" : Math.round(Math.max(0, Math.min(1, slider.value)) * 100) + "%"
+            color: slider.muted ? Theme.textDim : Theme.textMuted
             font.family: "Inter"
-            font.pixelSize: 12
-            font.weight: Font.Medium
+            font.pixelSize: 13
+            font.weight: Font.DemiBold
             font.features: { "tnum": 1 }
         }
     }

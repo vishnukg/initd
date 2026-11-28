@@ -7,6 +7,7 @@ import Quickshell.Bluetooth
 import Quickshell.Hyprland
 import Quickshell.Io
 import Quickshell.Networking
+import Quickshell.Services.Mpris
 import Quickshell.Services.Pipewire
 import Quickshell.Services.SystemTray
 import Quickshell.Services.UPower
@@ -230,6 +231,14 @@ ShellRoot {
     property var cpuSample: null
     property var sink: Pipewire.defaultAudioSink
     property var source: Pipewire.defaultAudioSource
+    // Active MPRIS player for the auto-hiding center Now Playing island.
+    readonly property var playingMedia: {
+        const players = Mpris.players.values;
+        for (let i = 0; i < players.length; i++)
+            if (players[i].isPlaying && players[i].trackTitle)
+                return players[i];
+        return null;
+    }
 
     // On-screen indicator (Osd.qml). It exists only while osdShown; each
     // change restarts the 1.5 s hide timer. osdReady holds it back for the
@@ -322,6 +331,10 @@ ShellRoot {
 
     function refreshWeather() {
         start(weatherProcess);
+    }
+
+    function refreshDocker() {
+        dockerPidFile.reload();
     }
 
     // wttr.in hands back "HH:MM:SS" (and sometimes "HH:MM:SS AM"); both reduce
@@ -822,16 +835,6 @@ ShellRoot {
         command: [Quickshell.env("HOME") + "/.config/night-light-toggle.mjs"]
     }
 
-    Process {
-        id: weatherPopupProcess
-        command: [Quickshell.env("HOME") + "/.config/weather-popup.mjs"]
-    }
-
-    Process {
-        id: dockerMenuProcess
-        command: [Quickshell.env("HOME") + "/.config/docker-menu.mjs"]
-    }
-
     Timer {
         interval: 3000
         repeat: true
@@ -885,7 +888,7 @@ ShellRoot {
                 required property var modelData
                 screen: modelData
                 visible: root.barVisible
-                implicitHeight: 39
+                implicitHeight: 40
                 color: "transparent"
                 aboveWindows: true
                 focusable: false
@@ -899,11 +902,8 @@ ShellRoot {
 
                 margins {
                     top: 4
-                    // Must equal general.gaps_out in hyprland.lua, so the island's
-                    // edges line up with the tiled windows below it. A window's
-                    // reported `at` is gaps_out + border_size because the 1px border
-                    // is drawn outside the client area, so its visible edge -- the one
-                    // the eye compares against -- lands exactly on gaps_out.
+                    // Must equal general.gaps_out in hyprland.lua, so the bar's
+                    // edges line up with the tiled windows below it.
                     left: 14
                     right: 14
                 }
@@ -918,119 +918,215 @@ ShellRoot {
                     enabled: root.keepAwake
                 }
 
+                // One continuous full-width frosted bar aligned with gaps_out.
                 Rectangle {
+                    id: barSurface
+
                     anchors.fill: parent
-                    radius: 12
-                    // ARGB. Alpha 0xb3 (70%) rather than the old 0xe6 (90%), so the
-                    // wallpaper reads through the island. Glyphs stay legible on the
-                    // quickshell-bar-blur layer rule in hyprland.lua alone: blurring
-                    // the backdrop kills the local contrast that would otherwise fight
-                    // the text, so the island does not have to be near-opaque.
+                    radius: 13
                     color: Theme.bar
-                    // No outline, matching hyprland.lua's border_size = 0: the
-                    // island reads by its fill and the blur behind it.
+                    // Borderless: lets the 40% frosted glass melt cleanly into
+                    // the wallpaper; popups keep a 1px rim for separation over windows.
                     border.width: 0
+
+                    // Centered Now Playing pill (auto-hides when nothing plays
+                    // or when the bar is too narrow for it to sit cleanly).
+                    Rectangle {
+                        id: mediaPill
+
+                        visible: root.playingMedia !== null
+                            && (workspaceRow.implicitWidth + rightRow.implicitWidth + implicitWidth + 48 < barSurface.width)
+                        anchors.centerIn: parent
+                        height: 30
+                        implicitWidth: Math.min(280, mediaRow.implicitWidth + 18)
+                        radius: 15
+                        color: mediaHover.hovered ? "#1effffff" : "#10ffffff"
+                        border.width: 1
+                        border.color: mediaHover.hovered ? "#28ffffff" : "#16ffffff"
+
+                        Behavior on color { ColorAnimation { duration: 120 } }
+
+                        RowLayout {
+                            id: mediaRow
+                            anchors {
+                                fill: parent
+                                leftMargin: 6
+                                rightMargin: 10
+                            }
+                            spacing: 8
+
+                            Rectangle {
+                                Layout.preferredWidth: 20
+                                Layout.preferredHeight: 20
+                                radius: 6
+                                color: "#18ffffff"
+                                clip: true
+
+                                Image {
+                                    anchors.fill: parent
+                                    source: root.playingMedia ? root.playingMedia.trackArtUrl : ""
+                                    fillMode: Image.PreserveAspectCrop
+                                    asynchronous: true
+                                    sourceSize.width: 40
+                                    sourceSize.height: 40
+                                    visible: status === Image.Ready
+                                }
+
+                                Text {
+                                    anchors.centerIn: parent
+                                    visible: !(root.playingMedia && root.playingMedia.trackArtUrl)
+                                    text: "\u{f0386}"
+                                    color: Theme.good
+                                    font.family: "FiraCode Nerd Font"
+                                    font.pixelSize: 13
+                                }
+                            }
+
+                            Rectangle {
+                                Layout.preferredWidth: 6
+                                Layout.preferredHeight: 6
+                                radius: 3
+                                color: Theme.good
+                            }
+
+                            Text {
+                                Layout.fillWidth: true
+                                Layout.maximumWidth: 220
+                                text: root.playingMedia
+                                    ? (root.playingMedia.trackTitle
+                                        + (root.playingMedia.trackArtist ? "  ·  " + root.playingMedia.trackArtist : ""))
+                                    : ""
+                                color: Theme.text
+                                elide: Text.ElideRight
+                                font.family: "Inter"
+                                font.pixelSize: 14
+                                font.weight: Font.Medium
+                            }
+                        }
+
+                        HoverHandler { id: mediaHover; cursorShape: Qt.PointingHandCursor }
+                        TapHandler {
+                            acceptedButtons: Qt.LeftButton
+                            onTapped: if (root.playingMedia) root.playingMedia.togglePlaying()
+                        }
+                        TapHandler {
+                            acceptedButtons: Qt.RightButton
+                            onTapped: if (root.playingMedia) root.playingMedia.next()
+                        }
+                    }
 
                     RowLayout {
                         id: barRow
                         anchors {
                             fill: parent
-                            // The workspace pills start the row: 31 px tall in a
-                            // 35 px row with a 2 px margin, an active one sits 4 px
-                            // from the island's top and bottom, so the left inset is
-                            // 4 to match. The right end is plain text (the clock),
-                            // which wants the wider inset.
-                            leftMargin: 4
+                            leftMargin: 5
                             rightMargin: 8
                             topMargin: 2
                             bottomMargin: 2
                         }
                         spacing: 4
 
-                        // Workspaces, at the left end of the row (the app
-                        // launchers that sat here were removed 2026-11-09;
-                        // $mod+d is the launcher).
-                        Repeater {
-                            model: 10
+                        // Workspaces: morphing pastel pills on the left.
+                        RowLayout {
+                            id: workspaceRow
+                            spacing: 4
 
-                            delegate: Rectangle {
-                                id: workspaceButton
+                            Repeater {
+                                model: 10
 
-                                required property int index
-                                property int workspaceId: index + 1
-                                property var workspace: root.workspaceForId(workspaceId, panel.screen)
-                                property bool active: workspace && workspace.active
+                                delegate: Rectangle {
+                                    id: workspaceButton
 
-                                visible: workspace !== null
-                                // A circle, the height of every other bar item.
-                                Layout.preferredWidth: 31
-                                Layout.preferredHeight: 31
-                                Layout.alignment: Qt.AlignVCenter
-                                radius: height / 2
-                                color: active
-                                    ? root.workspaceColor(workspaceId)
-                                    : workspaceHover.hovered ? "#18ffffff" : "transparent"
+                                    required property int index
+                                    property int workspaceId: index + 1
+                                    property var workspace: root.workspaceForId(workspaceId, panel.screen)
+                                    property bool active: workspace && workspace.active
 
-                                Behavior on color {
-                                    ColorAnimation { duration: 150 }
-                                }
+                                    visible: workspace !== null
+                                    Layout.preferredWidth: active ? 42 : 30
+                                    Layout.preferredHeight: 30
+                                    Layout.alignment: Qt.AlignVCenter
+                                    radius: 15
+                                    color: active
+                                        ? root.workspaceColor(workspaceId)
+                                        : workspaceHover.hovered ? "#1cffffff" : "transparent"
 
-                                Text {
-                                    anchors.centerIn: parent
-                                    text: workspaceButton.workspaceId
-                                    // Every pastel is light, so one dark label reads on all of them.
-                                    color: workspaceButton.active ? "#0b0c10" : Theme.textMuted
-                                    font.family: "Inter"
-                                    font.pixelSize: 18
-                                    font.weight: workspaceButton.active ? Font.Bold : Font.DemiBold
-                                }
+                                    Behavior on Layout.preferredWidth {
+                                        NumberAnimation { duration: 160; easing.type: Easing.OutCubic }
+                                    }
 
-                                HoverHandler {
-                                    id: workspaceHover
-                                    cursorShape: Qt.PointingHandCursor
-                                }
+                                    Behavior on color {
+                                        ColorAnimation { duration: 150 }
+                                    }
 
-                                TapHandler {
-                                    acceptedButtons: Qt.LeftButton
-                                    onTapped: root.activateWorkspace(workspaceButton.workspaceId)
+                                    Text {
+                                        anchors.centerIn: parent
+                                        text: workspaceButton.workspaceId
+                                        color: workspaceButton.active ? "#0b0c10" : Theme.textMuted
+                                        font.family: "Inter"
+                                        font.pixelSize: 17
+                                        font.weight: workspaceButton.active ? Font.Bold : Font.DemiBold
+                                        font.features: { "tnum": 1 }
+                                    }
+
+                                    HoverHandler {
+                                        id: workspaceHover
+                                        cursorShape: Qt.PointingHandCursor
+                                    }
+
+                                    TapHandler {
+                                        acceptedButtons: Qt.LeftButton
+                                        onTapped: root.activateWorkspace(workspaceButton.workspaceId)
+                                    }
+
+                                    TapHandler {
+                                        acceptedButtons: Qt.RightButton
+                                        onTapped: root.overviewOpen = !root.overviewOpen
+                                    }
                                 }
                             }
                         }
 
-                        // The free space between the workspaces and the readouts.
                         Item {
                             Layout.fillWidth: true
                         }
 
+                        RowLayout {
+                            id: rightRow
+                            spacing: 4
+
                         // Outside: weather.
                         BarGroup {
                             BarItem {
+                                id: weatherItem
+
                                 icon: root.weatherIcon()
-                                iconSize: 27
-                                iconSpacing: 8
+                                iconSize: 26
+                                iconSpacing: 7
                                 text: root.weatherTemp
                                 foreground: root.weatherColor()
                                 barWindow: panel
                                 tooltipTitle: "Weather"
                                 tooltipBody: root.weatherTooltip()
                                 clickable: true
-                                onClicked: root.start(weatherPopupProcess)
+                                onClicked: weatherMenu.open()
+
+                                WeatherMenu {
+                                    id: weatherMenu
+                                    anchorItem: weatherItem
+                                    barWindow: panel
+                                    shell: root
+                                }
                             }
                         }
-
 
                         // Dev.
                         BarGroup {
                             BarItem {
+                                id: dockerItem
+
                                 icon: "󰡨"
-                                // Sizes are per glyph, not shared: Material Design
-                                // glyphs fill very different shares of their em box
-                                // (the whale ~59%, brightness ~91%), so one shared
-                                // size drew them 18-29px tall. Each is tuned to ~22
-                                // device px of ink at 1.33x, just above the text's
-                                // 17px cap height -- re-measure with grim after
-                                // swapping a glyph.
-                                iconSize: 28
+                                iconSize: 27
                                 text: root.dockerText
                                 barWindow: panel
                                 tooltipTitle: "Docker"
@@ -1040,44 +1136,47 @@ ShellRoot {
                                         + (root.dockerText === "1" ? "" : "s"))
                                     + "\nClick to manage containers"
                                 clickable: true
-                                onClicked: root.start(dockerMenuProcess)
+                                onClicked: dockerMenu.open()
+
+                                DockerMenu {
+                                    id: dockerMenu
+                                    anchorItem: dockerItem
+                                    barWindow: panel
+                                    shell: root
+                                }
                             }
                         }
 
-
-                        // System resources: live readouts, hover-only.
+                        // System resources: click any readout for the System Monitor dropdown.
                         BarGroup {
+                            id: resourceGroup
+
                             BarItem {
+                                id: cpuItem
                                 icon: "󰍛"
                                 iconSize: 22
                                 text: root.cpuText
                                 foreground: root.loadColor(root.cpuText)
                                 barWindow: panel
                                 tooltipTitle: "Processor"
-                                tooltipBody: root.cpuTooltip
+                                tooltipBody: root.cpuTooltip + "\nClick for top processes"
+                                clickable: true
+                                onClicked: sysMonMenu.open()
                             }
 
                             BarItem {
-                                // nf-md-chip, a DIMM module. Not nf-md-speedometer-slow:
-                                // that sits one codepoint away from the balanced power
-                                // profile's speedometer and the two were indistinguishable
-                                // in the bar. Also not nf-md-memory -- the CPU has that one.
                                 icon: "󰘚"
                                 iconSize: 24
                                 text: root.memoryText
-                                // The bar shows GiB used, but the ramp still keys off
-                                // the percentage -- 9 GiB means nothing without knowing
-                                // how much the machine has.
                                 foreground: root.loadColor(root.memoryPercent)
                                 barWindow: panel
                                 tooltipTitle: "Memory"
-                                tooltipBody: root.memoryTooltip
+                                tooltipBody: root.memoryTooltip + "\nClick for top processes"
+                                clickable: true
+                                onClicked: sysMonMenu.open()
                             }
 
                             BarItem {
-                                // nf-md-harddisk. The number is what is *left*,
-                                // so the ramp keys off the used percentage, the
-                                // same amber-at-70 / red-at-90 as memory.
                                 icon: "\u{f02ca}"
                                 iconSize: 20
                                 iconSpacing: 4
@@ -1085,20 +1184,21 @@ ShellRoot {
                                 foreground: root.loadColor(root.diskPercent)
                                 barWindow: panel
                                 tooltipTitle: "Disk"
-                                tooltipBody: root.diskTooltip
+                                tooltipBody: root.diskTooltip + "\nClick for system monitor"
+                                clickable: true
+                                onClicked: sysMonMenu.open()
+                            }
+
+                            SystemMonitorMenu {
+                                id: sysMonMenu
+                                anchorItem: cpuItem
+                                barWindow: panel
+                                shell: root
                             }
                         }
 
-
-                        // Tray apps (1Password, ...). Wi-Fi and Bluetooth are quick
-                        // settings tiles with their own pages now: nm-applet keeps
-                        // running headless as NetworkManager's secret agent (the
-                        // Wi-Fi password dialog), so its tray icon is filtered out
-                        // here, and trayRole() drops blueman's SNI item too.
+                        // Tray apps (1Password, ...).
                         BarGroup {
-                            // With no tray apps the group would still cost the row
-                            // one extra gap. Keyed off the count, not implicitWidth:
-                            // a hidden layout reports 0 and could never come back.
                             visible: trayRepeater.count > 0
 
                             Repeater {
@@ -1115,7 +1215,6 @@ ShellRoot {
                             }
                         }
 
-
                         // Sound.
                         BarGroup {
                             BarItem {
@@ -1131,9 +1230,6 @@ ShellRoot {
                                     ? Theme.textDisabled
                                     : Theme.text
                                 tooltipTitle: "Audio"
-                                // Deliberately audioMenu's own labeller, so the
-                                // tooltip and the picker never disagree about what
-                                // the current output is called.
                                 tooltipBody: (root.sink
                                         ? "Output: " + audioMenu.deviceLabel(root.sink)
                                         : "No audio output")
@@ -1162,15 +1258,13 @@ ShellRoot {
                             }
                         }
 
-
-                        // Battery, just left of quick settings. The power profile is a
-                        // quick settings tile.
+                        // Battery.
                         BarGroup {
                             BarItem {
                                 visible: UPower.displayDevice.ready && UPower.displayDevice.isLaptopBattery
                                 icon: root.batteryIcon()
                                 iconSize: 20
-                                iconSpacing: 1
+                                iconSpacing: 2
                                 text: root.batteryPercentage() + "%"
                                 barWindow: panel
                                 foreground: root.batteryColor()
@@ -1179,17 +1273,16 @@ ShellRoot {
                             }
                         }
 
-
-                        // Quick settings. The count is the notification
-                        // history; the glyph dims under Do Not Disturb.
+                        // Quick settings.
                         BarItem {
                             id: quickSettingsButton
                             Component.onCompleted: root.quickSettingsButtons[panel.screen.name] = quickSettingsButton
-                            icon: notifications.doNotDisturb ? "\u{f009b}" : "\u{f062e}"
+                            icon: notifications.doNotDisturb ? "\u{f009b}" : "\u{f1542}"
+                            iconSize: 21
                             text: notifications.history.length > 0 ? String(notifications.history.length) : ""
                             barWindow: panel
-                            foreground: root.panelOpen ? Theme.accent
-                                : notifications.doNotDisturb ? Theme.textDim : Theme.text
+                            background: root.panelOpen ? "#22ffffff" : "transparent"
+                            foreground: notifications.doNotDisturb ? Theme.textDim : Theme.text
                             clickable: true
                             tooltipTitle: "Quick settings"
                             tooltipBody: notifications.history.length > 0
@@ -1197,7 +1290,6 @@ ShellRoot {
                                 : "No notifications"
                             onClicked: root.togglePanel()
                         }
-
 
                         BarItem {
                             id: dateItem
@@ -1212,6 +1304,7 @@ ShellRoot {
                                 anchorItem: dateItem
                                 barWindow: panel
                             }
+                        }
                         }
                     }
                 }

@@ -1,9 +1,13 @@
 import QtQuick
+import QtQuick.Layouts
 import Quickshell
 import Quickshell.Io
 import Quickshell.Services.Pipewire
 import "bar-logic.mjs" as BarLogic
 
+// Audio dropdown anchored to the bar's sound item: quick volume slider, mute
+// badge, and output/input device cards matching DockerMenu.qml's frosted card
+// visual language.
 Scope {
     id: root
 
@@ -15,6 +19,9 @@ Scope {
 
     readonly property var outputs: root.endpoints(true)
     readonly property var inputs: root.endpoints(false)
+    readonly property bool hasAudio: !!(root.sink && root.sink.audio)
+    readonly property bool isMuted: root.hasAudio && root.sink.audio.muted
+    readonly property real volume: root.hasAudio ? Math.max(0, Math.min(1, root.sink.audio.volume)) : 0
 
     // ALSA port name -> { attached: bool, name: string }, e.g.
     // { HDMI1: { attached: true, name: "Beyond TV" } }. Empty until
@@ -69,11 +76,6 @@ Scope {
         return result;
     }
 
-    // Classified off the node name, which is the one field PipeWire fills in
-    // consistently for every backend; `properties` would be richer but is only
-    // populated for nodes bound by a PwObjectTracker, and this list is not.
-    // Order matters: HDMI and USB endpoints are ALSA devices too, so they have
-    // to be recognised before the generic alsa_ test claims them as built-in.
     function deviceKind(node) {
         return BarLogic.deviceKind(node.name);
     }
@@ -85,23 +87,20 @@ Scope {
     function deviceIcon(node, isOutput) {
         switch (root.deviceKind(node)) {
         case "Bluetooth":
-            return "󰂯";
+            return "\u{f00af}";
         case "AirPlay":
-            return "󰄙";
+            return "\u{f0119}";
         case "HDMI":
-            return "󰟡";
+            return "\u{f07e1}";
         case "USB":
-            return "󰔳";
+            return "\u{f0533}";
         case "Virtual":
-            return "󰘮";
+            return "\u{f062e}";
         default:
-            return isOutput ? "󰓃" : "󰍬";
+            return isOutput ? "\u{f04c3}" : "\u{f036c}";
         }
     }
 
-    // Prefer the attached display's own name over "HDMI 1". Falling back:
-    // node.nickname is the short human name ("Speaker", "HDMI 1"); description
-    // repeats the sound card in front of it and network sinks set neither.
     function deviceLabel(node) {
         if (!node)
             return "Unknown";
@@ -111,12 +110,6 @@ Scope {
         return node.nickname || node.description || node.name;
     }
 
-    // ALSA endpoint names embed the port between double underscores
-    // (`...HiFi__HDMI1__sink`), and that token is the key audio-ports.mjs
-    // reports under. Non-greedy, because a port name may contain a single
-    // underscore of its own. Everything with no port at all -- Bluetooth,
-    // AirPlay, filter chains -- returns null and is therefore always attached
-    // and never renamed.
     function portFor(node) {
         const match = /__(.+?)__/.exec(node.name || "");
         if (!match)
@@ -147,8 +140,13 @@ Scope {
         root.close();
     }
 
-    // Emits a JSON map of port tokens to attachment state and display name; see the
-    // script for why this cannot be read out of the Pipewire service.
+    function setVolume(fraction) {
+        if (!root.hasAudio)
+            return;
+        root.sink.audio.muted = false;
+        root.sink.audio.volume = Math.max(0, Math.min(1, fraction));
+    }
+
     Process {
         id: portProcess
 
@@ -166,8 +164,6 @@ Scope {
         }
     }
 
-    // The bar tooltip names the current output too, so the map has to be warm
-    // before the menu is ever opened.
     Component.onCompleted: portProcess.running = true
 
     PopupWindow {
@@ -176,8 +172,16 @@ Scope {
         visible: false
         color: "transparent"
         grabFocus: true
-        implicitWidth: 340
-        implicitHeight: Math.min(menuColumn.implicitHeight + 28, 620)
+        implicitWidth: 396
+        implicitHeight: Math.min(menuColumn.implicitHeight + 24, 640)
+
+        onVisibleChanged: {
+            if (visible) {
+                cardRoot.opacity = 0;
+                cardRoot.y = -4;
+                enterAnim.restart();
+            }
+        }
 
         anchor {
             window: root.barWindow
@@ -187,16 +191,27 @@ Scope {
             adjustment: PopupAdjustment.SlideX | PopupAdjustment.FlipY
         }
 
+        ParallelAnimation {
+            id: enterAnim
+            NumberAnimation { target: cardRoot; property: "opacity"; from: 0; to: 1; duration: 120; easing.type: Easing.OutCubic }
+            NumberAnimation { target: cardRoot; property: "y"; from: -4; to: 0; duration: 130; easing.type: Easing.OutCubic }
+        }
+
         Rectangle {
-            anchors.fill: parent
+            id: cardRoot
+            width: parent.width
+            height: parent.height
             color: Theme.menu
             border.width: 1
             border.color: "#24ffffff"
-            radius: 14
+            radius: 16
+
+            focus: true
+            Keys.onEscapePressed: root.close()
 
             Flickable {
                 anchors.fill: parent
-                anchors.margins: 8
+                anchors.margins: 12
                 contentHeight: menuColumn.implicitHeight
                 clip: true
                 boundsBehavior: Flickable.StopAtBounds
@@ -205,65 +220,69 @@ Scope {
                     id: menuColumn
 
                     width: parent.width
-                    spacing: 2
+                    spacing: 10
 
-                    Item {
+                    // --- Header ---
+                    RowLayout {
                         width: parent.width
-                        height: 36
+                        spacing: 8
 
                         Text {
-                            anchors {
-                                left: parent.left
-                                leftMargin: 10
-                                verticalCenter: parent.verticalCenter
-                            }
-                            text: "Output"
-                            color: Theme.textDim
+                            text: root.isMuted ? "\u{f075f}" : "\u{f057e}"
+                            color: root.isMuted ? Theme.textDisabled : Theme.text
+                            font.family: "FiraCode Nerd Font"
+                            font.pixelSize: 22
+                        }
+
+                        Text {
+                            text: "Audio"
+                            color: Theme.text
                             font.family: "Inter"
-                            font.pixelSize: 12
+                            font.pixelSize: 16
                             font.weight: Font.DemiBold
                         }
 
+                        Item {
+                            Layout.fillWidth: true
+                        }
+
+                        // Clickable mute / volume pill badge
                         Rectangle {
-                            anchors {
-                                right: parent.right
-                                rightMargin: 2
-                                verticalCenter: parent.verticalCenter
+                            visible: root.hasAudio
+                            implicitWidth: muteRow.implicitWidth + 16
+                            implicitHeight: 28
+                            radius: 14
+                            color: root.isMuted
+                                ? (muteHover.hovered ? "#30e0788a" : "#20e0788a")
+                                : (muteHover.hovered ? "#2affffff" : "#1cffffff")
+                            border.width: 1
+                            border.color: root.isMuted ? "#44e0788a" : "#30ffffff"
+
+                            Behavior on color {
+                                ColorAnimation { duration: 100 }
                             }
-                            visible: !!(root.sink && root.sink.audio)
-                            width: muteRow.implicitWidth + 18
-                            height: 28
-                            radius: 7
-                            color: muteHover.hovered ? "#18ffffff" : "transparent"
 
                             Row {
                                 id: muteRow
                                 anchors.centerIn: parent
-                                spacing: 7
+                                spacing: 6
 
                                 Text {
                                     anchors.verticalCenter: parent.verticalCenter
-                                    text: root.sink && root.sink.audio && root.sink.audio.muted
-                                        ? "󰝟"
-                                        : "󰕾"
-                                    color: root.sink && root.sink.audio && root.sink.audio.muted
-                                        ? Theme.textDisabled
-                                        : Theme.text
+                                    text: root.isMuted ? "\u{f075f}" : "\u{f057e}"
+                                    color: root.isMuted ? Theme.bad : Theme.text
                                     font.family: "FiraCode Nerd Font"
-                                    font.pixelSize: 17
+                                    font.pixelSize: 15
                                 }
 
                                 Text {
                                     anchors.verticalCenter: parent.verticalCenter
-                                    text: root.sink && root.sink.audio
-                                        ? Math.round(root.sink.audio.volume * 100) + "%"
-                                        : "--%"
-                                    color: root.sink && root.sink.audio && root.sink.audio.muted
-                                        ? Theme.textDisabled
-                                        : Theme.text
+                                    text: root.isMuted ? "Muted" : Math.round(root.volume * 100) + "%"
+                                    color: root.isMuted ? Theme.bad : Theme.text
                                     font.family: "Inter"
                                     font.pixelSize: 13
                                     font.weight: Font.DemiBold
+                                    font.features: { "tnum": 1 }
                                 }
                             }
 
@@ -274,81 +293,179 @@ Scope {
 
                             TapHandler {
                                 onTapped: {
-                                    if (root.sink && root.sink.audio)
+                                    if (root.hasAudio)
                                         root.sink.audio.muted = !root.sink.audio.muted;
                                 }
                             }
                         }
                     }
 
-                    Repeater {
-                        model: root.outputs
+                    // --- Inline volume slider card ---
+                    Rectangle {
+                        visible: root.hasAudio
+                        width: parent.width
+                        height: visible ? 40 : 0
+                        radius: 11
+                        color: "#0bffffff"
+                        border.width: 1
+                        border.color: "#10ffffff"
 
-                        delegate: MenuRow {
-                            required property var modelData
-                            width: menuColumn.width
-                            icon: root.deviceIcon(modelData, true)
-                            label: root.deviceLabel(modelData)
-                            tag: root.deviceKind(modelData)
-                            checked: root.isDefault(modelData, true)
-                            onActivated: root.selectDevice(modelData, true)
+                        Item {
+                            id: sliderTrack
+                            anchors {
+                                fill: parent
+                                leftMargin: 10
+                                rightMargin: 10
+                                topMargin: 9
+                                bottomMargin: 9
+                            }
+
+                            Rectangle {
+                                anchors.fill: parent
+                                radius: height / 2
+                                color: "#1cffffff"
+
+                                Rectangle {
+                                    height: parent.height
+                                    radius: height / 2
+                                    width: Math.max(height, parent.width * root.volume)
+                                    color: root.isMuted ? Theme.textDisabled : Theme.text
+                                    Behavior on width { NumberAnimation { duration: 60; easing.type: Easing.OutCubic } }
+                                }
+                            }
+
+                            MouseArea {
+                                anchors.fill: parent
+                                cursorShape: Qt.PointingHandCursor
+                                function apply(x) {
+                                    root.setVolume(x / width);
+                                }
+                                onPressed: function (mouse) { apply(mouse.x); }
+                                onPositionChanged: function (mouse) { if (pressed) apply(mouse.x); }
+                            }
                         }
                     }
 
-                    Item {
+                    // --- Output section ---
+                    RowLayout {
                         width: parent.width
-                        height: root.outputs.length > 0 ? 10 : 0
+                        spacing: 6
+
+                        Text {
+                            text: "Output"
+                            color: Theme.textDim
+                            font.family: "Inter"
+                            font.pixelSize: 13
+                            font.weight: Font.DemiBold
+                        }
+
+                        Rectangle {
+                            implicitWidth: outCount.implicitWidth + 12
+                            implicitHeight: 20
+                            radius: 10
+                            color: "#12ffffff"
+
+                            Text {
+                                id: outCount
+                                anchors.centerIn: parent
+                                text: String(root.outputs.length)
+                                color: Theme.textDim
+                                font.family: "Inter"
+                                font.pixelSize: 12
+                                font.weight: Font.DemiBold
+                            }
+                        }
+
+                        Item { Layout.fillWidth: true }
+                    }
+
+                    Column {
+                        width: parent.width
+                        spacing: 6
+
+                        Repeater {
+                            model: root.outputs
+
+                            delegate: MenuRow {
+                                required property var modelData
+                                width: menuColumn.width
+                                icon: root.deviceIcon(modelData, true)
+                                label: root.deviceLabel(modelData)
+                                tag: root.deviceKind(modelData)
+                                checked: root.isDefault(modelData, true)
+                                onActivated: root.selectDevice(modelData, true)
+                            }
+                        }
                     }
 
                     Rectangle {
-                        anchors.horizontalCenter: parent.horizontalCenter
-                        width: parent.width - 16
+                        width: parent.width
                         height: 1
                         color: "#18ffffff"
                     }
 
-                    Item {
+                    // --- Input section ---
+                    RowLayout {
                         width: parent.width
-                        height: 34
+                        spacing: 6
 
                         Text {
-                            anchors {
-                                left: parent.left
-                                leftMargin: 10
-                                verticalCenter: parent.verticalCenter
-                            }
                             text: "Input"
                             color: Theme.textDim
                             font.family: "Inter"
-                            font.pixelSize: 12
+                            font.pixelSize: 13
                             font.weight: Font.DemiBold
                         }
+
+                        Rectangle {
+                            implicitWidth: inCount.implicitWidth + 12
+                            implicitHeight: 20
+                            radius: 10
+                            color: "#12ffffff"
+
+                            Text {
+                                id: inCount
+                                anchors.centerIn: parent
+                                text: String(root.inputs.length)
+                                color: Theme.textDim
+                                font.family: "Inter"
+                                font.pixelSize: 12
+                                font.weight: Font.DemiBold
+                            }
+                        }
+
+                        Item { Layout.fillWidth: true }
                     }
 
-                    Repeater {
-                        model: root.inputs
+                    Column {
+                        width: parent.width
+                        spacing: 6
 
-                        delegate: MenuRow {
-                            required property var modelData
-                            width: menuColumn.width
-                            icon: root.deviceIcon(modelData, false)
-                            label: root.deviceLabel(modelData)
-                            tag: root.deviceKind(modelData)
-                            checked: root.isDefault(modelData, false)
-                            onActivated: root.selectDevice(modelData, false)
+                        Repeater {
+                            model: root.inputs
+
+                            delegate: MenuRow {
+                                required property var modelData
+                                width: menuColumn.width
+                                icon: root.deviceIcon(modelData, false)
+                                label: root.deviceLabel(modelData)
+                                tag: root.deviceKind(modelData)
+                                checked: root.isDefault(modelData, false)
+                                onActivated: root.selectDevice(modelData, false)
+                            }
                         }
                     }
 
                     Text {
                         visible: root.inputs.length === 0
                         width: parent.width
-                        height: visible ? 30 : 0
-                        leftPadding: 10
+                        height: visible ? 28 : 0
+                        horizontalAlignment: Text.AlignHCenter
                         verticalAlignment: Text.AlignVCenter
                         text: "No input devices"
                         color: Theme.textDim
                         font.family: "Inter"
-                        font.pixelSize: 13
+                        font.pixelSize: 12
                     }
                 }
             }

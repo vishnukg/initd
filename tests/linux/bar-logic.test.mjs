@@ -729,3 +729,111 @@ test('wifiSignalIcon picks one of four bars and accepts 0-100 readings', () => {
     assert.equal(BarLogic.wifiSignalIcon(0.05), '\u{f091f}');
     assert.equal(BarLogic.wifiSignalIcon(undefined), '\u{f091f}');
 });
+
+for (const { image, expected } of [
+    { image: 'postgres:16', expected: 'postgres:16' },
+    { image: 'docker.io/library/redis:7-alpine', expected: 'redis:7-alpine' },
+    { image: 'ghcr.io/org/service:latest@sha256:abcdef', expected: 'org/service:latest' },
+    { image: 'localhost:5000/my-app:dev', expected: 'my-app:dev' },
+    { image: '', expected: '' },
+]) {
+    test(`formatDockerImage shortens ${image || 'empty'}`, () => {
+        assert.equal(BarLogic.formatDockerImage(image), expected);
+    });
+}
+
+for (const { status, expected } of [
+    { status: 'Up 2 hours (healthy)', expected: 'Up 2h  ·  healthy' },
+    { status: 'Up 45 minutes', expected: 'Up 45m' },
+    { status: 'Up About a minute', expected: 'Up 1m' },
+    { status: 'Up About an hour', expected: 'Up 1h' },
+    { status: 'Up Less than a second', expected: 'Up <1s' },
+    { status: 'Up 3 days (health: starting)', expected: 'Up 3d  ·  health: starting' },
+    { status: '', expected: '' },
+]) {
+    test(`formatDockerStatus compacts ${status || 'empty'}`, () => {
+        assert.equal(BarLogic.formatDockerStatus(status), expected);
+    });
+}
+
+test('parseDockerContainers parses tab-separated ps output and sorts by name', () => {
+    // Arrange
+    const output = [
+        'aaa111\tredis\tdocker.io/library/redis:7\tUp 12 minutes',
+        'bbb222\tapi\tghcr.io/acme/api:dev@sha256:1234\tUp 2 hours (healthy)',
+        'malformed-line-without-tabs',
+        '',
+    ].join('\n');
+
+    // Act
+    const containers = BarLogic.parseDockerContainers(output);
+
+    // Assert
+    assert.deepEqual(containers, [
+        {
+            id: 'bbb222',
+            name: 'api',
+            image: 'ghcr.io/acme/api:dev@sha256:1234',
+            shortImage: 'acme/api:dev',
+            status: 'Up 2 hours (healthy)',
+            compactStatus: 'Up 2h  ·  healthy',
+        },
+        {
+            id: 'aaa111',
+            name: 'redis',
+            image: 'docker.io/library/redis:7',
+            shortImage: 'redis:7',
+            status: 'Up 12 minutes',
+            compactStatus: 'Up 12m',
+        },
+    ]);
+    assert.deepEqual(BarLogic.parseDockerContainers(''), []);
+});
+
+test('parseWeatherDetails splits wttr.in fields and rejects malformed output', () => {
+    const parsed = BarLogic.parseWeatherDetails('Sydney | Partly cloudy | +22°C | +23°C | ↗15km/h | 60% | 0.0mm | 05:38:00 | 19:48:00');
+    assert.deepEqual(parsed, {
+        location: 'Sydney',
+        condition: 'Partly cloudy',
+        temp: '+22°C',
+        feelsLike: '+23°C',
+        wind: '↗15km/h',
+        humidity: '60%',
+        precip: '0.0mm',
+        sunrise: '05:38:00',
+        sunset: '19:48:00',
+    });
+    assert.equal(BarLogic.parseWeatherDetails(''), null);
+    assert.equal(BarLogic.parseWeatherDetails('only|two'), null);
+});
+
+test('isoWeekNumber computes ISO-8601 week numbers', () => {
+    assert.equal(BarLogic.isoWeekNumber(new Date(2026, 0, 1)), 1);
+    assert.equal(BarLogic.isoWeekNumber(new Date(2026, 10, 28)), 48);
+    assert.equal(BarLogic.isoWeekNumber(null), 0);
+});
+
+for (const { raw, expected } of [
+    { raw: '12345.67 89012.34\n', expected: '3h 25m' },
+    { raw: '90000.0 100.0', expected: '1d 1h' },
+    { raw: '30.5 10.0', expected: '1m' },
+    { raw: '', expected: '' },
+]) {
+    test(`formatUptime formats ${raw.trim() || 'empty'}`, () => {
+        assert.equal(BarLogic.formatUptime(raw), expected);
+    });
+}
+
+test('parseTopProcesses parses ps output, skips ps itself, and caps at limit', () => {
+    const out = [
+        '  101  18.4  4.2 brave',
+        '  202  12.0  0.1 ps',
+        '  303   5.5  1.8 kitty',
+        '  404   1.2  0.9 qs',
+    ].join('\n');
+    assert.deepEqual(BarLogic.parseTopProcesses(out, 2), [
+        { pid: 101, cpu: 18.4, mem: 4.2, name: 'brave' },
+        { pid: 303, cpu: 5.5, mem: 1.8, name: 'kitty' },
+    ]);
+    assert.deepEqual(BarLogic.parseTopProcesses('', 5), []);
+});

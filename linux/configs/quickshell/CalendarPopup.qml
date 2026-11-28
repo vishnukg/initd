@@ -1,6 +1,10 @@
 import QtQuick
+import QtQuick.Layouts
 import Quickshell
+import "bar-logic.mjs" as BarLogic
 
+// Calendar dropdown anchored to the bar's clock item, styled to match
+// DockerMenu.qml and AudioMenu.qml.
 Scope {
     id: root
 
@@ -9,12 +13,24 @@ Scope {
     property date today: new Date()
     property int shownMonth: today.getMonth()
     property int shownYear: today.getFullYear()
+    readonly property bool viewingToday: root.shownMonth === root.today.getMonth()
+        && root.shownYear === root.today.getFullYear()
 
     function open() {
         today = new Date();
         shownMonth = today.getMonth();
         shownYear = today.getFullYear();
         popup.visible = true;
+    }
+
+    function close() {
+        popup.visible = false;
+    }
+
+    function jumpToday() {
+        today = new Date();
+        shownMonth = today.getMonth();
+        shownYear = today.getFullYear();
     }
 
     function moveMonth(offset) {
@@ -35,14 +51,57 @@ Scope {
             && date.getDate() === today.getDate();
     }
 
+    component NavButton: Rectangle {
+        id: nav
+
+        property string glyph: ""
+        signal triggered()
+
+        width: 28
+        height: 28
+        radius: 8
+        color: navHover.hovered ? "#20ffffff" : "#0bffffff"
+        border.width: 1
+        border.color: navHover.hovered ? "#24ffffff" : "#10ffffff"
+
+        Behavior on color {
+            ColorAnimation { duration: 100 }
+        }
+
+        Text {
+            anchors.centerIn: parent
+            text: nav.glyph
+            color: navHover.hovered ? Theme.text : Theme.textMuted
+            font.family: "FiraCode Nerd Font"
+            font.pixelSize: 16
+        }
+
+        HoverHandler {
+            id: navHover
+            cursorShape: Qt.PointingHandCursor
+        }
+
+        TapHandler {
+            onTapped: nav.triggered()
+        }
+    }
+
     PopupWindow {
         id: popup
 
         visible: false
         color: "transparent"
         grabFocus: true
-        implicitWidth: 330
-        implicitHeight: 350
+        implicitWidth: 368
+        implicitHeight: contentCol.implicitHeight + 24
+
+        onVisibleChanged: {
+            if (visible) {
+                cardRoot.opacity = 0;
+                cardRoot.y = -4;
+                enterAnim.restart();
+            }
+        }
 
         anchor {
             window: root.barWindow
@@ -52,138 +111,218 @@ Scope {
             adjustment: PopupAdjustment.SlideX | PopupAdjustment.FlipY
         }
 
+        ParallelAnimation {
+            id: enterAnim
+            NumberAnimation { target: cardRoot; property: "opacity"; from: 0; to: 1; duration: 120; easing.type: Easing.OutCubic }
+            NumberAnimation { target: cardRoot; property: "y"; from: -4; to: 0; duration: 130; easing.type: Easing.OutCubic }
+        }
+
         Rectangle {
-            anchors.fill: parent
+            id: cardRoot
+            width: parent.width
+            height: parent.height
             color: Theme.menu
             border.width: 1
             border.color: "#24ffffff"
-            radius: 14
+            radius: 16
+
+            focus: true
+            Keys.onEscapePressed: root.close()
 
             Column {
+                id: contentCol
+
                 anchors {
-                    fill: parent
-                    margins: 14
+                    left: parent.left
+                    right: parent.right
+                    top: parent.top
+                    margins: 12
                 }
                 spacing: 10
 
-                Item {
+                // --- Header ---
+                RowLayout {
                     width: parent.width
-                    height: 34
+                    spacing: 8
 
-                    Rectangle {
-                        anchors {
-                            left: parent.left
-                            verticalCenter: parent.verticalCenter
-                        }
-                        width: 34
-                        height: 34
-                        radius: 8
-                        color: previousHover.hovered ? "#18ffffff" : "transparent"
-
-                        Text {
-                            anchors.centerIn: parent
-                            text: "‹"
-                            color: Theme.textMuted
-                            font.family: "Inter"
-                            font.pixelSize: 24
-                        }
-
-                        HoverHandler {
-                            id: previousHover
-                            cursorShape: Qt.PointingHandCursor
-                        }
-
-                        TapHandler {
-                            onTapped: root.moveMonth(-1)
-                        }
+                    Text {
+                        text: "\u{f00ed}"
+                        color: Theme.text
+                        font.family: "FiraCode Nerd Font"
+                        font.pixelSize: 21
                     }
 
                     Text {
-                        anchors.centerIn: parent
                         text: Qt.formatDate(new Date(root.shownYear, root.shownMonth, 1), "MMMM yyyy")
                         color: Theme.text
                         font.family: "Inter"
-                        font.pixelSize: 17
-                        font.weight: Font.Bold
+                        font.pixelSize: 16
+                        font.weight: Font.DemiBold
                     }
 
+                    // Jump-back-to-today pill when browsing another month
                     Rectangle {
-                        anchors {
-                            right: parent.right
-                            verticalCenter: parent.verticalCenter
+                        visible: !root.viewingToday
+                        implicitWidth: todayPillLabel.implicitWidth + 14
+                        implicitHeight: 22
+                        radius: 11
+                        color: todayPillHover.hovered ? "#2cffffff" : "#1effffff"
+                        border.width: 1
+                        border.color: "#38ffffff"
+
+                        Behavior on color {
+                            ColorAnimation { duration: 100 }
                         }
-                        width: 34
-                        height: 34
-                        radius: 8
-                        color: nextHover.hovered ? "#18ffffff" : "transparent"
 
                         Text {
+                            id: todayPillLabel
                             anchors.centerIn: parent
-                            text: "›"
-                            color: Theme.textMuted
+                            text: "Today"
+                            color: Theme.text
                             font.family: "Inter"
-                            font.pixelSize: 24
+                            font.pixelSize: 11
+                            font.weight: Font.DemiBold
                         }
 
                         HoverHandler {
-                            id: nextHover
+                            id: todayPillHover
                             cursorShape: Qt.PointingHandCursor
                         }
 
                         TapHandler {
-                            onTapped: root.moveMonth(1)
+                            onTapped: root.jumpToday()
+                        }
+                    }
+
+                    Item {
+                        Layout.fillWidth: true
+                    }
+
+                    NavButton {
+                        glyph: "\u{f0141}"
+                        onTriggered: root.moveMonth(-1)
+                    }
+
+                    NavButton {
+                        glyph: "\u{f0142}"
+                        onTriggered: root.moveMonth(1)
+                    }
+                }
+
+                // --- Calendar grid card ---
+                Rectangle {
+                    width: parent.width
+                    height: gridCol.implicitHeight + 18
+                    radius: 12
+                    color: "#09ffffff"
+                    border.width: 1
+                    border.color: "#10ffffff"
+
+                    Column {
+                        id: gridCol
+
+                        anchors {
+                            left: parent.left
+                            right: parent.right
+                            top: parent.top
+                            margins: 9
+                        }
+                        spacing: 6
+
+                        Grid {
+                            anchors.horizontalCenter: parent.horizontalCenter
+                            columns: 7
+                            rowSpacing: 4
+                            columnSpacing: 4
+
+                            Repeater {
+                                model: ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"]
+
+                                delegate: Text {
+                                    required property string modelData
+                                    width: 42
+                                    height: 24
+                                    text: modelData
+                                    color: Theme.textDim
+                                    horizontalAlignment: Text.AlignHCenter
+                                    verticalAlignment: Text.AlignVCenter
+                                    font.family: "Inter"
+                                    font.pixelSize: 12
+                                    font.weight: Font.DemiBold
+                                }
+                            }
+
+                            Repeater {
+                                model: 42
+
+                                delegate: Rectangle {
+                                    required property int index
+                                    property date cellDate: root.cellDate(index)
+                                    property bool currentMonth: cellDate.getMonth() === root.shownMonth
+                                        && cellDate.getFullYear() === root.shownYear
+                                    property bool todayCell: root.isToday(cellDate)
+
+                                    width: 42
+                                    height: 36
+                                    radius: 9
+                                    color: todayCell
+                                        ? Theme.text
+                                        : cellHover.hovered ? "#16ffffff" : "transparent"
+
+                                    Behavior on color {
+                                        ColorAnimation { duration: 90 }
+                                    }
+
+                                    HoverHandler {
+                                        id: cellHover
+                                    }
+
+                                    Text {
+                                        anchors.centerIn: parent
+                                        text: parent.cellDate.getDate()
+                                        color: parent.todayCell
+                                            ? Theme.onAccent
+                                            : parent.currentMonth ? Theme.text : Theme.textDisabled
+                                        font.family: "Inter"
+                                        font.pixelSize: 15
+                                        font.weight: parent.todayCell ? Font.Bold : Font.Medium
+                                        font.features: { "tnum": 1 }
+                                    }
+                                }
+                            }
                         }
                     }
                 }
 
-                Grid {
+                // --- Footer: full date + ISO week pill ---
+                RowLayout {
                     width: parent.width
-                    columns: 7
-                    rowSpacing: 5
-                    columnSpacing: 5
+                    spacing: 8
 
-                    Repeater {
-                        model: ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"]
+                    Text {
+                        Layout.fillWidth: true
+                        text: Qt.formatDate(root.today, "dddd, d MMMM")
+                        color: Theme.textMuted
+                        font.family: "Inter"
+                        font.pixelSize: 14
+                        font.weight: Font.Medium
+                    }
 
-                        delegate: Text {
-                            required property string modelData
-                            width: 38
-                            height: 24
-                            text: modelData
+                    Rectangle {
+                        implicitWidth: weekLabel.implicitWidth + 14
+                        implicitHeight: 22
+                        radius: 11
+                        color: "#12ffffff"
+
+                        Text {
+                            id: weekLabel
+                            anchors.centerIn: parent
+                            text: "W" + BarLogic.isoWeekNumber(root.today)
                             color: Theme.textDim
-                            horizontalAlignment: Text.AlignHCenter
-                            verticalAlignment: Text.AlignVCenter
                             font.family: "Inter"
                             font.pixelSize: 12
                             font.weight: Font.DemiBold
-                        }
-                    }
-
-                    Repeater {
-                        model: 42
-
-                        delegate: Rectangle {
-                            required property int index
-                            property date cellDate: root.cellDate(index)
-                            property bool currentMonth: cellDate.getMonth() === root.shownMonth
-                                && cellDate.getFullYear() === root.shownYear
-                            property bool todayCell: root.isToday(cellDate)
-
-                            width: 38
-                            height: 34
-                            radius: 9
-                            color: todayCell ? Theme.accent : "transparent"
-
-                            Text {
-                                anchors.centerIn: parent
-                                text: parent.cellDate.getDate()
-                                color: parent.todayCell
-                                    ? Theme.onAccent
-                                    : parent.currentMonth ? Theme.text : Theme.textDisabled
-                                font.family: "Inter"
-                                font.pixelSize: 14
-                                font.weight: parent.todayCell ? Font.Bold : Font.Medium
-                            }
+                            font.features: { "tnum": 1 }
                         }
                     }
                 }

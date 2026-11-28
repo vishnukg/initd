@@ -29,11 +29,8 @@ export async function nightLight(args = [], {
     const stray = () => command('pgrep', ['-x', 'gammastep'], [0, 1]) === 0;
     const on = () => active() || stray();
     const bestEffort = (name, values) => {
-        try { command(name, values); } catch { /* Optional notification/IPC tool. */ }
+        try { command(name, values); } catch { /* Optional bar IPC tool. */ }
     };
-    const notify = message => bestEffort('notify-send', [
-        '-t', '1500', '-h', 'string:x-canonical-private-synchronous:nightlight', 'Night light', message,
-    ]);
     const stopStrays = async () => {
         if (active() || !stray()) return;
         command('pkill', ['-x', 'gammastep'], [0, 1]);
@@ -52,14 +49,11 @@ export async function nightLight(args = [], {
             if (!active()) {
                 await stopStrays();
                 command('systemctl', ['--user', 'start', unit]);
-                // ConditionEnvironment may skip the service with exit status 0.
-                if (active()) notify('On (4500K)');
             }
         } else if (on()) {
             command('systemctl', ['--user', 'stop', unit]);
             await stopStrays();
             if (on()) throw new Error('Night light is still active after stopping');
-            notify('Off');
         }
     } finally {
         bestEffort('qs', ['ipc', '--any-display', 'call', 'bar', 'refreshNightLight']);

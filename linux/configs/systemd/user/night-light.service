@@ -1,5 +1,8 @@
 [Unit]
 Description=Night light (gammastep at a constant 4500 K)
+# Stop cleanly when Hyprland tears down graphical-session.target on logout
+# rather than dying on a broken Wayland socket.
+PartOf=graphical-session.target
 # gammastep needs wlr-gamma-control, which GNOME's Mutter does not offer. Both
 # variables are imported into the user manager by hyprland.lua's autostart
 # block, so this unit is simply skipped in any other session.

@@ -29,9 +29,9 @@ Rectangle {
     signal secondaryClicked()
 
     implicitWidth: content.implicitWidth + horizontalPadding * 2
-    implicitHeight: 31
-    radius: 8
-    color: hover.hovered ? "#18ffffff" : background
+    implicitHeight: 32
+    radius: 10
+    color: hover.hovered ? "#1affffff" : background
 
     Behavior on color {
         ColorAnimation { duration: 140 }
@@ -86,6 +86,7 @@ Rectangle {
             font.family: "Inter"
             font.pixelSize: 17
             font.weight: Font.DemiBold
+            font.features: { "tnum": 1 }
         }
     }
 

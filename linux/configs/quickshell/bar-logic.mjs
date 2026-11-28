@@ -354,7 +354,7 @@ export const THEME_DEFAULTS = {
     textMuted: '#aeb4c3',
     textDim: '#656a78',
     textDisabled: '#52566a',
-    bar: '#b30b0c10',
+    bar: '#660b0c10',
     menu: '#f20d0e12',
     good: '#8fd6b8',
     warn: '#e8b87a',
@@ -466,4 +466,155 @@ export function wifiNetworkList(networks) {
         if (!!a.known !== !!b.known) return a.known ? -1 : 1;
         return signalFraction(b.signalStrength) - signalFraction(a.signalStrength);
     });
+}
+
+// --- Docker dropdown (DockerMenu.qml) ---
+
+// Shorten an image reference for a narrow dropdown row: drop digest suffixes
+// and well-known/host registry prefixes while keeping the repo and tag.
+export function formatDockerImage(image) {
+    let text = (image || "").trim();
+    if (!text)
+        return "";
+    const digest = text.indexOf("@");
+    if (digest !== -1)
+        text = text.slice(0, digest);
+    const parts = text.split("/");
+    if (parts.length > 1 && (parts[0].indexOf(".") !== -1 || parts[0].indexOf(":") !== -1 || parts[0] === "localhost"))
+        parts.shift();
+    if (parts.length === 2 && parts[0] === "library")
+        parts.shift();
+    return parts.join("/");
+}
+
+// Compact `docker ps` Status text ("Up 2 hours (healthy)" -> "Up 2h · healthy").
+export function formatDockerStatus(status) {
+    let text = (status || "").trim();
+    if (!text)
+        return "";
+    let health = "";
+    const paren = /\s*\(([^)]+)\)\s*$/.exec(text);
+    if (paren) {
+        health = paren[1].trim();
+        text = text.slice(0, paren.index).trim();
+    }
+    text = text
+        .replace(/Less than a second/i, "<1s")
+        .replace(/About a minute/i, "1m")
+        .replace(/About an hour/i, "1h")
+        .replace(/(\d+)\s+seconds?/i, "$1s")
+        .replace(/(\d+)\s+minutes?/i, "$1m")
+        .replace(/(\d+)\s+hours?/i, "$1h")
+        .replace(/(\d+)\s+days?/i, "$1d")
+        .replace(/(\d+)\s+weeks?/i, "$1w")
+        .replace(/(\d+)\s+months?/i, "$1mo");
+    return health ? text + "  \u00b7  " + health : text;
+}
+
+// Parse tab-separated `docker ps --format '{{.ID}}\t{{.Names}}\t{{.Image}}\t{{.Status}}'`
+// rows, sorted by container name so the list stays in a stable order.
+export function parseDockerContainers(output) {
+    const lines = (output || "").split("\n");
+    const list = [];
+    for (let i = 0; i < lines.length; i++) {
+        const line = lines[i].trim();
+        if (!line)
+            continue;
+        const fields = line.split("\t");
+        if (fields.length < 2 || !fields[0] || !fields[1])
+            continue;
+        const image = fields.length > 2 ? fields[2] : "";
+        const status = fields.length > 3 ? fields[3] : "";
+        list.push({
+            id: fields[0],
+            name: fields[1],
+            image: image,
+            shortImage: formatDockerImage(image),
+            status: status,
+            compactStatus: formatDockerStatus(status),
+        });
+    }
+    return list.sort(function (a, b) {
+        return a.name.localeCompare(b.name);
+    });
+}
+
+// --- Weather dropdown (WeatherMenu.qml) ---
+
+// Parse `wttr.in/?format=%l|%C|%t|%f|%w|%h|%p|%S|%s` into structured fields.
+export function parseWeatherDetails(output) {
+    const fields = (output || "").trim().split("|");
+    if (fields.length < 3 || !fields[1].trim())
+        return null;
+    const take = function (index) {
+        return index < fields.length ? fields[index].trim() : "";
+    };
+    return {
+        location: take(0),
+        condition: take(1),
+        temp: take(2),
+        feelsLike: take(3),
+        wind: take(4),
+        humidity: take(5),
+        precip: take(6),
+        sunrise: take(7),
+        sunset: take(8),
+    };
+}
+
+// ISO-8601 week number (1..53) for the calendar popup footer.
+export function isoWeekNumber(date) {
+    if (!date || isNaN(date.getTime()))
+        return 0;
+    const d = new Date(Date.UTC(date.getFullYear(), date.getMonth(), date.getDate()));
+    const day = d.getUTCDay() || 7;
+    d.setUTCDate(d.getUTCDate() + 4 - day);
+    const yearStart = new Date(Date.UTC(d.getUTCFullYear(), 0, 1));
+    return Math.ceil((((d - yearStart) / 86400000) + 1) / 7);
+}
+
+// --- System monitor dropdown (SystemMonitorMenu.qml) ---
+
+// Format `/proc/uptime` leading seconds ("12345.67 89012.34") -> "3h 25m".
+export function formatUptime(procUptime) {
+    const seconds = parseFloat((procUptime || "").trim().split(/\s+/)[0]);
+    if (!isFinite(seconds) || seconds < 0)
+        return "";
+    const totalMinutes = Math.floor(seconds / 60);
+    const days = Math.floor(totalMinutes / 1440);
+    const hours = Math.floor((totalMinutes % 1440) / 60);
+    const minutes = totalMinutes % 60;
+    if (days > 0)
+        return days + "d " + hours + "h";
+    if (hours > 0)
+        return hours + "h " + minutes + "m";
+    return Math.max(1, minutes) + "m";
+}
+
+// Parse `ps -eo pid=,pcpu=,pmem=,comm=` lines into top processes, skipping the
+// ps probe itself.
+export function parseTopProcesses(output, limit) {
+    const max = limit > 0 ? limit : 5;
+    const lines = (output || "").split("\n");
+    const list = [];
+    for (let i = 0; i < lines.length; i++) {
+        const line = lines[i].trim();
+        if (!line)
+            continue;
+        const match = /^(\d+)\s+(\d+(?:\.\d+)?)\s+(\d+(?:\.\d+)?)\s+(.+)$/.exec(line);
+        if (!match)
+            continue;
+        const name = match[4].trim();
+        if (!name || name === "ps")
+            continue;
+        list.push({
+            pid: parseInt(match[1], 10),
+            cpu: parseFloat(match[2]),
+            mem: parseFloat(match[3]),
+            name: name,
+        });
+        if (list.length >= max)
+            break;
+    }
+    return list;
 }

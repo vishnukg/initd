@@ -38,7 +38,7 @@ Rectangle {
         ? notification.actions.filter(action => action.identifier !== "default" && action.text) : []
 
     implicitHeight: content.implicitHeight + 28
-    radius: 20
+    radius: 16
     color: Theme.menu
     border.width: 1
     border.color: notification && notification.urgency === NotificationUrgency.Critical
@@ -90,7 +90,7 @@ Rectangle {
                 anchors.centerIn: parent
                 visible: card.iconSource === ""
                 text: "\u{f009a}"
-                color: Theme.accent
+                color: Theme.text
                 font.family: "FiraCode Nerd Font"
                 font.pixelSize: 20
             }
@@ -185,7 +185,7 @@ Rectangle {
                         implicitHeight: 28
                         implicitWidth: label.implicitWidth + 22
                         radius: 14
-                        color: buttonHover.hovered ? Qt.lighter(Theme.accent, 1.1) : Theme.accent
+                        color: buttonHover.hovered ? "#ffffff" : Theme.text
 
                         Text {
                             id: label

@@ -72,11 +72,11 @@ test('night-light on/off are idempotent and toggle follows service state', async
     // Assert
     assert.equal(io.calls.filter(call => call[0] === 'systemctl' && call[2] === 'start').length, 1);
     assert.equal(io.calls.filter(call => call[0] === 'systemctl' && call[2] === 'stop').length, 1);
-    assert.deepEqual(io.calls.filter(call => call[0] === 'notify-send').map(call => call.at(-1)), ['On (4500K)', 'Off']);
+    assert.deepEqual(io.calls.filter(call => call[0] === 'notify-send'), []);
     assert.equal(io.calls.filter(call => call[0] === 'qs').length, 4);
 });
 
-test('night-light auto applies the requested hour', async () => {
+test('night-light auto applies the requested hour without sending notifications', async () => {
     // Arrange
     const io = fixture();
 
@@ -85,7 +85,9 @@ test('night-light auto applies the requested hour', async () => {
     await nightLight(['auto'], { ...io, hour: 7 });
 
     // Assert
-    assert.deepEqual(io.calls.filter(call => call[0] === 'notify-send').map(call => call.at(-1)), ['On (4500K)', 'Off']);
+    assert.equal(io.calls.filter(call => call[0] === 'systemctl' && call[2] === 'start').length, 1);
+    assert.equal(io.calls.filter(call => call[0] === 'systemctl' && call[2] === 'stop').length, 1);
+    assert.deepEqual(io.calls.filter(call => call[0] === 'notify-send'), []);
 });
 
 test('night-light waits for stray gamma controllers before starting', async () => {
