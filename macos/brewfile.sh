@@ -25,8 +25,8 @@ prepare_brewfile() {
   # Keep existing apps under their current owner's control. Check both common
   # install locations; fresh machines retain every cask in the bundle.
   for entry in '1password:1Password.app' 'betterdisplay:BetterDisplay.app' \
-      'google-chrome:Google Chrome.app' 'ghostty:Ghostty.app' \
-      'kitty:kitty.app' 'iterm2:iTerm.app'; do
+      'google-chrome:Google Chrome.app' 'firefox:Firefox.app' \
+      'ghostty:Ghostty.app' 'kitty:kitty.app' 'iterm2:iTerm.app'; do
     cask="${entry%%:*}"
     app="${entry#*:}"
     for directory in "${applications_dir}" "${HOME}/Applications"; do

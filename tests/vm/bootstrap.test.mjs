@@ -358,3 +358,58 @@ test('the security-updates apt file loads after the image file that switches the
     // apt's own order: byte-wise, so digits (99-...) sort BEFORE letters.
     assert.ok(Buffer.compare(Buffer.from(name), Buffer.from('docker-disable-periodic-update')) > 0, name);
 });
+
+test('vm setup_git_profile ignores a malformed ~/.gitconfig', () => {
+    // Arrange
+    const env = fixture();
+    const shared = path.join(newHome('vm-git-profile'), 'shared');
+    fs.mkdirSync(path.join(shared, 'configs/git'), { recursive: true });
+    fs.writeFileSync(path.join(shared, 'configs/git/local.gitconfig'), '[user]\n\temail = me@work.example\n');
+
+    // Act
+    const result = env.run(`
+printf '[broken\\n' > "$HOME/.gitconfig"
+SHARED_DIR=${JSON.stringify(shared)}
+setup_git_profile
+`);
+
+    // Assert
+    assert.equal(result.status, 0, result.stderr);
+    assert.match(result.stdout, /already configured \(email: me@work\.example\)/);
+});
+
+test('vm/update.sh finds mise in ~/.local/bin and runs dotnet-prune with -C ROOT_DIR', () => {
+    // Arrange
+    const home = newHome('vm-update');
+    const localBin = path.join(home, '.local/bin');
+    const stubBin = path.join(home, 'bin');
+    const calls = path.join(home, 'calls.log');
+    fs.mkdirSync(localBin, { recursive: true });
+    fs.mkdirSync(stubBin, { recursive: true });
+    const stub = (dir, name, body = '') => fs.writeFileSync(
+        path.join(dir, name),
+        `#!/bin/bash\nprintf '%s\\n' "${name} $*" >> ${JSON.stringify(calls)}\n${body}\n`,
+        { mode: 0o755 },
+    );
+    stub(stubBin, 'sudo', '"$@"');
+    stub(stubBin, 'apt-get');
+    stub(localBin, 'mise');
+    const fakeRoot = path.join(home, 'repo');
+    fs.mkdirSync(path.join(fakeRoot, 'vm/scripts'), { recursive: true });
+    fs.mkdirSync(path.join(fakeRoot, 'shared/lib'), { recursive: true });
+    fs.copyFileSync(path.join(root, 'vm/update.sh'), path.join(fakeRoot, 'vm/update.sh'));
+    fs.copyFileSync(path.join(root, 'shared/lib/logging.sh'), path.join(fakeRoot, 'shared/lib/logging.sh'));
+    stub(path.join(fakeRoot, 'vm/scripts'), 'tmux-install.sh');
+
+    // Act: PATH deliberately omits ~/.local/bin (as non-interactive SSH does).
+    const result = spawnSync('bash', [path.join(fakeRoot, 'vm/update.sh')], {
+        env: { PATH: `${stubBin}:/usr/bin:/bin`, HOME: home, NO_COLOR: '1' },
+        encoding: 'utf8',
+    });
+
+    // Assert
+    assert.equal(result.status, 0, result.stderr);
+    const log = fs.readFileSync(calls, 'utf8').trim().split('\n');
+    assert.ok(log.includes(`mise -C ${fakeRoot} upgrade --yes`), log.join('\n'));
+    assert.ok(log.includes(`mise -C ${fakeRoot} exec node@lts -- node ${fakeRoot}/shared/lib/dotnet-prune.mjs`), log.join('\n'));
+});

@@ -52,6 +52,10 @@ main() {
   "${ROOT_DIR}/vm/scripts/tmux-install.sh" \
     || log_warn "tmux update failed; re-run vm/scripts/tmux-install.sh."
 
+  # mise.run installs to ~/.local/bin; non-interactive ssh commands (e.g.
+  # `ssh -t dev '~/.config/initd/vm/update.sh'`) or bash shells may omit it.
+  export PATH="${HOME}/.local/bin:${PATH}"
+
   require_command mise "to update mise and its managed tools"
   log "Updating mise..."
   mise self-update --yes
@@ -62,7 +66,7 @@ main() {
   log "Pruning .NET runtimes the installed SDKs no longer use..."
   # mise removes an old SDK but not the runtimes, packs and templates it shared
   # the dotnet root with; see shared/lib/dotnet-prune.mjs. Not fatal.
-  mise exec node@lts -- node "${ROOT_DIR}/shared/lib/dotnet-prune.mjs" \
+  mise -C "${ROOT_DIR}" exec node@lts -- node "${ROOT_DIR}/shared/lib/dotnet-prune.mjs" \
     || log_warn ".NET prune failed; run shared/lib/dotnet-prune.mjs --dry-run to see why."
 
   if command -v fish >/dev/null 2>&1 && fish -c "type -q fisher" 2>/dev/null; then
@@ -70,11 +74,13 @@ main() {
     # fisher reads plugin names from a non-tty stdin; /dev/null keeps it from
     # waiting. The token lifts GitHub's 60-an-hour anonymous API limit, as in
     # vm/bootstrap.sh. Not fatal: a failed plugin fetch must not fail the run.
-    GITHUB_TOKEN="$(gh auth token 2>/dev/null || true)" fish -c "fisher update" </dev/null \
+    GITHUB_TOKEN="$(gh auth token --hostname github.com 2>/dev/null || true)" fish -c "fisher update" </dev/null \
       || log_warn "fisher update failed; re-run vm/update.sh or 'fisher update' later."
   fi
 
   log_success "Machine update complete."
 }
 
-main "$@"
+if [[ "${BASH_SOURCE[0]}" == "$0" ]]; then
+  main "$@"
+fi

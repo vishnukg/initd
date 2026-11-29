@@ -23,7 +23,11 @@ for vm_entry in "${MANAGED_LINKS[@]}"; do
   for vm_skip in "${VM_SKIPPED_LINKS[@]}"; do
     [[ "${vm_entry}" == "${vm_skip}:"* ]] && vm_keep=0
   done
-  [[ "${vm_keep}" == 1 ]] && vm_links+=("${vm_entry}")
+  if [[ "${vm_keep}" == 1 ]]; then
+    vm_links+=("${vm_entry}")
+  else
+    INACTIVE_MANAGED_LINKS+=("${vm_entry}")
+  fi
 done
 MANAGED_LINKS=("${vm_links[@]}")
 unset vm_links vm_entry vm_keep vm_skip

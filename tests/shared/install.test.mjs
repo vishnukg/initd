@@ -8,6 +8,7 @@ import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { managedLinks } from '../../shared/lib/managed-links.mjs';
+import { installManagedLinks } from '../../shared/lib/link.mjs';
 import { configureProfile } from '../../shared/lib/git-profile.mjs';
 import { backupPath, installLink } from '../../shared/lib/fs.mjs';
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -458,6 +459,75 @@ test('personal links (SSH config, Ghostty dev box, commit signing) are made on a
     assert.deepEqual(personal, devBox);
     assert.deepEqual(work, [], 'a work machine gets nothing personal');
     assert.deepEqual(unset, []);
+});
+
+test('switching from personal to work removes initd personal links without touching user files', () => {
+    // Arrange: a scratch repo copy with real source stubs so installManagedLinks
+    // can run full personal -> work transitions against a disposable HOME.
+    const copy = newHome('switch-links-root');
+    const home = newHome('switch-links-home');
+    for (const file of ['shared/managed-links.sh', 'shared/lib/profile.sh', `${platform}/managed-links.sh`]) {
+        fs.mkdirSync(path.join(copy, path.dirname(file)), { recursive: true });
+        fs.copyFileSync(path.join(root, file), path.join(copy, file));
+    }
+    const localConfig = path.join(copy, 'shared/configs/git/local.gitconfig');
+    fs.mkdirSync(path.dirname(localConfig), { recursive: true });
+    fs.writeFileSync(localConfig, '[user]\n\temail = vishnukg@gmail.com\n');
+    for (const entry of managedLinks(copy, platform, home)) {
+        fs.mkdirSync(path.dirname(entry.source), { recursive: true });
+        if (!fs.existsSync(entry.source)) fs.writeFileSync(entry.source, 'stub');
+    }
+    const personalPaths = ['.ssh/config', '.config/ghostty-dev-box.conf',
+        ...(platform === 'macos' ? ['.config/git/signing.gitconfig'] : [])].map(file => path.join(home, file));
+
+    // Act: link as personal, then switch to work and re-link.
+    installManagedLinks(platform, { root: copy, home, backupRoot: path.join(home, 'backups'), log() {} });
+    for (const file of personalPaths) assert.equal(fs.lstatSync(file).isSymbolicLink(), true);
+
+    fs.writeFileSync(localConfig, '[user]\n\temail = vishnu@work.example\n');
+    const logs = [];
+    installManagedLinks(platform, { root: copy, home, backupRoot: path.join(home, 'backups'), log: line => logs.push(line) });
+
+    // Assert: every initd personal link was removed.
+    for (const file of personalPaths) {
+        assert.equal(fs.lstatSync(file, { throwIfNoEntry: false }), undefined, `${file} should be removed on work profile`);
+    }
+    assert.match(logs.join('\n'), /Removed inactive profile link/);
+
+    // Arrange: user's own work SSH config at ~/.ssh/config must never be touched.
+    fs.mkdirSync(path.join(home, '.ssh'), { recursive: true });
+    fs.writeFileSync(path.join(home, '.ssh/config'), 'Host work-bastion\n');
+    const secondLogs = [];
+
+    // Act
+    installManagedLinks(platform, { root: copy, home, backupRoot: path.join(home, 'backups'), log: line => secondLogs.push(line) });
+
+    // Assert
+    assert.equal(fs.readFileSync(path.join(home, '.ssh/config'), 'utf8'), 'Host work-bastion\n');
+    assert.doesNotMatch(secondLogs.join('\n'), /Removed inactive profile link/);
+});
+
+test('git-profile ignores a malformed ~/.gitconfig when reading or writing local.gitconfig', async () => {
+    // Arrange
+    const home = newHome('broken-global-gitconfig');
+    fs.writeFileSync(path.join(home, '.gitconfig'), '[broken\n');
+    const override = path.join(home, 'local.gitconfig');
+    const originalHome = process.env.HOME;
+    process.env.HOME = home;
+    try {
+        // Act
+        await configureProfile(['work'], { override, interactive: true, ask: async () => 'me@work.example', log() {} });
+    } finally {
+        process.env.HOME = originalHome;
+    }
+
+    // Assert
+    assert.equal(
+        run('git', ['config', '--file', override, 'user.email'], {
+            env: { ...process.env, GIT_CONFIG_GLOBAL: '/dev/null', GIT_CONFIG_NOSYSTEM: '1' },
+        }).trim(),
+        'me@work.example',
+    );
 });
 
 test('linking removes stale links into the checkout and leaves everything else alone', () => {

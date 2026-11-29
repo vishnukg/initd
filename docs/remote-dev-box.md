@@ -35,7 +35,10 @@ personal laptops. Work machines are deliberately left out.
   `local.gitconfig` holds the personal email: the SSH config and
   `~/.config/ghostty-dev-box.conf` (from `shared/configs/ghostty/dev-box.conf`).
   A work machine gets neither; its `~/.ssh/config` stays its own, and its
-  Ghostty skips the missing include and stays a local terminal.
+  Ghostty skips the missing include and stays a local terminal. Switching a
+  machine from `personal` to `work` and re-running `shared/lib/link.sh` (or
+  bootstrap) also removes any initd-owned personal links without touching user
+  files.
 - **Ghostty is the dev box terminal, kitty stays local.** On personal machines
   every Ghostty window and tab runs `ssh dev` in a reconnect loop instead of a
   shell, so `cmd+tab` moves between local (kitty) and remote (Ghostty). Both

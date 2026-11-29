@@ -33,6 +33,7 @@ Read the small config helpers before the long-running tmux watcher:
 | `shared/lib/git-profile.mjs` | Write this machine's Git email while preserving unrelated config |
 | `shared/lib/claude-statusline.mjs` | Configure the Claude status-line hook |
 | `shared/lib/agy-statusline.mjs` | Configure the Antigravity CLI status-line hook |
+| `shared/lib/dotnet-prune.mjs` | Remove unused .NET runtimes/packs/templates from mise's shared root |
 | `macos/docker-config.mjs` | Configure Docker credentials and plugin search paths |
 | `macos/brewinstall`, `macos/brewinstall.mjs` | Validate a package, update Brewfile, and run Homebrew |
 | `linux/scripts/audio-ports.mjs` | Read sound-card port availability |
@@ -40,13 +41,17 @@ Read the small config helpers before the long-running tmux watcher:
 | `linux/scripts/weather-popup.mjs` | Fetch weather and display a notification |
 | `linux/scripts/screenshot.mjs` | Capture the screen or a slurp region to ~/Pictures/Screenshots (region also to the clipboard) |
 | `linux/scripts/firefox-profile.mjs` | Discover/init a Firefox profile, link user.js, and update default zoom transactionally |
+| `linux/scripts/brave-profile.mjs` | Set Brave as default browser and merge scaling/font profile settings |
+| `linux/scripts/ghostty-launcher.mjs` | Shadow Ghostty's desktop entry without single-instance or D-Bus activation |
+| `linux/scripts/theme.mjs` | Extract wallpaper palette via matugen and apply theme templates |
+| `linux/scripts/wallpaper.mjs` | Pick, rotate, and pre-scale wallpapers for hyprpaper/hyprlock |
 | `linux/scripts/config-links.mjs` | Install Linux's special-case config and session-script links |
 | `linux/scripts/night-light-toggle.mjs` | Apply the night-light schedule and safely start/stop gamma control |
 | `shared/configs/tmux/.config/tmux/tmux.mjs` | Discover agent sessions, maintain caches, and publish tmux options |
 | `shared/configs/tmux/.config/tmux/status-renderer.mjs` | Format status pills, quotas, Git branches, and battery values |
 | `shared/configs/tmux/.config/tmux/claude-statusline-hook.mjs` | Pass Claude's stdin JSON to the hook handler |
 | `shared/configs/tmux/.config/tmux/agy-statusline-hook.mjs` | Pass agy's stdin JSON to the same handler |
-| `tests/{linux,macos,shared}/*.test.mjs` | Behavior tests grouped by platform and shared scope, using temporary files, command substitutes, and isolated tmux servers |
+| `tests/{linux,macos,shared,vm}/*.test.mjs` | Behavior tests grouped by platform and shared scope, using temporary files, command substitutes, and isolated tmux servers |
 
 ## Following a tmux update
 
@@ -96,9 +101,8 @@ Backups preserve broken symlinks and avoid replacing earlier backups.
 then `firefox-profile.mjs setup` for profile discovery, the user.js link, and zoom.
 Firefox's profile is resolved once per setup call, with no shell-global cache.
 
-The night-light helper accepts `toggle`, `on`, `off`, and `auto`. Its small
-`.sh` compatibility launcher supports older installed keybindings; current
-Hyprland, Quickshell, and systemd configuration uses the `.mjs` entry point.
+The night-light helper accepts `toggle`, `on`, `off`, and `auto`. Hyprland,
+Quickshell, and the systemd timer invoke the `.mjs` entry point directly.
 Run `linux/setup.sh` on Linux to install the updated session-script links.
 
 ## Keeping changes readable
@@ -125,7 +129,7 @@ node --check shared/configs/tmux/.config/tmux/tmux.mjs
 Run the complete regression suite, including isolated tmux servers:
 
 ```sh
-INITD_TEST_TMUX=1 node --test tests/linux/*.test.mjs tests/macos/*.test.mjs tests/shared/*.test.mjs
+INITD_TEST_TMUX=1 node --test 'tests/**/*.test.mjs'
 ```
 
 The suite requires Node, Bash, Git, Fish, and tmux. Linux desktop commands are

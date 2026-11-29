@@ -19,8 +19,6 @@ source "${SHARED_DIR}/lib/logging.sh"
 # shellcheck disable=SC1091
 source "${SHARED_DIR}/lib/profile.sh"
 # shellcheck disable=SC1091
-source "${SHARED_DIR}/managed-links.sh"
-# shellcheck disable=SC1091
 source "${MACOS_DIR}/brewfile.sh"
 
 brewfile_tmp=""
@@ -48,7 +46,9 @@ ensure_supported_platform() {
 }
 
 ensure_xcode_clt() {
-  if xcode-select -p >/dev/null 2>&1; then
+  local clt_path
+  clt_path="$(xcode-select -p 2>/dev/null || true)"
+  if [[ -n "${clt_path}" && -d "${clt_path}" ]]; then
     log_success "Xcode Command Line Tools already installed."
     return
   fi
@@ -70,8 +70,9 @@ ensure_homebrew() {
     # misleading "Need sudo access … needs to be an Administrator" even for admins.
     # Prime (and cache) the credential first so the installer sails through.
     sudo -v || { log_error "Need admin (sudo) access to install Homebrew."; exit 1; }
-    NONINTERACTIVE=1 /bin/bash -c \
-      "$(curl -fsSL --max-time 60 https://raw.githubusercontent.com/Homebrew/install/HEAD/install.sh)"
+    local installer
+    installer="$(curl -fsSL --max-time 60 https://raw.githubusercontent.com/Homebrew/install/HEAD/install.sh)"
+    NONINTERACTIVE=1 /bin/bash -c "${installer}"
   fi
 
   if [[ ! -x /opt/homebrew/bin/brew ]]; then
@@ -113,7 +114,7 @@ ensure_fish() {
   # stdin is /dev/null because fisher reads plugin names from any non-tty stdin
   # and waits for EOF: a piped or scripted bootstrap would hang here forever.
   log "Syncing fisher plugins..."
-  GITHUB_TOKEN="$(gh auth token 2>/dev/null || true)" fish -c "
+  GITHUB_TOKEN="$(gh auth token --hostname github.com 2>/dev/null || true)" fish -c "
     if not functions -q fisher
       curl -fsSL --max-time 30 https://raw.githubusercontent.com/jorgebucaran/fisher/main/functions/fisher.fish | source
       fisher install jorgebucaran/fisher
@@ -158,7 +159,7 @@ ensure_colima_service() {
   # Homebrew refuses to manage services when it inherits TMUX, even though
   # launchd itself is independent of the terminal session. Strip only that
   # marker so bootstrap is safe to run from an existing tmux shell.
-  if env -u TMUX brew services info colima --json 2>/dev/null | grep -q '"running": true'; then
+  if env -u TMUX brew services info colima --json 2>/dev/null | grep -qE '"running":[[:space:]]*true'; then
     log_success "colima login service already running."
     return
   fi
@@ -186,7 +187,15 @@ ensure_1password_agent_link() {
   local target="${HOME}/Library/Group Containers/2BUA8C4S2C.com.1password/t/agent.sock"
   local link="${HOME}/.1password/agent.sock"
 
-  [[ "$(readlink "${HOME}/.ssh/config" 2>/dev/null || true)" == "${SHARED_DIR}/configs/ssh/.ssh/config" ]] || return 0
+  if [[ "$(readlink "${HOME}/.ssh/config" 2>/dev/null || true)" != "${SHARED_DIR}/configs/ssh/.ssh/config" ]]; then
+    # If this machine switched off the personal profile, drop the socket link
+    # we created so no personal 1Password glue stays behind on a work Mac.
+    if [[ "$(readlink "${link}" 2>/dev/null || true)" == "${target}" ]]; then
+      rm -f "${link}"
+      log "Removed personal 1Password SSH agent socket link (${link})."
+    fi
+    return 0
+  fi
 
   if [[ "$(readlink "${link}" 2>/dev/null || true)" == "${target}" ]]; then
     log_success "1Password SSH agent socket already linked."
@@ -264,7 +273,11 @@ ensure_tmux_terminfo() {
     return
   fi
 
-  if "${infocmp}" -x tmux-256color | "${tic}" -x -o "${HOME}/.terminfo" - 2>/dev/null; then
+  # Point infocmp at Homebrew ncurses's own terminfo database: without -A it
+  # searches ~/.terminfo first, so a stale local entry lacking Smulx would be
+  # read back and recompiled over itself.
+  if "${infocmp}" -x -A "${ncurses_prefix}/share/terminfo" tmux-256color \
+      | "${tic}" -x -o "${HOME}/.terminfo" - 2>/dev/null; then
     log_success "Compiled Homebrew ncurses's tmux-256color terminfo into ~/.terminfo."
   else
     log_warn "Failed to compile tmux-256color terminfo into ~/.terminfo."
@@ -274,7 +287,8 @@ ensure_tmux_terminfo() {
 setup_git_profile() {
   local local_gitconfig="${SHARED_DIR}/configs/git/local.gitconfig"
   local existing_email
-  existing_email="$(git config --file "${local_gitconfig}" user.email 2>/dev/null || true)"
+  existing_email="$(GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1 \
+    git config --file "${local_gitconfig}" user.email 2>/dev/null || true)"
 
   if [[ -n "${existing_email}" ]]; then
     log_success "Git identity already configured (email: ${existing_email})."

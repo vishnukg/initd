@@ -759,3 +759,57 @@ configure_blueman_headless
         assert.deepEqual(sets, expectedSet === null ? [] : [`set org.blueman.general plugin-list ${expectedSet}`]);
     });
 }
+
+test('linux setup_git_profile ignores a malformed ~/.gitconfig', t => {
+    // Arrange
+    const f = fixture(t);
+    const shared = path.join(f.home, 'repo/shared');
+    fs.mkdirSync(path.join(shared, 'configs/git'), { recursive: true });
+    fs.writeFileSync(path.join(shared, 'configs/git/local.gitconfig'), '[user]\n\temail = me@work.example\n');
+    fs.writeFileSync(path.join(f.home, '.gitconfig'), '[broken\n');
+
+    // Act
+    const result = f.run(`SHARED_DIR=${JSON.stringify(shared)}\nsetup_git_profile`, 'bootstrap.sh');
+
+    // Assert
+    assert.equal(result.status, 0, result.stderr);
+    assert.match(result.stdout, /already configured \(email: me@work\.example\)/);
+});
+
+test('linux/update.sh finds mise in ~/.local/bin and runs dotnet-prune with -C ROOT_DIR', t => {
+    // Arrange
+    const f = fixture(t);
+    const localBin = path.join(f.home, '.local/bin');
+    const stubBin = path.join(f.home, 'bin');
+    const calls = path.join(f.home, 'calls.log');
+    fs.mkdirSync(localBin, { recursive: true });
+    fs.mkdirSync(stubBin, { recursive: true });
+    const stub = (dir, name, body = '') => fs.writeFileSync(
+        path.join(dir, name),
+        `#!/bin/bash\nprintf '%s\\n' "${name} $*" >> ${JSON.stringify(calls)}\n${body}\n`,
+        { mode: 0o755 },
+    );
+    stub(stubBin, 'sudo', '"$@"');
+    stub(stubBin, 'dnf');
+    stub(localBin, 'mise');
+    const fakeRoot = path.join(f.home, 'repo');
+    fs.mkdirSync(path.join(fakeRoot, 'linux/scripts'), { recursive: true });
+    fs.mkdirSync(path.join(fakeRoot, 'shared/lib'), { recursive: true });
+    fs.copyFileSync(path.join(root, 'linux/update.sh'), path.join(fakeRoot, 'linux/update.sh'));
+    fs.copyFileSync(path.join(root, 'shared/lib/logging.sh'), path.join(fakeRoot, 'shared/lib/logging.sh'));
+    stub(path.join(fakeRoot, 'linux/scripts'), 'hyprmoncfg-install.sh');
+    stub(path.join(fakeRoot, 'linux/scripts'), 'wallpapers.sh');
+    stub(path.join(fakeRoot, 'linux'), 'setup.sh');
+
+    // Act: PATH deliberately omits ~/.local/bin (as non-fish shells / SSH do).
+    const result = spawnSync('bash', [path.join(fakeRoot, 'linux/update.sh')], {
+        env: { PATH: `${stubBin}:/usr/bin:/bin`, HOME: f.home, NO_COLOR: '1' },
+        encoding: 'utf8',
+    });
+
+    // Assert
+    assert.equal(result.status, 0, result.stderr);
+    const log = fs.readFileSync(calls, 'utf8').trim().split('\n');
+    assert.ok(log.includes(`mise -C ${fakeRoot} upgrade --yes`), log.join('\n'));
+    assert.ok(log.includes(`mise -C ${fakeRoot} exec node@lts -- node ${fakeRoot}/shared/lib/dotnet-prune.mjs`), log.join('\n'));
+});

@@ -58,7 +58,7 @@ must always be named. The macOS and Linux desktop bootstraps both:
 - install required packages (Homebrew or dnf, enabling COPRs on Linux where Fedora's own repos don't carry a package)
 - install mise and gh (dnf repo on Linux, brew on macOS)
 - link managed configs into `$HOME`, backing up unmanaged files to `~/.config/initd-backups/<timestamp>/`
-- set fish as the login shell (`dscl` on macOS, `chsh` on Linux), then sync fisher plugins
+- set fish as the login shell (`dscl` on macOS, `usermod -s` on Fedora, `chsh` on Ubuntu VM), then sync fisher plugins
 - run `mise install` for shared runtimes and LSP tooling
 - prompt for `personal`/`work` Git identity on first run (both write this machine's email into `local.gitconfig`)
 
@@ -113,6 +113,12 @@ Runtime paths in `$HOME` are symlinks back into this repo. Editing happens **ins
 | `~/.config/ghostty-dev-box.conf` | `shared/configs/ghostty/dev-box.conf` (every Ghostty window runs `ssh dev`; personal profile only) |
 | `~/.gitconfig` | `shared/configs/git/gitconfig` (per-machine email via `local.gitconfig`) |
 
+### macOS-only
+
+| Runtime path | Source |
+|---|---|
+| `~/.config/git/signing.gitconfig` | `macos/configs/git/signing.gitconfig` (1Password SSH commit/tag signing; personal profile only) |
+
 ### Linux-only
 
 | Runtime path | Source |
@@ -160,7 +166,7 @@ before initd takes ownership. Nothing is deleted.
 Bootstrap and update leave manually installed apps in `/Applications` or
 `~/Applications` under their existing owner's control. They exclude those apps
 from a temporary Brewfile while retaining Homebrew-owned apps and all missing
-apps. This covers 1Password, BetterDisplay, Chrome, Ghostty, kitty, and iTerm;
+apps. This covers 1Password, BetterDisplay, Chrome, Firefox, Ghostty, kitty, and iTerm;
 the repository's Brewfile stays unchanged. Such manually installed apps continue
 to use their own update mechanism.
 
@@ -169,22 +175,22 @@ configuring hooks and syncing Fish plugins. Existing font symlinks are replaced
 with real copies. Optional private fonts still require access through `gh`;
 rerun bootstrap after authenticating to install them.
 
-`macos/brewinstall <name>` detects whether the package is a formula or cask, appends it to `macos/Brewfile`, and runs `brew bundle`. This JavaScript command requires Node from the completed mise setup. Use `--formula` or `--cask` for ambiguous names. Existing entries, including lines with inline comments or options, are preserved; a failed install leaves the entry available for retry. `brew bundle dump --force --file macos/Brewfile` exports the current machine's state if you want a starting point — review carefully before committing.
+`macos/brewinstall <name>` detects whether the package is a formula or cask, appends it to `macos/Brewfile`, and installs just that package with `brew install`. This JavaScript command requires Node from the completed mise setup. Use `--formula` or `--cask` for ambiguous names. Existing entries, including lines with inline comments or options, are preserved; a failed install leaves the entry available for retry. `brew bundle dump --force --file macos/Brewfile` exports the current machine's state if you want a starting point — review carefully before committing.
 
-Docker comes via Colima (no Docker Desktop): the `colima`, `docker`, `docker-compose`, and `docker-credential-helper` formulas in the Brewfile, a managed VM template at `shared/configs/colima/`, and an `ensure_docker_config` bootstrap step that points `docker login` at the macOS Keychain and wires the brew-installed compose plugin into the docker CLI. See `docs/colima.md`.
+Docker comes via Colima (no Docker Desktop): the `colima`, `docker`, `docker-buildx`, `docker-compose`, and `docker-credential-helper` formulas in the Brewfile, a managed VM template at `shared/configs/colima/`, and an `ensure_docker_config` bootstrap step that points `docker login` at the macOS Keychain and wires the brew-installed compose plugin into the docker CLI. See `docs/colima.md`.
 
 ## Linux — dnf specifics
 
-`linux/packages.txt` is one package per line, comments allowed. Add to it and re-run `linux/bootstrap.sh`. The packages list intentionally tracks the brew formulas where equivalents exist (`fish`, `tmux`, `tig`, `git`) plus Fedora `-devel` build deps for mise-managed Python/Node. Neovim is deliberately not among them — it is installed and pinned by mise, so the distro package would only shadow it. Fedora's own repos don't carry the Hyprland ecosystem, `hyprmoncfg`, or `ghostty` — `queue_listed_packages()` enables the `sdegler/hyprland`, `paolino/hyprmoncfg`, and `scottames/ghostty` COPRs first. Docker Engine is installed separately from Docker's official dnf repository, together with Buildx and the Compose v2 plugin; bootstrap adds the login user to the privileged `docker` group, so log out and back in once after its first installation. gh CLI and 1Password also come from their own official dnf repos.
+`linux/packages.txt` is one package per line, comments allowed. Add to it and re-run `linux/bootstrap.sh`. The packages list intentionally tracks the brew formulas where equivalents exist (`fish`, `tmux`, `tig`, `git`) plus Fedora `-devel` build deps for mise-managed Python/Node. Neovim is deliberately not among them — it is installed and pinned by mise, so the distro package would only shadow it. Fedora's own repos don't carry the Hyprland ecosystem or `ghostty` — `queue_listed_packages()` enables the `sdegler/hyprland` and `scottames/ghostty` COPRs first, and `ensure_hyprmoncfg()` installs `hyprmoncfg` from its upstream GitHub release rpm (checksum-verified; the old `paolino/hyprmoncfg` COPR is retired). Docker Engine is installed separately from Docker's official dnf repository, together with Buildx and the Compose v2 plugin; bootstrap adds the login user to the privileged `docker` group, so log out and back in once after its first installation. gh CLI, 1Password, and Brave also come from their own official dnf repos.
 
 Intel video decoding is configured by `ensure_video_codecs()` in `linux/bootstrap.sh`. It enables RPM Fusion free/nonfree repositories, replaces Fedora's restricted Intel VA-API driver with `intel-media-driver`, and installs `ffmpeg-free`, `libavcodec-freeworld`, and `libva-utils` for H.264/HEVC support. To apply just this step to an existing Fedora install, run `bash -c 'source linux/bootstrap.sh; ensure_fedora; ensure_video_codecs; install_queued_packages'` from the repo (bootstrap's package steps only queue what is missing, so the install needs that last call). Restart Firefox afterward, then check `vainfo` and the codec table in `about:support`; package installation alone does not prove that a playing video uses hardware decoding.
 
 `linux/setup.sh` handles things that don't fit the symlink flow:
-- system fixes requiring sudo (`video` group membership for backlight keys; disabling idle daemons this machine doesn't use: `ModemManager`, Fedora's `abrt` crash reporter, `rsyslog`)
-- GTK theme + font/cursor gsettings (Fedora has no `fonts-ubuntu` or DMZ-cursor package, so this uses Inter from `rsms-inter-fonts` and the `Adwaita` cursor theme instead), plus matching keyboard gsettings so GNOME gets the same `ctrl:nocaps` and repeat rate as Hyprland
+- system fixes requiring sudo (`video` group membership for backlight keys, i2c access for external monitor DDC brightness, lid-close clamshell policy, USB wakeup, Wi-Fi power-save AC/battery toggle, Bluetooth in initramfs, and disabling idle daemons this machine doesn't use: `ModemManager`, Fedora's `abrt` crash reporter, `rsyslog`, `packagekit`)
+- GTK theme + font/cursor gsettings (Inter from `rsms-inter-fonts`, `adw-gtk3-dark`, and `breeze_cursors` from `breeze-cursor-theme` falling back to `Adwaita`), plus matching keyboard gsettings so GNOME gets the same `ctrl:nocaps` and repeat rate as Hyprland
 - session scripts symlinked to absolute `~/.config/` paths that hyprland.lua/Quickshell invoke directly
-- the `hyprmoncfgd` user service for automatic monitor profile switching
-- special-case paths outside `~/.config/`: `~/.gtkrc-2.0`, `~/.icons/default/`, Firefox `user.js` and `chrome/userChrome.css` (profile path is dynamic; Firefox itself is unmanaged by bootstrap.sh — install it however you like, this glue configures whatever it finds and sets its default zoom)
+- user services (`hyprmoncfgd`, `initd-quickshell`, `night-light-schedule`, `initd-wallpaper-rotate`) and masking upstream `hypridle`/`hyprpaper` units
+- browser and launcher glue: `~/.gtkrc-2.0`, `~/.icons/default/`, Firefox `user.js`/`chrome/userChrome.css`/default zoom (`firefox-profile.mjs`), Brave default browser + profile scaling (`brave-profile.mjs`), and Ghostty's non-single-instance desktop launcher (`ghostty-launcher.mjs`)
 
 ## Adding a managed config
 

@@ -2,18 +2,27 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { PLATFORMS, managedLinks } from './managed-links.mjs';
-import { defaultBackupRoot, installLink, removeStaleLinks } from './fs.mjs';
+import { PLATFORMS, managedLinkManifest } from './managed-links.mjs';
+import { defaultBackupRoot, installLink, pointsTo, removeStaleLinks } from './fs.mjs';
 
 const filename = fileURLToPath(import.meta.url);
-const root = path.resolve(path.dirname(filename), '../..');
+const defaultRoot = path.resolve(path.dirname(filename), '../..');
 
 export function installManagedLinks(platform, {
-    home = process.env.HOME, backupRoot = defaultBackupRoot(home), log = console.log,
+    root = defaultRoot, home = process.env.HOME, backupRoot = defaultBackupRoot(home), log = console.log,
 } = {}) {
-    const links = managedLinks(root, platform, home);
+    const { active: links, inactive } = managedLinkManifest(root, platform, home);
     log(`:: Backups for unmanaged configs will go under ${backupRoot}`);
     for (const entry of links) installLink(entry.home, entry.source, { home, backupRoot, log });
+    // Drop profile-gated symlinks initd created earlier if this machine is no
+    // longer on that profile (e.g. personal -> work). Real files and symlinks
+    // pointing elsewhere are never touched.
+    for (const entry of inactive) {
+        if (pointsTo(entry.home, entry.source)) {
+            fs.unlinkSync(entry.home);
+            log(`==> Removed inactive profile link ${entry.home} -> ${entry.source}`);
+        }
+    }
     // Where managed links live (and once lived): the common roots plus the
     // directory of every current link.
     const dirs = [home, ...['.config', '.local/share', '.local/bin'].map(dir => path.join(home, dir)),

@@ -127,10 +127,11 @@ test('a locked or absent agent keeps an existing public key and only warns', t =
     assert.match(result.stderr, /not serving 'exe\.dev'; keeping/);
 });
 
-test('with no agent and no public key, bootstrap continues with the setup steps', t => {
+test('with no agent and no public key, bootstrap continues with the setup steps and tightens ~/.ssh', t => {
     // Arrange
     const f = fixture(t);
     f.linkPersonal();
+    fs.chmodSync(path.join(f.home, '.ssh'), 0o755);
 
     // Act
     const result = f.run();
@@ -138,6 +139,7 @@ test('with no agent and no public key, bootstrap continues with the setup steps'
     // Assert
     assert.equal(result.status, 0, result.stderr);
     assert.equal(fs.existsSync(f.pub), false);
+    assert.equal(fs.statSync(path.join(f.home, '.ssh')).mode & 0o777, 0o700);
     assert.match(result.stderr, /No exe\.dev key/);
     assert.match(result.stdout, /Use the SSH agent/);
 });

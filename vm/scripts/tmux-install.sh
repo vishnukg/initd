@@ -62,7 +62,7 @@ main() {
   # an empty field would vanish, since read folds neighbouring tabs into one.
   log "Checking the latest tmux release..."
   local release
-  release="$(gh api repos/tmux/tmux-builds/releases/latest --jq '
+  release="$(gh api repos/tmux/tmux-builds/releases/latest --hostname github.com --jq '
     .tag_name as $tag
     | (now - (.published_at | fromdateiso8601) | floor) as $age
     | .assets[]

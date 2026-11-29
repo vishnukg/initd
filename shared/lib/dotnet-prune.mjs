@@ -95,10 +95,13 @@ export function pruneDotnetRoot(root, { dryRun = false } = {}) {
     return removed;
 }
 
+const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
+
 // mise's install path is a symlink into the shared root; resolving it is what
-// finds the root without hard-coding mise's data directory.
+// finds the root without hard-coding mise's data directory. Run from repoRoot
+// so a project-local or untrusted .mise.toml in the caller's cwd cannot shadow it.
 function miseDotnetRoot() {
-    const result = spawnSync('mise', ['where', 'dotnet'], { encoding: 'utf8' });
+    const result = spawnSync('mise', ['-C', repoRoot, 'where', 'dotnet'], { encoding: 'utf8' });
     if (result.status !== 0 || !result.stdout.trim()) return undefined;
     try { return fs.realpathSync(result.stdout.trim()); } catch { return undefined; }
 }

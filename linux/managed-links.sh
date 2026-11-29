@@ -40,6 +40,10 @@ MANAGED_LINKS+=(
 # earlier in bootstrap; the link is skipped on machines where that sync could
 # not run (no gh auth, no access to the repo).
 # fontconfig scans ~/.local/share/fonts recursively.
+font_link="${HOME}/.local/share/fonts/berkeley-mono:${ROOT_DIR}/shared/fonts/berkeley-mono"
 if [[ -d "${ROOT_DIR}/shared/fonts/berkeley-mono" ]]; then
-  MANAGED_LINKS+=( "${HOME}/.local/share/fonts/berkeley-mono:${ROOT_DIR}/shared/fonts/berkeley-mono" )
+  MANAGED_LINKS+=("${font_link}")
+else
+  INACTIVE_MANAGED_LINKS+=("${font_link}")
 fi
+unset font_link

@@ -21,6 +21,11 @@ MANAGED_LINKS=(
   "${HOME}/.config/tmux:${ROOT_DIR}/shared/configs/tmux/.config/tmux"
 )
 
+# Links gated off by the active profile (e.g. personal-only configs on a work
+# machine). link.mjs removes any of these still pointing at initd when a
+# machine switches off the personal profile, while leaving user files alone.
+INACTIVE_MANAGED_LINKS=()
+
 # The exe.dev dev box - SSH client config and Ghostty as its terminal:
 # personal machines only. A work machine gets nothing
 # dev-box related and keeps its own ~/.ssh/config untouched. "Personal" is the email
@@ -28,9 +33,13 @@ MANAGED_LINKS=(
 # profile BEFORE linking.
 # shellcheck disable=SC1091
 source "${ROOT_DIR}/shared/lib/profile.sh"
+personal_links=(
+  "${HOME}/.ssh/config:${ROOT_DIR}/shared/configs/ssh/.ssh/config"
+  "${HOME}/.config/ghostty-dev-box.conf:${ROOT_DIR}/shared/configs/ghostty/dev-box.conf"
+)
 if [[ "$(initd_profile)" == personal ]]; then
-  MANAGED_LINKS+=(
-    "${HOME}/.ssh/config:${ROOT_DIR}/shared/configs/ssh/.ssh/config"
-    "${HOME}/.config/ghostty-dev-box.conf:${ROOT_DIR}/shared/configs/ghostty/dev-box.conf"
-  )
+  MANAGED_LINKS+=("${personal_links[@]}")
+else
+  INACTIVE_MANAGED_LINKS+=("${personal_links[@]}")
 fi
+unset personal_links

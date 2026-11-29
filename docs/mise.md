@@ -144,12 +144,12 @@ The hybrid costs and gains:
 
 ## Configuration
 
-`mise/.config/mise/config.toml` is divided into three sections:
+`shared/configs/mise/.config/mise/config.toml` is divided into three sections:
 
 | Section | What it contains |
 |---|---|
-| `[settings]` | Global mise settings, including the eight-hour minimum release age |
-| `[tools]` runtimes | `node`, `python`, `go`, `dotnet`, `terraform` — language runtimes with pinned versions |
+| `[settings]` | Global mise settings, including `github.credential_command = "gh auth token --hostname github.com"` and the eight-hour minimum release age |
+| `[tools]` runtimes | `node`, `python`, `go`, `dotnet`, `java`, `terraform`, `uv`, `yarn` — language runtimes with pinned versions |
 | `[tools]` LSPs + CLI tools | Everything nvim's LSP config and none-ls (null-ls API) expect to find on PATH |
 
 Claude Code is installed as `claude-code` from the mise registry
@@ -163,7 +163,7 @@ Version strings follow mise's resolution rules:
 | Value | Meaning |
 |---|---|
 | `"latest"` | Track the latest stable release; mise updates on `mise upgrade` |
-| `"lts"` | Latest LTS release (node only) |
+| `"lts"` | Latest LTS release (`node`, `dotnet`) |
 | `"3.14"` | Latest patch in the 3.14.x series |
 | `"1.22.22"` | Exact pin, never moves |
 
@@ -182,7 +182,7 @@ mise exec -- node -e ""  # run a command in the mise environment explicitly
 
 ## Adding a new tool
 
-Add a line to `[tools]` in `mise/.config/mise/config.toml` and run
+Add a line to `[tools]` in `shared/configs/mise/.config/mise/config.toml` and run
 `mise install`. The shim is created automatically. No PATH changes needed.
 
 ```toml

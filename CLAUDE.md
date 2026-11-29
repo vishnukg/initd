@@ -38,8 +38,8 @@ for f in bootstrap.sh \
   shared/managed-links.sh \
   shared/configs/tmux/.config/tmux/agent-state.sh \
   shared/configs/tmux/.config/tmux/names.sh \
-  macos/bootstrap.sh macos/defaults.sh macos/update.sh macos/managed-links.sh \
-  linux/bootstrap.sh linux/setup.sh linux/update.sh linux/managed-links.sh \
+  macos/bootstrap.sh macos/brewfile.sh macos/defaults.sh macos/update.sh macos/managed-links.sh macos/test.sh \
+  linux/bootstrap.sh linux/setup.sh linux/update.sh linux/managed-links.sh linux/test.sh \
   linux/scripts/*.sh \
   vm/bootstrap.sh vm/update.sh vm/managed-links.sh vm/scripts/*.sh; do
   bash -n "$f" && echo "OK   $f" || echo "FAIL $f"
@@ -147,14 +147,14 @@ macos/bootstrap.sh
   ├─ shared/lib/fonts.sh                      # clone/pull private fonts repo → shared/fonts/
   ├─ setup_git_profile                        # before linking: ~/.ssh/config links on a personal profile only
   ├─ shared/lib/link.sh macos                 # symlinks
-  ├─ ensure_1password_agent_link              # personal only: ~/.1password/agent.sock → the app's Group Container socket (Linux's path)
-  ├─ shared/lib/ssh-keys.sh                # personal only (keys off the ~/.ssh/config link): copies the exe.dev and GitHub PUBLIC keys out of 1Password's SSH agent; the private keys never leave 1Password
+  ├─ ensure_1password_agent_link              # personal only: ~/.1password/agent.sock → the app's Group Container socket (Linux's path); removes initd's link if switching off personal
+  ├─ shared/lib/ssh-keys.sh                # personal only (keys off the ~/.ssh/config link): tightens ~/.ssh to 0700 and copies the exe.dev and GitHub PUBLIC keys out of 1Password's SSH agent; the private keys never leave 1Password
+  ├─ mise trust + mise install
   ├─ shared/lib/claude-statusline.mjs         # merges ~/.claude/settings.json's statusLine key → tmux Claude pill
   ├─ shared/lib/agy-statusline.mjs            # merges ~/.gemini/antigravity-cli/settings.json's statusLine key → tmux agy pill
   ├─ ensure_local_fonts                       # COPIES OTFs → ~/Library/Fonts (macOS won't register symlinked fonts)
-  ├─ ensure_tmux_terminfo                     # compiles Homebrew ncurses's tmux-256color into ~/.terminfo (system entry lacks Smulx → no nvim undercurl inside tmux)
+  ├─ ensure_tmux_terminfo                     # compiles Homebrew ncurses's tmux-256color (explicit -A from Homebrew's share/terminfo) into ~/.terminfo (system entry lacks Smulx → no nvim undercurl inside tmux)
   ├─ ensure_fish (dscl)
-  ├─ mise trust + mise install
   ├─ macos/defaults.sh
   ├─ ensure_docker_config                 # runs macos/docker-config.mjs: merges credsStore=osxkeychain + brew cliPluginsExtraDirs into ~/.docker/config.json, drops Docker Desktop's leftover CLI hooks
   ├─ ensure_colima_service                # brew services start colima (login autostart)
@@ -183,7 +183,7 @@ linux/bootstrap.sh
   ├─ shared/lib/claude-statusline.mjs         # merges ~/.claude/settings.json's statusLine key → tmux Claude pill
   ├─ shared/lib/agy-statusline.mjs            # merges ~/.gemini/antigravity-cli/settings.json's statusLine key → tmux agy pill
   ├─ linux/setup.sh                           # fonts/theme + config glue
-  ├─ ensure_fish (chsh)
+  ├─ ensure_fish (usermod -s)
   ├─ mise trust + mise install
   └─ linux/update.sh                         # every run: dnf + firmware + mise upgrade (not fatal)
 
@@ -194,7 +194,7 @@ vm/bootstrap.sh                               # bash bootstrap.sh vm — never p
   ├─ ensure_security_updates                  # exe.dev's image masks the apt timers and unattended-upgrades; unmasks them and writes /etc/apt/apt.conf.d/zz-initd-security-updates (sorts after the image's docker-disable-periodic-update), so security pockets install daily and everything else waits for vm/update.sh
   ├─ ensure_fish_ppa (fish 4 — Ubuntu 24.04 ships 3.7)
   ├─ ensure_docker (skipped when present, as on exeuntu), ensure_gh (official apt repo), ensure_mise
-  ├─ ensure_gh_auth                           # before mise install: credential_command is `gh auth token`
+  ├─ ensure_gh_auth                           # before mise install: credential_command is `gh auth token --hostname github.com`
   ├─ ensure_github_ssh                        # per-box key (verified github.com host key), gh ssh-key add, origin → SSH, then drop_key_scope hands back gh's admin:public_key (the token is plain text on the box; kept, it would let an intruder add keys to the account)
   ├─ setup_git_profile                        # before linking and before mise install: every prompt comes first
   ├─ shared/lib/link.sh vm
@@ -265,7 +265,7 @@ Edit files inside this repo, not through the live symlinks.
 
 `backupPath` in `shared/lib/fs.mjs` moves any pre-existing unmanaged file to `${BACKUP_ROOT}/<relative-path>` before taking ownership. `BACKUP_ROOT` is exported by each platform's `bootstrap.sh` so re-applying links uses the same timestamped folder for the whole run.
 
-After linking, `removeStaleLinks` (same file, called from `link.mjs`) deletes symlinks that point into this checkout at a path that no longer exists, so dropping an entry from `MANAGED_LINKS` and deleting its source needs no one-off migration. It reads only the entries directly inside `~`, `~/.config`, `~/.local/share`, `~/.local/bin` and the directory of each current link, never subtrees; a working link, a link outside the checkout and a real file are never touched, and nothing is backed up, since a dangling link holds nothing.
+After linking, `link.mjs` removes any inactive profile-gated symlinks (recorded in `INACTIVE_MANAGED_LINKS`, e.g. personal SSH/dev-box/signing links after switching to `work`, only when they still point at initd's source), and `removeStaleLinks` (same file, called from `link.mjs`) deletes symlinks that point into this checkout at a path that no longer exists, so dropping an entry from `MANAGED_LINKS` and deleting its source needs no one-off migration. It reads only the entries directly inside `~`, `~/.config`, `~/.local/share`, `~/.local/bin` and the directory of each current link, never subtrees; a working link, a link outside the checkout and a real file are never touched, and nothing is backed up, since a dangling link holds nothing.
 
 ### Plain .mjs, no toolchain
 

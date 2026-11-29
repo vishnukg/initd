@@ -30,6 +30,10 @@ KEYS=(
 main() {
   [[ "$(readlink "${HOME}/.ssh/config" 2>/dev/null || true)" == "${ROOT_DIR}/shared/configs/ssh/.ssh/config" ]] || return 0
 
+  # link.sh creates ~/.ssh (for ~/.ssh/config) with the default 0755; tighten it
+  # immediately even when 1Password is not unlocked yet on a fresh machine.
+  chmod 700 "${HOME}/.ssh"
+
   # The agent names each key by its item title. ssh-add exits 1 with no keys.
   local listing
   listing="$(SSH_AUTH_SOCK="${AGENT}" ssh-add -L 2>/dev/null || true)"
@@ -42,9 +46,6 @@ main() {
     key="$(awk -v item="${item}" 'tolower($3) == tolower(item) { print; exit }' <<< "${listing}")"
 
     if [[ -n "${key}" ]]; then
-      # -m only applies when mkdir creates it; link.sh may already have made
-      # ~/.ssh (for ~/.ssh/config) with the default 0755.
-      mkdir -p "${HOME}/.ssh" && chmod 700 "${HOME}/.ssh"
       # 0600 although public: when the agent is locked ssh tries this path as a
       # private key, and a 0644 file buys a wall of "UNPROTECTED" warnings.
       printf "%s\n" "${key}" > "${pub}"

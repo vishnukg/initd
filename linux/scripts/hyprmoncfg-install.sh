@@ -42,7 +42,7 @@ retire_copr() {
 
 # Global, not local to main: the EXIT trap runs after main has returned.
 WORK=""
-cleanup() { [[ -n "${WORK}" ]] && rm -rf "${WORK}"; }
+cleanup() { [[ -z "${WORK}" ]] || rm -rf "${WORK}"; }
 trap cleanup EXIT
 
 main() {

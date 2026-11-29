@@ -346,8 +346,18 @@ for (const { name, probe } of [
         // Arrange
         const f = fixture(t);
         const brew = ncurses(f);
-        // The -A probe reads ~/.terminfo; the bare call reads Homebrew's entry.
-        f.stub('infocmp', `if [[ "$2" == "-A" ]]; then\n${probe}\nfi\nprintf 'HOMEBREW-ENTRY\\n'`, brew.bin);
+        // The first -A probe reads ~/.terminfo; the compile call must explicitly
+        // point -A at Homebrew ncurses's terminfo dir so a stale ~/.terminfo entry
+        // cannot shadow Homebrew's copy and get recompiled over itself.
+        f.stub('infocmp', `
+if [[ "$2" == "-A" && "$3" == "$HOME/.terminfo" ]]; then
+${probe}
+elif [[ "$2" == "-A" && "$3" == "${brew.prefix}/share/terminfo" ]]; then
+  printf 'HOMEBREW-ENTRY\\n'
+else
+  printf 'WRONG-TERMINFO-SOURCE\\n'
+  exit 1
+fi`, brew.bin);
         f.stub('tic', `mkdir -p "$HOME/.terminfo"\ncat > "$HOME/.terminfo/compiled"`, brew.bin);
 
         // Act
@@ -368,7 +378,7 @@ test('a failed compile warns instead of claiming the terminfo was updated', t =>
     // Arrange
     const f = fixture(t);
     const brew = ncurses(f);
-    f.stub('infocmp', `if [[ "$2" == "-A" ]]; then exit 1; fi\nprintf 'HOMEBREW-ENTRY\\n'`, brew.bin);
+    f.stub('infocmp', `if [[ "$2" == "-A" && "$3" == "$HOME/.terminfo" ]]; then exit 1; fi\nprintf 'HOMEBREW-ENTRY\\n'`, brew.bin);
     f.stub('tic', 'cat > /dev/null\nexit 1', brew.bin);
 
     // Act
@@ -533,10 +543,11 @@ function gitRepo(f, email) {
     return `SHARED_DIR=${JSON.stringify(shared)}\nsetup_git_profile`;
 }
 
-test('an existing work override is reported rather than asked for again', t => {
+test('an existing work override is reported even when ~/.gitconfig is malformed', t => {
     // Arrange
     const f = fixture(t);
     f.stub('mise');
+    fs.writeFileSync(path.join(f.home, '.gitconfig'), '[broken\n');
     const configure = gitRepo(f, 'engineer@work.example');
 
     // Act
@@ -653,7 +664,7 @@ for (const existing of [false, true]) {
         const output = path.join(f.home, 'Brewfile');
         f.stub('brew', '[[ "$*" == "list --cask ghostty" ]]');
         if (existing) {
-            for (const name of ['1Password.app', 'BetterDisplay.app', 'Google Chrome.app']) {
+            for (const name of ['1Password.app', 'BetterDisplay.app', 'Google Chrome.app', 'Firefox.app']) {
                 fs.mkdirSync(path.join(applications, name), { recursive: true });
             }
             for (const name of ['Ghostty.app', 'kitty.app', 'iTerm.app']) {
@@ -671,7 +682,7 @@ for (const existing of [false, true]) {
             assert.deepEqual(f.calls(), []);
         } else {
             const casks = [...prepared.matchAll(/^cask "([^"]+)"/gm)].map(match => match[1]);
-            assert.deepEqual(casks, ['ghostty', 'font-fira-code', 'font-fira-code-nerd-font', 'font-symbols-only-nerd-font', 'firefox']);
+            assert.deepEqual(casks, ['ghostty', 'font-fira-code', 'font-fira-code-nerd-font', 'font-symbols-only-nerd-font']);
             assert.match(prepared, /^brew "mise"/m);
         }
     });
@@ -768,6 +779,8 @@ main
     assert.equal(fs.existsSync(temporary), false);
     assert.ok(f.calls().includes('brew update'));
     assert.ok(f.calls().includes('brew upgrade'));
+    assert.ok(f.calls().includes(`mise -C ${root.replace(/\/$/, '')} exec node@lts -- node ${path.join(root, 'shared/lib/dotnet-prune.mjs')}`),
+        `dotnet-prune must run with mise -C repoRoot: ${f.calls().join(', ')}`);
 });
 
 for (const personal of [true, false]) {
@@ -795,3 +808,31 @@ for (const personal of [true, false]) {
         }
     });
 }
+
+test('switching off personal removes initd\'s 1Password socket link while keeping a custom one', t => {
+    // Arrange
+    const f = fixture(t);
+    const link = path.join(f.home, '.1password/agent.sock');
+    const personalTarget = path.join(f.home, 'Library/Group Containers/2BUA8C4S2C.com.1password/t/agent.sock');
+    fs.mkdirSync(path.dirname(link), { recursive: true });
+    fs.symlinkSync(personalTarget, link);
+
+    // Act: no personal ~/.ssh/config link, so our socket link should be cleaned up.
+    const removed = f.run('ensure_1password_agent_link');
+
+    // Assert
+    assert.equal(removed.status, 0, removed.stderr);
+    assert.equal(fs.lstatSync(link, { throwIfNoEntry: false }), undefined);
+    assert.match(removed.stdout, /Removed personal 1Password SSH agent socket link/);
+
+    // Arrange: a custom symlink owned by the user/work setup.
+    fs.symlinkSync('/tmp/custom-agent.sock', link);
+
+    // Act
+    const kept = f.run('ensure_1password_agent_link');
+
+    // Assert
+    assert.equal(kept.status, 0, kept.stderr);
+    assert.equal(fs.readlinkSync(link), '/tmp/custom-agent.sock');
+    assert.equal(kept.stdout + kept.stderr, '');
+});

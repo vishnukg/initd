@@ -24,15 +24,15 @@ brew "presenterm"
 cask "1password"
 cask "betterdisplay"
 cask "google-chrome" # bootstrap skips this cask when Chrome already exists outside brew
-cask "ghostty"       # fallback terminal
+cask "firefox"       # bootstrap skips this cask when Firefox already exists outside brew
+cask "ghostty"       # dev box terminal on personal Macs; fallback terminal elsewhere
 cask "kitty"         # default terminal
 cask "iterm2"
 
-# Fonts. FiraCode Nerd Font is Ghostty's text font and the GTK monospace on
-# Linux; Symbols carries the non-Mono icon glyphs kitty's symbol_map needs.
-# Berkeley Mono (kitty's font) is licensed and comes from the private fonts
-# repo via ensure_local_fonts, not from a cask.
+# Fonts. FiraCode Nerd Font is the GTK monospace on Linux and a fallback font;
+# Symbols carries the non-Mono icon glyphs kitty and Ghostty map the PUA to.
+# Berkeley Mono (both terminals' text font) is licensed and comes from the
+# private fonts repo via ensure_local_fonts, not from a cask.
 cask "font-fira-code"
 cask "font-fira-code-nerd-font"
 cask "font-symbols-only-nerd-font"
-cask "firefox"

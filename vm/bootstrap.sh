@@ -338,7 +338,7 @@ ensure_fish() {
   # stdin is /dev/null because fisher reads plugin names from any non-tty stdin
   # and waits for EOF: a piped or scripted bootstrap would hang here forever.
   log "Syncing fisher plugins..."
-  GITHUB_TOKEN="$(gh auth token 2>/dev/null || true)" fish -c "
+  GITHUB_TOKEN="$(gh auth token --hostname github.com 2>/dev/null || true)" fish -c "
     if not functions -q fisher
       curl -fsSL --max-time 30 https://raw.githubusercontent.com/jorgebucaran/fisher/main/functions/fisher.fish | source
       fisher install jorgebucaran/fisher
@@ -357,7 +357,8 @@ run_node() {
 setup_git_profile() {
   local local_gitconfig="${SHARED_DIR}/configs/git/local.gitconfig"
   local existing_email
-  existing_email="$(git config --file "${local_gitconfig}" user.email 2>/dev/null || true)"
+  existing_email="$(GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1 \
+    git config --file "${local_gitconfig}" user.email 2>/dev/null || true)"
 
   if [[ -n "${existing_email}" ]]; then
     log_success "Git identity already configured (email: ${existing_email})."
@@ -421,7 +422,7 @@ main() {
   ensure_fish
 
   log "Trusting shared mise config."
-  mise trust "${SHARED_DIR}/configs/mise/.config/mise/config.toml"
+  mise -C "${ROOT_DIR}" trust "${SHARED_DIR}/configs/mise/.config/mise/config.toml"
 
   log "Installing shared runtimes and LSP tooling with mise..."
   # Not fatal: one tool failing to download (or GitHub rate-limiting a run

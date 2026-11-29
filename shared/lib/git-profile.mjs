@@ -12,6 +12,10 @@ const usage = 'Usage: git-profile.mjs [personal|work]';
 // its identity from local.gitconfig, and user.useConfigOnly refuses to commit
 // without one.
 const personalEmail = 'vishnukg@gmail.com';
+// Ignore global/system git config: git parses them even with --file, so an
+// unreadable or malformed ~/.gitconfig would otherwise block reading or
+// writing local.gitconfig (matching shared/lib/profile.sh).
+const isolatedGitEnv = { ...process.env, GIT_CONFIG_GLOBAL: '/dev/null', GIT_CONFIG_NOSYSTEM: '1' };
 
 function writeOverride(override, args) {
     fs.mkdirSync(path.dirname(override), { recursive: true });
@@ -20,7 +24,7 @@ function writeOverride(override, args) {
         const file = path.join(temporary, 'config');
         try { fs.copyFileSync(override, file); }
         catch (error) { if (error.code !== 'ENOENT') throw error; }
-        execFileSync('git', ['config', '--file', file, ...args]);
+        execFileSync('git', ['config', '--file', file, ...args], { env: isolatedGitEnv });
         fs.chmodSync(file, 0o600);
         fs.renameSync(file, override);
     } finally {
@@ -43,7 +47,9 @@ export async function configureProfile(args, {
         return prompt.question(text);
     });
     try {
-        const existing = spawnSync('git', ['config', '--file', override, '--get', 'user.email'], { encoding: 'utf8' });
+        const existing = spawnSync('git', ['config', '--file', override, '--get', 'user.email'], {
+            encoding: 'utf8', env: isolatedGitEnv,
+        });
         if (existing.error) throw existing.error;
         if (![0, 1].includes(existing.status)) throw new Error('Cannot read Git identity configuration');
         const current = existing.stdout.trim();
