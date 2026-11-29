@@ -429,7 +429,7 @@ at startup, so log out and back in after changing it, then check with
 Two pieces of this setup exist only because something upstream is broken or
 missing. Each is a plain switch or file, each is documented where it lives,
 and each should be removed the day its condition below holds. Beyond those,
-`hyprmoncfgd` runs with `--wake-settle 1s --power-aware-refresh` and the
+`hyprmoncfgd` runs with `--wake-settle 1s` and the
 timeouts in `hypridle.conf` are the schedule, not workarounds.
 
 | Shim | Where | Why it exists | Remove when |
