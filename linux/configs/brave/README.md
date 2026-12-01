@@ -19,12 +19,13 @@ against the configured one to add more):
   background, Brave News, Rewards and Talk cards off; Brave News not opted in.
 - Wide address bar showing full URLs (no elision); system title bar and
   borders instead of Brave's own frame.
-- Google as the search engine in normal and private windows. The two
-  dictionaries are what Brave itself wrote for that choice, minus the
+- Google as the search engine in normal and private windows, with speculative
+  page preloading (`net.network_prediction_options`) and navigation prefetch off.
+  The two dictionaries are what Brave itself wrote for that choice, minus the
   identifiers of the source profile.
 
-`local-state.json` turns off P3A and metrics reporting (browser-wide, in
-`Local State`).
+`local-state.json` turns off P3A, metrics reporting, and background mode, and
+enables Memory Saver (browser-wide, in `Local State`).
 
 Extensions are not installable from these files; sign in and add them by
 hand: 1Password, uBlock Origin Lite, React Developer Tools, and the others on

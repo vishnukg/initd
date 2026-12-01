@@ -136,7 +136,7 @@ export function configureBrave({
     log('Brave profile: 115% page zoom, 17px standard font, 14px monospace font, Google search, Leo/Rewards/Wallet/News UI off.');
     const nextState = withSettings(state, LOCAL_STATE);
     if (JSON.stringify(state) !== JSON.stringify(nextState)) replaceWithBackup(stateFile, JSON.stringify(nextState));
-    log('Brave: P3A and metrics reporting off.');
+    log('Brave: P3A/metrics and background mode off, Memory Saver on.');
 }
 
 if (process.argv[1] && fs.realpathSync(process.argv[1]) === filename) {

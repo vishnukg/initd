@@ -66,9 +66,14 @@ test('Brave setup applies the captured toggles, Google search and Local State, k
     assert.equal(prefs.browser.custom_chrome_frame, false);
     assert.equal(prefs.default_search_provider_data.template_url_data.short_name, 'Google');
     assert.equal(prefs.default_search_provider_data.template_url_data.prepopulate_id, 1);
+    assert.equal(prefs.default_search_provider_data.template_url_data.prefetch_likely_navigations, false);
     assert.equal(prefs.brave.default_private_search_provider_data.short_name, 'Google');
+    assert.equal(prefs.brave.default_private_search_provider_data.prefetch_likely_navigations, false);
+    assert.equal(prefs.net.network_prediction_options, 2);
     assert.equal('synced_guid' in prefs.default_search_provider_data.template_url_data, false, 'no identity copied from the source profile');
+    assert.equal(state.background_mode.enabled, false);
     assert.equal(state.brave.p3a.enabled, false);
+    assert.equal(state.performance_tuning.high_efficiency_mode.state, 2);
     assert.equal(state.user_experience_metrics.reporting_enabled, false);
     assert.deepEqual(state.brave.p3a.randomness_meta, { express: 4 }, 'sibling keys survive');
     assert.equal(state.profile.last_used, 'Profile 2');

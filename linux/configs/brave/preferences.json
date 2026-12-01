@@ -36,6 +36,7 @@
   "brave.today.opted_in": false,
   "brave.wallet.show_wallet_icon_on_toolbar": false,
   "browser.custom_chrome_frame": false,
+  "net.network_prediction_options": 2,
   "ntp.shortcust_visible": false,
   "omnibox.prevent_url_elisions": true,
   "default_search_provider_data.template_url_data": {
@@ -68,7 +69,7 @@
     "originating_url": "",
     "policy_origin": 0,
     "preconnect_to_search_url": true,
-    "prefetch_likely_navigations": true,
+    "prefetch_likely_navigations": false,
     "prepopulate_id": 1,
     "safe_for_autoreplace": true,
     "search_intent_params": [
@@ -114,7 +115,7 @@
     "originating_url": "",
     "policy_origin": 0,
     "preconnect_to_search_url": true,
-    "prefetch_likely_navigations": true,
+    "prefetch_likely_navigations": false,
     "prepopulate_id": 1,
     "safe_for_autoreplace": true,
     "search_intent_params": [
