@@ -618,3 +618,97 @@ export function parseTopProcesses(output, limit) {
     }
     return list;
 }
+
+// --- Spotlight app launcher (Launcher.qml) ---
+
+// Subsequence score for fuzzy matching: returns -1 if `needle` is not a
+// subsequence of `haystack`, otherwise a positive score favouring tighter runs
+// and word-boundary hits.
+function fuzzyScore(haystack, needle) {
+    let hi = 0;
+    let score = 0;
+    let consecutive = 0;
+    for (let ni = 0; ni < needle.length; ni++) {
+        const ch = needle.charAt(ni);
+        const found = haystack.indexOf(ch, hi);
+        if (found === -1)
+            return -1;
+        if (found === hi) {
+            consecutive++;
+            score += 12 + consecutive * 4;
+        } else {
+            consecutive = 0;
+            score += 6;
+        }
+        if (found === 0 || /[\s._-]/.test(haystack.charAt(found - 1)))
+            score += 15;
+        hi = found + 1;
+    }
+    return score - Math.min(40, haystack.length - needle.length);
+}
+
+function appMatchScore(entry, query) {
+    const name = (entry.name || "").toLowerCase();
+    if (name === query)
+        return 1000;
+    if (name.indexOf(query) === 0)
+        return 850 - Math.min(50, name.length - query.length);
+    const wordIdx = name.indexOf(" " + query);
+    if (wordIdx !== -1)
+        return 700 - Math.min(50, wordIdx);
+    const subIdx = name.indexOf(query);
+    if (subIdx !== -1)
+        return 550 - Math.min(50, subIdx);
+    const fuzzy = fuzzyScore(name, query);
+    if (fuzzy >= 0)
+        return 350 + Math.max(0, Math.min(150, fuzzy));
+
+    const generic = (entry.genericName || "").toLowerCase();
+    const id = (entry.id || "").toLowerCase();
+    const keywords = Array.isArray(entry.keywords)
+        ? entry.keywords.join(" ").toLowerCase()
+        : String(entry.keywords || "").toLowerCase();
+    if (generic.indexOf(query) !== -1 || keywords.indexOf(query) !== -1 || id.indexOf(query) !== -1)
+        return 250;
+    const comment = (entry.comment || "").toLowerCase();
+    if (comment.indexOf(query) !== -1)
+        return 150;
+    return -1;
+}
+
+// Filter and rank DesktopEntries for the Spotlight launcher: skip noDisplay
+// entries, dedupe by id, sort alphabetically when empty, or rank by match
+// quality when searching.
+export function filterApplications(entries, query, limit) {
+    const max = limit > 0 ? limit : 40;
+    const needle = (query || "").trim().toLowerCase();
+    const seen = {};
+    const scored = [];
+    const list = entries || [];
+    for (let i = 0; i < list.length; i++) {
+        const entry = list[i];
+        if (!entry || !entry.name || entry.noDisplay === true)
+            continue;
+        const key = String(entry.id || entry.name).toLowerCase();
+        if (seen[key])
+            continue;
+        seen[key] = true;
+        if (needle === "") {
+            scored.push({ entry: entry, score: 0 });
+        } else {
+            const score = appMatchScore(entry, needle);
+            if (score >= 0)
+                scored.push({ entry: entry, score: score });
+        }
+    }
+    scored.sort(function (a, b) {
+        if (b.score !== a.score)
+            return b.score - a.score;
+        return (a.entry.name || "").localeCompare(b.entry.name || "");
+    });
+    const out = [];
+    const count = Math.min(max, scored.length);
+    for (let i = 0; i < count; i++)
+        out.push(scored[i].entry);
+    return out;
+}

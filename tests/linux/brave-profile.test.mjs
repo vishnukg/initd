@@ -37,15 +37,16 @@ test('Brave setup preserves user choices and site zoom, backs up once and scales
     // Assert
     assert.equal(backups.length, 1);
     assert.equal(fs.readFileSync(path.join(f.profile, backups[0]), 'utf8'), before);
-    assert.ok(Math.abs(1.2 ** actual.partition.default_zoom_level.x - 1.15) < 1e-12);
-    assert.equal(actual.webkit.webprefs.default_font_size, 17);
+    assert.ok(Math.abs(1.2 ** actual.partition.default_zoom_level.x - 1.0) < 1e-12);
+    assert.equal(actual.webkit.webprefs.default_font_size, 16);
     assert.equal(actual.webkit.webprefs.default_fixed_font_size, 14);
     assert.deepEqual(actual.partition.per_host_zoom_levels, f.current.partition.per_host_zoom_levels);
     assert.deepEqual(actual.webkit.webprefs.fonts, f.current.webkit.webprefs.fonts);
     assert.deepEqual(actual.browser.theme, f.current.browser.theme);
-    assert.equal(launcher.match(/--force-device-scale-factor=1\.2/g).length, 3);
-    assert.match(launcher, /--force-device-scale-factor=1\.2 %U/);
-    assert.match(launcher, /--force-device-scale-factor=1\.2 --incognito/);
+    assert.equal(launcher.match(/--ozone-platform-hint=auto/g).length, 3);
+    assert.doesNotMatch(launcher, /--force-device-scale-factor=/);
+    assert.match(launcher, /--ozone-platform-hint=auto %U/);
+    assert.match(launcher, /--ozone-platform-hint=auto --incognito/);
 });
 
 test('Brave setup applies the captured toggles, Google search and Local State, keeping what the browser wrote', t => {
@@ -168,5 +169,5 @@ test('A failed default-browser change warns and the profile is still configured'
     // Assert
     assert.ok(calls.some(call => call.join(' ') === `xdg-settings set default-web-browser ${BROWSER}`));
     assert.deepEqual(warnings, ['Could not make Brave the default browser: xdg-settings: boom']);
-    assert.equal(actual.webkit.webprefs.default_font_size, 17);
+    assert.equal(actual.webkit.webprefs.default_font_size, 16);
 });

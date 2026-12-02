@@ -90,6 +90,37 @@ install_symbols_nerd_font() (
   log_success "Symbols Nerd Font installed."
 )
 
+install_morewaita_icon_theme() (
+  # MoreWaita extends Adwaita with crisp, uniform modern icons for third-party
+  # apps (Brave, Kitty, 1Password, VS Code, etc.) while inheriting Adwaita for
+  # everything else. Installed per-user so it needs no sudo or extra COPR.
+  local icon_dir="${HOME}/.local/share/icons/MoreWaita"
+
+  if [[ -f "${icon_dir}/index.theme" ]]; then
+    log_success "MoreWaita icon theme already installed."
+    return
+  fi
+
+  require_command curl "to download MoreWaita icon theme"
+  require_command tar "to extract MoreWaita icon theme"
+
+  local staging
+  staging="$(mktemp -d "${TMPDIR:-/tmp}/initd-morewaita.XXXXXX")"
+  trap 'rm -rf "${staging}"' EXIT
+  log "Downloading MoreWaita icon theme..."
+  curl -fL --progress-bar --max-time 300 \
+    "https://github.com/somepaulo/MoreWaita/archive/refs/heads/main.tar.gz" \
+    -o "${staging}/morewaita.tar.gz"
+  tar -xzf "${staging}/morewaita.tar.gz" -C "${staging}"
+  mkdir -p "${HOME}/.local/share/icons"
+  rm -rf "${icon_dir}"
+  mv "${staging}/MoreWaita-main" "${icon_dir}"
+  if command -v gtk-update-icon-cache >/dev/null 2>&1; then
+    gtk-update-icon-cache -f -t "${icon_dir}" >/dev/null 2>&1 || true
+  fi
+  log_success "MoreWaita icon theme installed."
+)
+
 # ── System fixes ──────────────────────────────────────────────────────────────
 disable_unused_daemons() {
   # Idle background daemons this machine gets nothing from. Each is checked
@@ -344,7 +375,11 @@ apply_gsettings_theme() {
     return
   fi
   gsettings set org.gnome.desktop.interface gtk-theme "adw-gtk3-dark"
-  gsettings set org.gnome.desktop.interface icon-theme "Adwaita"
+  if [[ -f "${HOME}/.local/share/icons/MoreWaita/index.theme" || -f /usr/share/icons/MoreWaita/index.theme ]]; then
+    gsettings set org.gnome.desktop.interface icon-theme "MoreWaita"
+  else
+    gsettings set org.gnome.desktop.interface icon-theme "Adwaita"
+  fi
   gsettings set org.gnome.desktop.interface color-scheme "prefer-dark"
   # Breeze (breeze-cursor-theme, packages.txt) when installed, else Adwaita,
   # which is always present -- the same choice hyprland.lua makes for
@@ -354,22 +389,21 @@ apply_gsettings_theme() {
   else
     gsettings set org.gnome.desktop.interface cursor-theme "Adwaita"
   fi
-  # 56 (the old laptop's value) was oversized on this machine's display; 24 is
-  # Fedora/GNOME's own out-of-box default, and 30 is one Breeze step above it. hyprland.lua's hl.env("XCURSOR_SIZE", ...)
-  # is what actually controls the on-screen cursor under Hyprland itself
+  # 24 is the standard crisp logical cursor size on a 1920x1200 workspace.
+  # hyprland.lua's hl.env("XCURSOR_SIZE", ...) controls the Hyprland cursor
   # (this gsetting only affects GTK apps) — keep the two in sync.
-  gsettings set org.gnome.desktop.interface cursor-size 30
+  gsettings set org.gnome.desktop.interface cursor-size 24
   # rsms-inter-fonts is installed by linux/bootstrap.sh. Keep GTK3, GTK4, and
   # the fontconfig generic sans-serif alias on the same high-quality UI font.
   gsettings set org.gnome.desktop.interface font-name "Inter 11"
   gsettings set org.gnome.desktop.interface document-font-name "Inter 12"
   gsettings set org.gnome.desktop.interface monospace-font-name "FiraCode Nerd Font 11"
-  # Grayscale AA is stable across Wayland fractional scales and monitor
-  # orientations; RGB subpixel AA can acquire colored fringes after scaling.
+  # Grayscale AA with no hinting is closest to macOS CoreText on a 224 PPI panel
+  # and stays stable across Wayland fractional scales.
   gsettings set org.gnome.desktop.interface font-antialiasing "grayscale"
-  gsettings set org.gnome.desktop.interface font-hinting "slight"
+  gsettings set org.gnome.desktop.interface font-hinting "none"
   gsettings set org.gnome.desktop.interface font-rgba-order "rgb"
-  log_success "gsettings theme and fonts synced (grayscale AA, slight hinting)."
+  log_success "gsettings theme and fonts synced (MoreWaita/Adwaita, grayscale AA, unhinted)."
 }
 
 apply_gsettings_keyboard() {
@@ -533,6 +567,7 @@ main() {
 
   install_firacode_nerd_font
   install_symbols_nerd_font
+  install_morewaita_icon_theme
   disable_unused_daemons
   configure_lid_switch
   configure_wakeup_sources

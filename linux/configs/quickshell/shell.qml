@@ -60,6 +60,8 @@ ShellRoot {
     property bool keepAwake: false
     // Workspace overview (Overview.qml), created only while open.
     property bool overviewOpen: false
+    // Spotlight app launcher (Launcher.qml), created only while open.
+    property bool launcherOpen: false
 
     // Window switcher (AltTab.qml) on Alt+Tab. The list is the open windows
     // in most-recently-used order, taken once when the row opens so it does
@@ -540,6 +542,10 @@ ShellRoot {
             root.overviewOpen = !root.overviewOpen;
         }
 
+        function toggleLauncher(): void {
+            root.launcherOpen = !root.launcherOpen;
+        }
+
         // The switcher: `altTab 1` opens the row and focuses the previous
         // window (or, while the row is up, the next one along), `altTab -1`
         // goes the other way; commit and cancel close it (a card click, Esc).
@@ -630,6 +636,15 @@ ShellRoot {
         active: root.overviewOpen
 
         Overview {
+            screen: root.focusedScreen()
+            shell: root
+        }
+    }
+
+    LazyLoader {
+        active: root.launcherOpen
+
+        Launcher {
             screen: root.focusedScreen()
             shell: root
         }

@@ -28,8 +28,8 @@ do
         cursor_theme = "breeze_cursors"
     end
 end
-hl.env("XCURSOR_SIZE", "30")
-hl.env("HYPRCURSOR_SIZE", "30")
+hl.env("XCURSOR_SIZE", "24")
+hl.env("HYPRCURSOR_SIZE", "24")
 hl.env("XCURSOR_THEME", cursor_theme)
 
 -- Qt apps (EasyEffects, Media Writer) follow the GTK theme the way Omarchy 4
@@ -249,12 +249,12 @@ hl.bind(mod .. " + Return", hl.dsp.exec_cmd("kitty"))
 hl.bind(mod .. " + t", hl.dsp.exec_cmd("ghostty"))
 -- The browser follows the system default (xdg-settings, set to Brave by
 -- linux/scripts/brave-profile.mjs) instead of naming one here, and launches
--- through its .desktop entry so it gets the same flags as rofi and xdg-open
--- links — for Brave, the 120% scaling in the shadowed launcher. Both Brave
--- and Firefox open a new window when already running.
+-- through its .desktop entry so it gets the same flags as the launcher and
+-- xdg-open links — for Brave, native Wayland scaling (`--ozone-platform-hint=auto`).
+-- Both Brave and Firefox open a new window when already running.
 hl.bind(mod .. " + SHIFT + Return", hl.dsp.exec_cmd([[sh -c 'gtk-launch "$(xdg-settings get default-web-browser)"']]))
 hl.bind(mod .. " + SHIFT + q", hl.dsp.window.close())
-hl.bind(mod .. " + d",   hl.dsp.exec_cmd("rofi -show drun"))
+hl.bind(mod .. " + d",   hl.dsp.exec_cmd("qs ipc --any-display call bar toggleLauncher"))
 -- Window switcher on Alt+Tab (AltTab.qml): the first press shows the open
 -- windows most-recently-used first and focuses the previous one at once;
 -- each further Alt+Tab while the row is up (0.6 s after the last press)
@@ -268,7 +268,7 @@ hl.bind("ALT + SHIFT + Tab", hl.dsp.exec_cmd("qs ipc --any-display call bar altT
 -- Keyboard's dedicated "Copilot" key: the kernel has no keycode for it, so
 -- the firmware sends a synthetic Super+Shift+F23 chord instead (confirmed
 -- via `libinput debug-events`). Wired to the same app launcher as mod+d.
-hl.bind(mod .. " + SHIFT + F23", hl.dsp.exec_cmd("rofi -show drun"))
+hl.bind(mod .. " + SHIFT + F23", hl.dsp.exec_cmd("qs ipc --any-display call bar toggleLauncher"))
 -- Toggle night light (4500 K via night-light.service; a schedule keeps it on
 -- 19:00–07:00, and this manual toggle stands until the next boundary)
 hl.bind(mod .. " + SHIFT + n", hl.dsp.exec_cmd("~/.config/night-light-toggle.mjs"))
@@ -378,13 +378,12 @@ hl.config({
     general = {
         gaps_in = 6,
         gaps_out = 14,
-        -- Soft pastel sky-blue -> mint-green specular rim on the focused window
-        -- (low brightness via translucency) and a whisper-faint hairline on
-        -- inactive windows so splits stay calm and refined.
+        -- Crisp 2px neutral specular rim on the focused window (renders evenly
+        -- at 1.33x fractional scale) and a subtle hairline on inactive windows.
         border_size = 2,
         col = {
-            active_border = { colors = { "rgba(a6ccf45c)", "rgba(8fd6b83c)" }, angle = 45 },
-            inactive_border = "rgba(ffffff0f)",
+            active_border = "rgba(ffffff5c)",
+            inactive_border = "rgba(ffffff18)",
         },
         layout = "dwindle",
         resize_on_border = true,
@@ -404,9 +403,9 @@ hl.config({
 
     group = {
         col = {
-            -- Same soft pastel blue -> mint focus rim as general.col above.
-            border_active = { colors = { "rgba(a6ccf45c)", "rgba(8fd6b83c)" }, angle = 45 },
-            border_inactive = "rgba(ffffff0f)",
+            -- Same subtle neutral hairline rim as general.col above.
+            border_active = "rgba(ffffff5c)",
+            border_inactive = "rgba(ffffff18)",
         },
         groupbar = {
             font_family = "Inter",
@@ -435,7 +434,7 @@ hl.config({
     -- blurred and composited the 4K frame behind every window on this iGPU.
     -- kitty followed on 2026-11-20; the bar and panels keep theirs as layers.
     decoration = {
-        rounding = 14,
+        rounding = 12,
         -- 2 is a circular corner; 3 flattens the curve into the squircle that
         -- macOS and iOS windows use, which reads as softer at the same radius.
         rounding_power = 3,
@@ -643,6 +642,15 @@ hl.layer_rule({
 })
 
 hl.layer_rule({
+    name = "quickshell-launcher-blur",
+    match = { namespace = "^quickshell-launcher$" },
+    blur = true,
+    dim_around = true,
+    ignore_alpha = 0.20,
+    no_anim = true,
+})
+
+hl.layer_rule({
     name = "quickshell-overlay-blur",
     match = { namespace = "^quickshell-(osd|notifications|panel|overview|switcher)$" },
     blur = true,
@@ -657,22 +665,22 @@ hl.layer_rule({
     no_anim = true,
 })
 
-hl.curve("easeOut", { type = "bezier", points = { { 0.16, 1 }, { 0.3, 1 } } })
--- Critically-damped spring (zeta ~0.99, zero bounce) used ONLY for layout
--- moves and resizes: preserves momentum when you chain moves/resizes quickly,
--- while window opens stay on a crisp 90 ms easeOut bezier.
-hl.curve("smoothMove", { type = "spring", mass = 1, stiffness = 280, damping = 33 })
-hl.animation({ leaf = "border",      enabled = true, speed = 2.0, bezier = "easeOut" })
-hl.animation({ leaf = "windows",     enabled = true, speed = 0.9, bezier = "easeOut", style = "popin 94%" })
-hl.animation({ leaf = "windowsIn",   enabled = true, speed = 0.9, bezier = "easeOut", style = "popin 94%" })
-hl.animation({ leaf = "windowsMove", enabled = true, speed = 2.6, spring = "smoothMove" })
-hl.animation({ leaf = "windowsOut",  enabled = true, speed = 1.4, bezier = "easeOut", style = "popin 94%" })
-hl.animation({ leaf = "fade",        enabled = true, speed = 1.4, bezier = "easeOut" })
-hl.animation({ leaf = "fadeIn",      enabled = true, speed = 0.9, bezier = "easeOut" })
-hl.animation({ leaf = "layersIn",    enabled = true, speed = 1.3, bezier = "easeOut", style = "popin 96%" })
-hl.animation({ leaf = "layersOut",   enabled = true, speed = 1.2, bezier = "easeOut", style = "fade" })
--- slidefade 12% at 150 ms: crisp workspace switch without a spring tail.
-hl.animation({ leaf = "workspaces",  enabled = true, speed = 1.5, bezier = "easeOut", style = "slidefade 12%" })
+hl.curve("easeOut", { type = "bezier", points = { { 0.22, 1 }, { 0.36, 1 } } })
+-- Critically-damped spring (zero bounce) for layout moves and resizes:
+-- preserves momentum when chaining moves/resizes quickly, while window opens,
+-- closes, and workspace swipes glide smoothly (~200-240 ms) instead of snapping.
+hl.curve("smoothMove", { type = "spring", mass = 1, stiffness = 240, damping = 31 })
+hl.animation({ leaf = "border",      enabled = true, speed = 2.2, bezier = "easeOut" })
+hl.animation({ leaf = "windows",     enabled = true, speed = 2.2, bezier = "easeOut", style = "popin 92%" })
+hl.animation({ leaf = "windowsIn",   enabled = true, speed = 2.2, bezier = "easeOut", style = "popin 92%" })
+hl.animation({ leaf = "windowsMove", enabled = true, speed = 2.8, spring = "smoothMove" })
+hl.animation({ leaf = "windowsOut",  enabled = true, speed = 1.8, bezier = "easeOut", style = "popin 94%" })
+hl.animation({ leaf = "fade",        enabled = true, speed = 2.0, bezier = "easeOut" })
+hl.animation({ leaf = "fadeIn",      enabled = true, speed = 2.0, bezier = "easeOut" })
+hl.animation({ leaf = "layersIn",    enabled = true, speed = 2.0, bezier = "easeOut", style = "popin 96%" })
+hl.animation({ leaf = "layersOut",   enabled = true, speed = 1.6, bezier = "easeOut", style = "fade" })
+-- slidefade 15% at ~240 ms: fluid macOS-like workspace glide without bounce.
+hl.animation({ leaf = "workspaces",  enabled = true, speed = 2.4, bezier = "easeOut", style = "slidefade 15%" })
 
 -- Each Quickshell surface enters from where it lives: banners from the right
 -- edge, quick settings and the volume/brightness pill down from

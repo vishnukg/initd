@@ -60,8 +60,10 @@ export function scaledLauncher(text) {
     let count = 0;
     const result = text.replace(/^Exec=(\/[^\s]*brave-browser(?:-stable)?)(.*)$/gm, (_, binary, args) => {
         count++;
-        const rest = args.replace(/\s+--force-device-scale-factor=\S+/g, '');
-        return `Exec=${binary} --force-device-scale-factor=${appearance.interfaceScale}${rest}`;
+        const rest = args
+            .replace(/\s+--force-device-scale-factor=\S+/g, '')
+            .replace(/\s+--ozone-platform-hint=\S+/g, '');
+        return `Exec=${binary} --ozone-platform-hint=auto${rest}`;
     });
     if (!count) throw new Error('No supported Brave Exec entries found.');
     return result;
@@ -112,7 +114,7 @@ export function configureBrave({
         return;
     }
     replaceWithBackup(path.join(dataHome, 'applications/brave-browser.desktop'), scaledLauncher(fs.readFileSync(desktop, 'utf8')));
-    log('Brave launcher: 120% interface scaling.');
+    log('Brave launcher: native Wayland scaling (--ozone-platform-hint=auto).');
     setDefaultBrowser({ run, log, warn });
 
     const running = run('pgrep', ['-x', 'brave'], { encoding: 'utf8' });
@@ -133,7 +135,7 @@ export function configureBrave({
     const current = JSON.parse(fs.readFileSync(preferences, 'utf8'));
     const next = appearancePreferences(current);
     if (JSON.stringify(current) !== JSON.stringify(next)) replaceWithBackup(preferences, JSON.stringify(next));
-    log('Brave profile: 115% page zoom, 17px standard font, 14px monospace font, Google search, Leo/Rewards/Wallet/News UI off.');
+    log('Brave profile: 100% native page zoom, 16px standard font, 14px monospace font, Google search, Leo/Rewards/Wallet/News UI off.');
     const nextState = withSettings(state, LOCAL_STATE);
     if (JSON.stringify(state) !== JSON.stringify(nextState)) replaceWithBackup(stateFile, JSON.stringify(nextState));
     log('Brave: P3A/metrics and background mode off, Memory Saver on.');

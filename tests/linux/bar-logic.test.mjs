@@ -837,3 +837,39 @@ test('parseTopProcesses parses ps output, skips ps itself, and caps at limit', (
     ]);
     assert.deepEqual(BarLogic.parseTopProcesses('', 5), []);
 });
+
+test('filterApplications skips noDisplay, dedupes by id, sorts when empty and ranks fuzzy matches', () => {
+    const apps = [
+        { id: 'kitty', name: 'kitty', genericName: 'Terminal emulator', keywords: ['shell', 'console'] },
+        { id: 'kitty', name: 'kitty', genericName: 'Duplicate' },
+        { id: 'hidden', name: 'Hidden Helper', noDisplay: true },
+        { id: 'brave', name: 'Brave Web Browser', genericName: 'Web Browser', keywords: ['internet'] },
+        { id: 'firefox', name: 'Firefox', genericName: 'Web Browser', comment: 'Browse the web' },
+        { id: 'files', name: 'Files', genericName: 'File Manager' },
+    ];
+
+    // Empty query: alphabetical, no hidden, no duplicates.
+    assert.deepEqual(
+        BarLogic.filterApplications(apps, '', 10).map(a => a.id),
+        ['brave', 'files', 'firefox', 'kitty'],
+    );
+
+    // Prefix outranks generic/comment matches.
+    assert.deepEqual(
+        BarLogic.filterApplications(apps, 'fire', 10).map(a => a.id),
+        ['firefox'],
+    );
+
+    // Fuzzy subsequence ("fx" -> Firefox) and keyword match ("shell" -> kitty).
+    assert.deepEqual(
+        BarLogic.filterApplications(apps, 'fx', 10).map(a => a.id),
+        ['firefox'],
+    );
+    assert.deepEqual(
+        BarLogic.filterApplications(apps, 'shell', 10).map(a => a.id),
+        ['kitty'],
+    );
+
+    // Limit is respected.
+    assert.equal(BarLogic.filterApplications(apps, '', 2).length, 2);
+});
