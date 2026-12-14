@@ -34,6 +34,15 @@ end
 # Guard the empty case: on a machine where none of these exist yet,
 # fish_add_path with no arguments just fails.
 test -n "$initd_paths"; and fish_add_path -g $initd_paths
+# Enforce the rule above on machines that predate it. The old entries were
+# written to the UNIVERSAL fish_user_paths, which fish_add_path -g copies
+# forward, so deleting them from this file never removed them: on the Mac the
+# zoxide and starship dirs were still there on 2026-12-14, both resolved to
+# the shim in every activated shell, and startup was ~105 ms instead of ~55.
+# The global set here shadows the universal one; nothing is erased.
+if string match -q -- "$HOME/.local/share/mise/installs/*" $fish_user_paths
+    set -g fish_user_paths (string match -v -- "$HOME/.local/share/mise/installs/*" $fish_user_paths)
+end
 
 # Editor for everything that asks for one: git commit, Claude Code's Ctrl+G
 # prompt editing, gh, sudoedit. Unset, they fell back to the system vi, not

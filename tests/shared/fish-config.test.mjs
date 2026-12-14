@@ -70,6 +70,27 @@ test('tool init is fresh, rejects failed output, and activates mise at startup',
     assert.equal(failed, '');
     assert.deepEqual(cachedToolInit(shell), []);
 });
+test('mise install dirs left in the universal fish_user_paths are dropped, other entries kept', { skip: noFish }, t => {
+    // Arrange: a machine that ran the old config, which put tool install dirs
+    // in the universal variable. mise leaves a dir it finds there behind its
+    // shims, so every such tool then runs through the shim.
+    const shell = fixture(t);
+    const stale = path.join(shell.root, '.local/share/mise/installs/zoxide/latest');
+    const kept = path.join(shell.root, 'kept');
+    fs.mkdirSync(stale, { recursive: true });
+    fs.mkdirSync(kept);
+    shell.run(`set -U fish_user_paths '${kept}' '${stale}'`, false);
+
+    // Act
+    const interactive = shell.run('string join \\n $fish_user_paths');
+    const noninteractive = shell.run('string join \\n $fish_user_paths', false);
+
+    // Assert
+    for (const paths of [interactive, noninteractive]) {
+        assert.doesNotMatch(paths, /mise\/installs/);
+        assert.match(paths, /\/kept$/m);
+    }
+});
 test('concurrent Fish startups have independent init and do not write a shared cache', { skip: noFish }, async t => {
     // Arrange
     const f = fixture(t);
