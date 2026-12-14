@@ -53,6 +53,35 @@ map("v", "p",     '"_dP',      d("Paste without yanking replaced text"))
 map("n", "<leader>ff", function() require("fzf-lua").files() end,     d("FZF: find files"))
 map("n", "<leader>fg", function() require("fzf-lua").live_grep() end, d("FZF: live grep"))
 map("n", "<leader>fb", function() require("fzf-lua").buffers() end,   d("FZF: buffers"))
+-- Every file changed since the last commit, with its diff as the preview:
+-- the list of what an agent touched.
+map("n", "<leader>fs", function() require("fzf-lua").git_status() end, d("FZF: changed files (git status)"))
+
+-- ── Agent hand-off ────────────────────────────────────────────────────────────
+-- Copy a reference to the current line or selection in the form coding agents
+-- take as a file mention (@path#L10-20, path relative to the working
+-- directory), ready to paste into a Claude Code prompt in another tmux pane.
+local function copy_reference(first, last)
+	local path = vim.fn.expand("%:.")
+	if path == "" then return end
+	local ref = "@" .. path .. "#L" .. first .. (last ~= first and ("-" .. last) or "")
+	vim.fn.setreg("+", ref)
+	vim.notify("Copied " .. ref)
+end
+map("n", "<leader>yr", function()
+	local line = vim.fn.line(".")
+	copy_reference(line, line)
+end, d("Copy file:line reference for an agent"))
+map("x", "<leader>yr", function()
+	local a, b = vim.fn.line("v"), vim.fn.line(".")
+	copy_reference(math.min(a, b), math.max(a, b))
+end, d("Copy file:lines reference for an agent"))
+map("n", "<leader>yp", function()
+	local path = vim.fn.expand("%:.")
+	if path == "" then return end
+	vim.fn.setreg("+", "@" .. path)
+	vim.notify("Copied @" .. path)
+end, d("Copy file reference for an agent"))
 
 -- ── File tree ─────────────────────────────────────────────────────────────────
 -- Callback (not ":NvimTreeToggle<cr>") so the require-hook lazy-loads nvim-tree

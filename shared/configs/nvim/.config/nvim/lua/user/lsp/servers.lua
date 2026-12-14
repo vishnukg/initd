@@ -32,5 +32,8 @@ for _, server in ipairs(lsp_servers) do
 	end
 
 	vim.lsp.config(server, opts)
-	vim.lsp.enable(server)
 end
+
+-- One enable call for the whole list: each call re-runs the attach check for
+-- every open buffer, so fourteen separate calls did that fourteen times.
+vim.lsp.enable(lsp_servers)

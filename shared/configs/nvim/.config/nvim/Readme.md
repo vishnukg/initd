@@ -386,6 +386,7 @@ LSP servers, formatters, and linters are installed/updated outside Neovim:
 | `<leader>ff` | Find files (fzf-lua) |
 | `<leader>fg` | Live grep (fzf-lua) |
 | `<leader>fb` | Browse open buffers (fzf-lua) |
+| `<leader>fs` | Files changed since the last commit, diff in the preview (fzf-lua `git_status`) |
 | `<S-h>` / `<S-l>` | Previous / next buffer |
 | `<A-Arrow>` | Resize the current window |
 | `<leader>sp` | Search and replace with grug-far |
@@ -396,6 +397,25 @@ LSP servers, formatters, and linters are installed/updated outside Neovim:
 | Key | Action |
 |-----|--------|
 | `:Git` / `:G` | Open Fugitive (git status) |
+| `]c` / `[c` | Next / previous changed hunk (gitsigns; unchanged in a diff window) |
+| `<leader>hp` | Preview the hunk under the cursor |
+| `<leader>hr` | Reset the hunk (or the selected lines) to the index |
+| `<leader>hs` | Stage the hunk (or the selected lines); again to unstage |
+| `<leader>hd` | Diff the file against the index |
+| `<leader>hb` | Blame the current line |
+
+### Working with coding agents
+
+An agent (Claude Code in another tmux pane) edits the same files this editor has open.
+
+| Key | Action |
+|-----|--------|
+| `<leader>yr` | Copy `@path#L10` (normal) or `@path#L10-20` (visual) for the current line or selection, ready to paste into the agent's prompt |
+| `<leader>yp` | Copy `@path` for the current file |
+| `<leader>fs` | List what the agent changed; `]c`, `<leader>hp` and `<leader>hr` then review or undo it hunk by hunk |
+
+- Files rewritten on disk reload by themselves (`autoread` plus Neovim's file watcher), with a "changed on disk, reloaded" notice. A buffer with unsaved edits is never reloaded silently.
+- `$EDITOR`/`$VISUAL` are `nvim` (fish `config.fish`), so Claude Code's `Ctrl+G`, `git commit` and `gh` open this config instead of the system `vi`.
 
 ### Testing
 

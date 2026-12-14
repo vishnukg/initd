@@ -33,4 +33,28 @@ require("gitsigns").setup({
 		row = 0,
 		col = 1,
 	},
+	-- Hunk review: the quick way to read, keep or throw away what an agent
+	-- (or anyone else) changed in a file since the last commit.
+	on_attach = function(bufnr)
+		local gs = require("gitsigns")
+		local function map(mode, lhs, rhs, desc)
+			vim.keymap.set(mode, lhs, rhs, { buffer = bufnr, silent = true, desc = desc })
+		end
+
+		-- ]c / [c keep their built-in meaning in a diff window.
+		map("n", "]c", function()
+			if vim.wo.diff then vim.cmd.normal({ "]c", bang = true }) else gs.nav_hunk("next") end
+		end, "Git: next hunk")
+		map("n", "[c", function()
+			if vim.wo.diff then vim.cmd.normal({ "[c", bang = true }) else gs.nav_hunk("prev") end
+		end, "Git: previous hunk")
+
+		map("n", "<leader>hp", gs.preview_hunk, "Git: preview hunk")
+		map("n", "<leader>hr", gs.reset_hunk, "Git: reset hunk")
+		map("v", "<leader>hr", function() gs.reset_hunk({ vim.fn.line("."), vim.fn.line("v") }) end, "Git: reset selected lines")
+		map("n", "<leader>hs", gs.stage_hunk, "Git: stage hunk (again to unstage)")
+		map("v", "<leader>hs", function() gs.stage_hunk({ vim.fn.line("."), vim.fn.line("v") }) end, "Git: stage selected lines")
+		map("n", "<leader>hd", gs.diffthis, "Git: diff file against the index")
+		map("n", "<leader>hb", function() gs.blame_line({ full = true }) end, "Git: blame line")
+	end,
 })

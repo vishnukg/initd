@@ -52,6 +52,17 @@ vim.api.nvim_create_autocmd({ "FocusGained", "BufEnter", "CursorHold", "TermClos
 	end,
 })
 
+-- Say so when a buffer was reloaded because something else rewrote the file,
+-- so an agent's edit to the file on screen is not a silent change under the
+-- cursor. Fires after the reload; a buffer with unsaved changes is never
+-- reloaded automatically and still gets Neovim's own prompt.
+vim.api.nvim_create_autocmd("FileChangedShellPost", {
+	group = vim.api.nvim_create_augroup("AutoReloadNotice", { clear = true }),
+	callback = function(args)
+		vim.notify(("%s changed on disk, reloaded"):format(vim.fn.fnamemodify(args.file, ":.")))
+	end,
+})
+
 for k, v in pairs(options) do
 	vim.opt[k] = v
 end

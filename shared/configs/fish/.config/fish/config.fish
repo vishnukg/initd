@@ -35,6 +35,13 @@ end
 # fish_add_path with no arguments just fails.
 test -n "$initd_paths"; and fish_add_path -g $initd_paths
 
+# Editor for everything that asks for one: git commit, Claude Code's Ctrl+G
+# prompt editing, gh, sudoedit. Unset, they fell back to the system vi, not
+# this nvim (the vi/vim functions below only exist in an interactive shell).
+# Set before local.env.fish so a machine can override it there.
+set -q EDITOR; or set -gx EDITOR nvim
+set -q VISUAL; or set -gx VISUAL $EDITOR
+
 # Environment overrides apply to scripts as well as interactive shells.
 # Keep aliases, abbreviations and other interactive setup in local.fish.
 if test -f $__fish_config_dir/local.env.fish
