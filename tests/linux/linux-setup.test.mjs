@@ -301,6 +301,143 @@ disable_unused_daemons
     assert.doesNotMatch(result.stderr, /unexpected sudo/);
 });
 
+// A firewall-cmd that lists ports and services from " kind:value " words:
+// FW_SAVED for --permanent, FW_STATE for the running firewall (firewalld keeps
+// the two apart). sudo records each call and applies it to the matching state,
+// refusing an add that an open range already covers, as firewalld's add_port
+// does (ALREADY_ENABLED), and failing a call that mixes option kinds (say
+// --add-service with --add-port), which firewall-cmd's --permanent zone path
+// cannot do: it failed that way on the real machine and applied neither.
+const firewallMock = `
+firewall-cmd() {
+    case "$1" in
+        --state) [[ -z "\${FW_DOWN:-}" ]]; return ;;
+        --get-default-zone) echo FedoraWorkstation; return 0 ;;
+    esac
+    local word kind state="$FW_STATE"
+    [[ " $* " == *" --permanent "* ]] && state="$FW_SAVED"
+    case " $* " in
+        *" --list-ports "*) kind=port ;;
+        *" --list-services "*) kind=service ;;
+        *) return 2 ;;
+    esac
+    for word in $state; do
+        [[ "$word" == "$kind:"* ]] && printf '%s ' "\${word#*:}"
+    done
+    echo
+}
+covered() {
+    local word range="\${2%/*}" proto="\${2#*/}"
+    for word in $1; do
+        [[ "$word" == port:*-*/"$proto" ]] || continue
+        word="\${word#port:}"
+        word="\${word%/*}"
+        (( \${word%-*} <= \${range%-*} && \${range#*-} <= \${word#*-} )) && return 0
+    done
+    return 1
+}
+sudo() {
+    echo "$*" >> "$HOME/calls"
+    local arg kinds=" " name=FW_STATE
+    for arg; do
+        [[ "$arg" == --add-*=* || "$arg" == --remove-*=* ]] || continue
+        [[ "$kinds" == *" \${arg%%=*} "* ]] || kinds+="\${arg%%=*} "
+    done
+    if (( $(wc -w <<<"$kinds") > 1 )); then echo "mixed options:$kinds" >&2; return 2; fi
+    [[ " $* " == *" --permanent "* ]] && name=FW_SAVED
+    local state="\${!name}"
+    for arg; do
+        case "$arg" in
+            --add-port=*) covered "$state" "\${arg#*=}" || state+="port:\${arg#*=} " ;;
+            --add-*=*) arg="\${arg#--add-}"; state+="\${arg%%=*}:\${arg#*=} " ;;
+            --remove-*=*) arg="\${arg#--remove-}"; state="\${state/ \${arg%%=*}:\${arg#*=} / }" ;;
+        esac
+    done
+    printf -v "$name" '%s' "$state"
+}
+`;
+
+test('firewall closes the stock zone above 1024 in both scopes, keeps mDNS and AirPlay, then stays quiet', t => {
+    // Arrange
+    const shell = fixture(t);
+    const script = `${firewallMock}
+FW_SAVED=" service:ssh port:1025-65535/udp port:1025-65535/tcp "
+FW_STATE="$FW_SAVED"
+configure_firewall
+configure_firewall
+echo "saved:$FW_SAVED"
+echo "running:$FW_STATE"
+`;
+
+    // Act
+    const result = shell.run(script);
+    const calls = fs.readFileSync(path.join(shell.home, 'calls'), 'utf8').trim().split('\n');
+    const state = scope => result.stdout.match(new RegExp(`^${scope}:(.*)$`, 'm'))[1].trim().split(/\s+/).sort();
+
+    // Assert
+    assert.equal(result.status, 0, result.stderr || result.stdout);
+    const changes = ['--remove-port=1025-65535/tcp', '--remove-port=1025-65535/udp', '--add-service=mdns', '--add-port=6001-6129/udp'];
+    assert.deepEqual(calls, [
+        ...changes.map(change => `firewall-cmd --zone=FedoraWorkstation --permanent ${change}`),
+        ...changes.map(change => `firewall-cmd --zone=FedoraWorkstation ${change}`),
+    ], 'one change per call, removals first, and the second run must not invoke sudo');
+    for (const scope of ['saved', 'running']) {
+        assert.deepEqual(state(scope), ['port:6001-6129/udp', 'service:mdns', 'service:ssh'], scope);
+    }
+});
+
+test('firewall finishes a half-applied run: saved config closed, running firewall untouched', t => {
+    // Arrange
+    const shell = fixture(t);
+    const script = `${firewallMock}
+FW_SAVED=" service:ssh "
+FW_STATE=" service:ssh port:1025-65535/udp port:1025-65535/tcp "
+configure_firewall
+echo "saved:$FW_SAVED"
+echo "running:$FW_STATE"
+`;
+
+    // Act
+    const result = shell.run(script);
+    const calls = fs.readFileSync(path.join(shell.home, 'calls'), 'utf8').trim().split('\n');
+    const state = scope => result.stdout.match(new RegExp(`^${scope}:(.*)$`, 'm'))[1].trim().split(/\s+/).sort();
+
+    // Assert
+    assert.equal(result.status, 0, result.stderr || result.stdout);
+    assert.deepEqual(calls, [
+        'firewall-cmd --zone=FedoraWorkstation --permanent --add-service=mdns',
+        'firewall-cmd --zone=FedoraWorkstation --permanent --add-port=6001-6129/udp',
+        'firewall-cmd --zone=FedoraWorkstation --remove-port=1025-65535/tcp',
+        'firewall-cmd --zone=FedoraWorkstation --remove-port=1025-65535/udp',
+        'firewall-cmd --zone=FedoraWorkstation --add-service=mdns',
+        'firewall-cmd --zone=FedoraWorkstation --add-port=6001-6129/udp',
+    ]);
+    for (const scope of ['saved', 'running']) {
+        assert.deepEqual(state(scope), ['port:6001-6129/udp', 'service:mdns', 'service:ssh'], scope);
+    }
+});
+
+test('firewall step asks for nothing when the zone is already closed or firewalld is down', t => {
+    // Arrange
+    const shell = fixture(t);
+    const script = `${firewallMock}
+sudo() { echo 'unexpected sudo' >&2; return 99; }
+FW_SAVED=" service:ssh service:mdns port:6001-6129/udp "
+FW_STATE="$FW_SAVED"
+configure_firewall
+FW_DOWN=1 configure_firewall
+`;
+
+    // Act
+    const result = shell.run(script);
+
+    // Assert
+    assert.equal(result.status, 0, result.stderr || result.stdout);
+    assert.doesNotMatch(result.stderr, /unexpected sudo/);
+    assert.match(result.stdout + result.stderr, /Firewall already closed above 1024/);
+    assert.match(result.stdout + result.stderr, /firewalld is not running/);
+});
+
 test('lid switch drop-in installs once, reloads logind without a restart, and is idempotent', { skip: noGnuInstall }, t => {
     // Arrange
     const shell = fixture(t);

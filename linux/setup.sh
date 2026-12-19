@@ -5,7 +5,7 @@ set -euo pipefail
 #   - Fonts (FiraCode Nerd Font, Symbols Nerd Font)
 #   - System fixes that need sudo (unused ModemManager/abrt/rsyslog off,
 #     `video` group for the backlight keys, i2c access for DDC brightness,
-#     lid ignored on external power)
+#     lid ignored on external power, firewall closed above port 1024)
 #   - Session/user-unit state: masking the hypridle/hyprpaper units this repo
 #     autostarts from hyprland.lua instead, enabling hyprmoncfgd and the
 #     night-light schedule timer
@@ -251,6 +251,64 @@ configure_initramfs_bluetooth() {
   sudo install -D -m 0644 "${source}" "${target}"
   sudo dracut -f --regenerate-all
   log_success "Bluetooth keyboards work at the LUKS passphrase prompt."
+}
+
+configure_firewall() {
+  # Fedora's FedoraWorkstation zone accepts every port from 1025 to 65535, TCP
+  # and UDP, from whatever network the laptop joins, so anything listening on
+  # 0.0.0.0 above 1024 (a dev server, passim on 27500, LLMNR on 5355) is
+  # reachable from a cafe's Wi-Fi. Close that range and let back in only the
+  # unsolicited traffic this machine needs. Replies to connections it opens
+  # (browsing, ssh out, WebRTC) are accepted by conntrack either way.
+  #   mdns       — Avahi's discovery: the AirPlay speakers PipeWire finds, printers.
+  #   6001-6129  — AirPlay audio. PipeWire's RAOP sink (module-raop-sink.c, 1.6)
+  #                binds UDP 6001 (control) and 6002 (timing) per stream, counting
+  #                up past ports in use for MAX_PORT_RETRY (128) tries, and the
+  #                speaker sends timing requests there, possibly before PipeWire's
+  #                first packet would have opened the way, so conntrack alone
+  #                cannot be relied on.
+  # Each change is checked first (reading needs no sudo) and applied to both
+  # the saved config and the running firewall, rather than through --reload,
+  # which would also drop the runtime state Docker keeps in its own zone.
+  # Checked against the exact entries --list-ports prints, never --query-port:
+  # firewalld answers a query (and refuses an add, fw_policy.py add_port) for
+  # any port an open range already covers, so with 1025-65535/udp still open
+  # 6001-6129/udp reads as present. That is also why the removals come first.
+  # One firewall-cmd call per change: its --permanent zone options are a single
+  # if/elif chain, one kind of option per call, and a combined --add-service
+  # plus --add-port call failed here and applied neither.
+  if ! command -v firewall-cmd >/dev/null 2>&1 || ! firewall-cmd --state >/dev/null 2>&1; then
+    log_warn "firewalld is not running; skipping the firewall zone."
+    return
+  fi
+  local zone rule action kind value scope current present changed=0
+  zone="$(firewall-cmd --get-default-zone)"
+  local -a rules=(
+    "remove port 1025-65535/tcp"
+    "remove port 1025-65535/udp"
+    "add service mdns"
+    "add port 6001-6129/udp"
+  )
+  for scope in permanent runtime; do
+    local -a target=(--zone="${zone}")
+    [[ "${scope}" == permanent ]] && target+=(--permanent)
+    current=" $(firewall-cmd "${target[@]}" --list-ports) $(firewall-cmd "${target[@]}" --list-services) "
+    for rule in "${rules[@]}"; do
+      read -r action kind value <<<"${rule}"
+      present=no
+      [[ "${current}" == *" ${value} "* ]] && present=yes
+      [[ "${action}" == remove && "${present}" == no ]] && continue
+      [[ "${action}" == add && "${present}" == yes ]] && continue
+      log "Firewall (${zone}, ${scope}): ${action} ${kind} ${value}"
+      sudo firewall-cmd "${target[@]}" --"${action}-${kind}=${value}" >/dev/null
+      changed=1
+    done
+  done
+  if [[ "${changed}" -eq 1 ]]; then
+    log_success "Firewall: ports above 1024 closed; mDNS and AirPlay (UDP 6001-6129) allowed."
+  else
+    log_success "Firewall already closed above 1024 (mDNS and AirPlay allowed)."
+  fi
 }
 
 # ── Hyprland session ──────────────────────────────────────────────────────────
@@ -571,6 +629,7 @@ main() {
   configure_wakeup_sources
   configure_wifi_powersave
   configure_initramfs_bluetooth
+  configure_firewall
   check_hyprland_session
   mask_desktop_user_units
   # The schedule's ExecStart must exist before its service/timer is started.
