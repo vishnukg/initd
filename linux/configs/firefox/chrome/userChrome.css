@@ -10,9 +10,11 @@
 }
 
 /* Toolbar text size: tabs, address bar, menus and panels all inherit it from
- * the root. 18px: 17px under compact density still read as small, and 18px
- * crowded the compact tab, so density moved to normal (user.js) to give it
- * room. It changes text only; icon sizes and spacing come from the density. */
+ * the root. 16px since 2026-12-19, down from 18px, which read as too large
+ * once pages dropped from 150% to 133% zoom. History: 17px under compact
+ * density read as small, and 18px crowded the compact tab, so density moved
+ * to normal (user.js), which still gives 16px its taller rows. It changes
+ * text only; icon sizes and spacing come from the density. */
 :root {
-  font-size: 18px !important;
+  font-size: 16px !important;
 }
