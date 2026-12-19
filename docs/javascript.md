@@ -40,8 +40,8 @@ Read the small config helpers before the long-running tmux watcher:
 | `linux/scripts/docker-menu.mjs` | Present container actions through rofi and kitty |
 | `linux/scripts/weather-popup.mjs` | Fetch weather and display a notification |
 | `linux/scripts/screenshot.mjs` | Capture the screen or a slurp region to ~/Pictures/Screenshots (region also to the clipboard) |
-| `linux/scripts/firefox-profile.mjs` | Discover/init a Firefox profile, link user.js, and update default zoom transactionally |
-| `linux/scripts/brave-profile.mjs` | Set Brave as default browser and merge scaling/font profile settings |
+| `linux/scripts/firefox-profile.mjs` | Set Firefox as default browser, discover/init a profile, link user.js, and update default zoom transactionally |
+| `linux/scripts/brave-profile.mjs` | Shadow Brave's launcher for native Wayland scaling and merge profile settings |
 | `linux/scripts/ghostty-launcher.mjs` | Shadow Ghostty's desktop entry without single-instance or D-Bus activation |
 | `linux/scripts/theme.mjs` | Extract wallpaper palette via matugen and apply theme templates |
 | `linux/scripts/wallpaper.mjs` | Pick, rotate, and pre-scale wallpapers for hyprpaper/hyprlock |

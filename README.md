@@ -190,7 +190,7 @@ Intel video decoding is configured by `ensure_video_codecs()` in `linux/bootstra
 - GTK theme + font/cursor gsettings (Inter from `rsms-inter-fonts`, `adw-gtk3-dark`, and `breeze_cursors` from `breeze-cursor-theme` falling back to `Adwaita`), plus matching keyboard gsettings so GNOME gets the same `ctrl:nocaps` and repeat rate as Hyprland
 - session scripts symlinked to absolute `~/.config/` paths that hyprland.lua/Quickshell invoke directly
 - user services (`hyprmoncfgd`, `initd-quickshell`, `night-light-schedule`, `initd-wallpaper-rotate`) and masking upstream `hypridle`/`hyprpaper` units
-- browser and launcher glue: `~/.gtkrc-2.0`, `~/.icons/default/`, Firefox `user.js`/`chrome/userChrome.css`/default zoom (`firefox-profile.mjs`), Brave default browser + profile scaling (`brave-profile.mjs`), and Ghostty's non-single-instance desktop launcher (`ghostty-launcher.mjs`)
+- browser and launcher glue: `~/.gtkrc-2.0`, `~/.icons/default/`, Firefox default browser + `user.js`/`chrome/userChrome.css`/default zoom (`firefox-profile.mjs`), Brave launcher + profile scaling (`brave-profile.mjs`), and Ghostty's non-single-instance desktop launcher (`ghostty-launcher.mjs`)
 
 ## Adding a managed config
 

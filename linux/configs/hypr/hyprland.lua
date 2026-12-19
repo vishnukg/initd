@@ -247,11 +247,10 @@ hl.bind(mod .. " + SHIFT + s",  hl.dsp.exec_cmd("~/.config/screenshot.mjs region
 -- flag would only reach windows opened by that one keybind.
 hl.bind(mod .. " + Return", hl.dsp.exec_cmd("kitty"))
 hl.bind(mod .. " + t", hl.dsp.exec_cmd("ghostty"))
--- The browser follows the system default (xdg-settings, set to Brave by
--- linux/scripts/brave-profile.mjs) instead of naming one here, and launches
+-- The browser follows the system default (xdg-settings, set to Firefox by
+-- linux/scripts/firefox-profile.mjs) instead of naming one here, and launches
 -- through its .desktop entry so it gets the same flags as the launcher and
--- xdg-open links — for Brave, native Wayland scaling (`--ozone-platform-hint=auto`).
--- Both Brave and Firefox open a new window when already running.
+-- xdg-open links. Both Brave and Firefox open a new window when already running.
 hl.bind(mod .. " + SHIFT + Return", hl.dsp.exec_cmd([[sh -c 'gtk-launch "$(xdg-settings get default-web-browser)"']]))
 hl.bind(mod .. " + SHIFT + q", hl.dsp.window.close())
 hl.bind(mod .. " + d",   hl.dsp.exec_cmd("qs ipc --any-display call bar toggleLauncher"))
