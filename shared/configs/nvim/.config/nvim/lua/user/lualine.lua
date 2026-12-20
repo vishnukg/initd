@@ -30,7 +30,21 @@ lualine.setup({
 	},
 	sections = {
 		lualine_a = { "mode" },
-		lualine_b = { "branch", "diff", "diagnostics" },
+		-- Reuse gitsigns' async buffer state instead of lualine running its own
+		-- git branch/diff checks on every UIEnter and buffer change.
+		lualine_b = {
+			{ "b:gitsigns_head", icon = "" },
+			{
+				"diff",
+				source = function()
+					local gs = vim.b.gitsigns_status_dict
+					if gs then
+						return { added = gs.added, modified = gs.changed, removed = gs.removed }
+					end
+				end,
+			},
+			"diagnostics",
+		},
 		lualine_c = { { "filename", path = 1, symbols = { modified = "[+]", readonly = "", unnamed = "[No Name]", newfile = "[New]" }, color = { fg = "#9aa5ce" }, symbols_color = { modified = { fg = "#4ec994", gui = "bold" } } } },
 		lualine_x = { "encoding", "fileformat", "filetype" },
 		lualine_y = { "progress" },

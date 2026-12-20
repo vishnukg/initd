@@ -54,7 +54,9 @@ return require("lazy").setup({
 		"lukas-reineke/indent-blankline.nvim",
 		main = "ibl",
 		opts = { indent = { char = "╎" } },
-		event = { "BufReadPre", "BufNewFile" },
+		-- After the first paint, like gitsigns and lspconfig: indent guides
+		-- don't need to block initial buffer rendering (~3 ms).
+		event = "VeryLazy",
 	},
 
 	-- ── Fuzzy Finder ──────────────────────────────────────────────────────────
@@ -111,49 +113,40 @@ return require("lazy").setup({
 	-- ── Search and Replace ────────────────────────────────────────────────────
 	{
 		"MagicDuck/grug-far.nvim",
-		event = "VeryLazy",
+		-- Keymaps in keymaps.lua require("grug-far") directly, which triggers
+		-- lazy.nvim's load-on-require; no need to load it on every session.
+		lazy = true,
+		cmd = "GrugFar",
 		config = function() require("grug-far").setup({}) end,
 	},
 
 	-- ── Completion ────────────────────────────────────────────────────────────
-	-- All cmp sources are listed here as dependencies so lazy.nvim loads them
-	-- in the right order. Previously some were also listed as top-level entries
-	-- (with lazy=true) which caused duplicate specs — removed.
+	-- blink.cmp replaces nvim-cmp + LuaSnip + cmp-* sources with a single
+	-- Rust-backed fuzzy engine and native vim.snippet expansion, eliminating
+	-- the ~43 ms first-InsertEnter stall. Pinned to v1.* for stability.
 	{
-		"hrsh7th/nvim-cmp",
+		"saghen/blink.cmp",
+		version = "1.*",
 		event = "InsertEnter",
-		dependencies = {
-			-- Loaded before cmp so confirm_done integration is deterministic.
-			"windwp/nvim-autopairs",
-			-- Snippet engine (must load before cmp_luasnip)
-			{
-				"L3MON4D3/LuaSnip",
-				dependencies = { "rafamadriz/friendly-snippets" },
-			},
-			"saadparwaiz1/cmp_luasnip",
-			-- Sources
-			"hrsh7th/cmp-buffer",
-			"hrsh7th/cmp-path",
-			"hrsh7th/cmp-nvim-lsp",
-		},
+		dependencies = { "rafamadriz/friendly-snippets" },
 		config = function() require("user.cmp") end,
 	},
 
 	-- ── LSP ecosystem ─────────────────────────────────────────────────────────
 	-- LSP servers + lint/format tools are managed by mise (mise/config.toml).
 	-- nvim-lspconfig just enables them.
-	-- cmp-nvim-lsp is listed here so capabilities are ready before server
-	-- configs run (it would otherwise only load on InsertEnter via nvim-cmp).
+	-- blink.cmp is listed here so LSP capabilities are ready before server
+	-- configs run (handlers.lua calls blink.cmp.get_lsp_capabilities()).
 	{
 		"neovim/nvim-lspconfig",
 		-- After the first paint, not BufReadPre: this group (lspconfig, none-ls,
-		-- fidget) took ~12 ms to load before the file could be drawn, and
-		-- everything it produces arrives asynchronously regardless. vim.lsp.enable
-		-- and none-ls both attach to buffers that are already open.
+		-- fidget) loads after the file is drawn, and everything it produces
+		-- arrives asynchronously regardless. vim.lsp.enable and none-ls both
+		-- attach to buffers that are already open.
 		event = "VeryLazy",
 		dependencies = {
 			{ "nvimtools/none-ls.nvim", dependencies = "nvimtools/none-ls-extras.nvim" },
-			"hrsh7th/cmp-nvim-lsp",
+			"saghen/blink.cmp",
 			-- LSP progress UI
 			{
 				"j-hui/fidget.nvim",
@@ -199,11 +192,9 @@ return require("lazy").setup({
 			-- latex off: no LaTeX parser/renderer (utftex, latex2text) is
 			-- installed, and the healthcheck warns for as long as it is enabled.
 			latex = { enabled = false },
-			-- Its default completion integration is nvim-cmp, which it requires
-			-- on attach — and lazy.nvim then loads nvim-cmp, LuaSnip, the
-			-- snippet collection and every source (~45 ms) on every markdown
-			-- open, not on InsertEnter. The in-process LSP source needs none of
-			-- that; nvim-cmp still gets it through cmp-nvim-lsp when it loads.
+			-- Use the in-process LSP completion source so markdown attach does
+			-- not eagerly require the completion plugin before first paint;
+			-- blink.cmp still picks it up via LSP automatically.
 			completions = { lsp = { enabled = true } },
 		},
 	},
@@ -259,7 +250,16 @@ return require("lazy").setup({
 }, {
 	performance = {
 		rtp = {
-			disabled_plugins = { "gzip", "tarPlugin", "tohtml", "tutor", "zipPlugin" },
+			disabled_plugins = {
+				"gzip",
+				"netrwPlugin",
+				"rplugin",
+				"spellfile",
+				"tarPlugin",
+				"tohtml",
+				"tutor",
+				"zipPlugin",
+			},
 		},
 	},
 	-- No plugin in this config requires luarocks (lazy's healthcheck confirms

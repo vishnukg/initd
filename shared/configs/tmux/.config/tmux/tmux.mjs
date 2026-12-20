@@ -205,7 +205,13 @@ function sweepCache(server, livePanes, io = {}) {
 }
 // Agent values remain responsive; Git is cached for 3s and battery for 30s.
 // Window emojis and session names are names.sh's, run from tmux hooks.
-function createStatusPublisher(runCommand = runAsync, readRecord = (server, pane) => readAgentCache(cacheDir, server, pane), readBattery = battery, sweep = sweepCache) {
+function createStatusPublisher(
+    runCommand = runAsync,
+    readRecord = (server, pane) => readAgentCache(cacheDir, server, pane),
+    readBattery = battery,
+    sweep = sweepCache,
+    readGit = runCommand === runAsync ? gitPill : (directory => gitPill(directory, runCommand)),
+) {
     let batteryAt = -Infinity;
     let batteryValue = '';
     let sweptAt = -Infinity;
@@ -220,7 +226,7 @@ function createStatusPublisher(runCommand = runAsync, readRecord = (server, pane
         }
         for (const directory of directories) {
             if (!branches.has(directory) || now - branches.get(directory).at >= 3) {
-                branches.set(directory, { at: now, value: gitPill(directory, runCommand) });
+                branches.set(directory, { at: now, value: readGit(directory) });
             }
         }
         if (now - batteryAt >= 30) {

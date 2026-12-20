@@ -1,7 +1,7 @@
 local M = {}
 
--- cmp-nvim-lsp is a dependency of nvim-lspconfig so it's always loaded first.
-M.capabilities = require("cmp_nvim_lsp").default_capabilities()
+-- blink.cmp is a dependency of nvim-lspconfig so it's always loaded first.
+M.capabilities = require("blink.cmp").get_lsp_capabilities()
 
 -- Per-filetype formatter overrides. Other filetypes prefer an available
 -- null-ls source and fall back to their native LSP formatter.

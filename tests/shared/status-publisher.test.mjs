@@ -1,8 +1,10 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import { refresh, createStatusPublisher } from '../../shared/configs/tmux/.config/tmux/tmux.mjs';
-import { agentPill, claudeValue, gitPill } from '../../shared/configs/tmux/.config/tmux/status-renderer.mjs';
+import { agentPill, claudeValue, gitPill, readGitBranch } from '../../shared/configs/tmux/.config/tmux/status-renderer.mjs';
 
 // Decode the same argv framing tmux receives, for readable batch assertions.
 function tmuxCommands(args) {
@@ -293,3 +295,38 @@ for (const { name, branch, expected } of [
         assert.equal(pillText(rendered), expected);
     });
 }
+
+test('native .git/HEAD reader resolves branches, subdirs, detached HEADs, worktrees, and non-repos', async t => {
+    // Arrange
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), 'initd-git-head-'));
+    t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+
+    const repo = path.join(root, 'repo');
+    const subdir = path.join(repo, 'nested/deep');
+    fs.mkdirSync(path.join(repo, '.git'), { recursive: true });
+    fs.mkdirSync(subdir, { recursive: true });
+    fs.writeFileSync(path.join(repo, '.git/HEAD'), 'ref: refs/heads/feat/fast-term\n');
+
+    const detached = path.join(root, 'detached');
+    fs.mkdirSync(path.join(detached, '.git'), { recursive: true });
+    fs.writeFileSync(path.join(detached, '.git/HEAD'), 'a1b2c3d4e5f6789012345678901234567890abcd\n');
+
+    const wtGitDir = path.join(repo, '.git/worktrees/wt');
+    const worktree = path.join(root, 'worktree');
+    fs.mkdirSync(wtGitDir, { recursive: true });
+    fs.mkdirSync(worktree, { recursive: true });
+    fs.writeFileSync(path.join(wtGitDir, 'HEAD'), 'ref: refs/heads/wt-branch\n');
+    fs.writeFileSync(path.join(worktree, '.git'), `gitdir: ${wtGitDir}\n`);
+
+    const nonRepo = path.join(root, 'plain');
+    fs.mkdirSync(nonRepo, { recursive: true });
+
+    // Act + Assert
+    assert.equal(readGitBranch(repo), 'feat/fast-term');
+    assert.equal(readGitBranch(subdir), 'feat/fast-term');
+    assert.equal(pillText(await gitPill(subdir)), 'feat/fast-term');
+    assert.equal(readGitBranch(detached), 'a1b2c3d');
+    assert.equal(readGitBranch(worktree), 'wt-branch');
+    assert.equal(readGitBranch(nonRepo), '');
+    assert.equal(await gitPill(nonRepo), '');
+});

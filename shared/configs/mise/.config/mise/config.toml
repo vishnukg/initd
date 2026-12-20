@@ -17,6 +17,9 @@ npm.package_manager       = "npm"
 # `mise upgrade` while linux/update.sh also runs `mise self-update`).
 auto_update                = true
 auto_update_check_duration = "1d"
+# Cache resolved tool/env evaluation across hook-env runs (auto-invalidated on
+# config or tool changes), trimming interactive Fish startup and cd latency.
+env_cache                  = true
 
 [env]
 # Make uv build pipx: tool venvs against its own downloaded pythons

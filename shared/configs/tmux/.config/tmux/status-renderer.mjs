@@ -53,9 +53,42 @@ export async function battery(runCommand, platform = process.platform, directory
     return '';
 }
 
+// Read the active Git branch or short detached HEAD directly from .git/HEAD,
+// handling subdirectories, worktrees, and submodules without spawning `git`.
+export function readGitBranch(directory) {
+    let dir;
+    try { dir = path.resolve(directory); } catch { return ''; }
+    while (true) {
+        const dotGit = path.join(dir, '.git');
+        try {
+            const stat = fs.statSync(dotGit);
+            let gitDir = dotGit;
+            if (stat.isFile()) {
+                const match = fs.readFileSync(dotGit, 'utf8').trim().match(/^gitdir:\s*(.+)$/);
+                if (!match) return '';
+                gitDir = path.resolve(dir, match[1]);
+            } else if (!stat.isDirectory()) {
+                return '';
+            }
+            const head = fs.readFileSync(path.join(gitDir, 'HEAD'), 'utf8').trim();
+            if (head.startsWith('ref: ')) {
+                const ref = head.slice(5).trim();
+                return ref.startsWith('refs/heads/') ? ref.slice('refs/heads/'.length) : ref;
+            }
+            return /^[0-9a-f]{7,}$/i.test(head) ? head.slice(0, 7) : '';
+        } catch {
+            const parent = path.dirname(dir);
+            if (parent === dir) return '';
+            dir = parent;
+        }
+    }
+}
+
 export async function gitPill(directory, runCommand) {
-    const branch = (await runCommand('git', ['-C', directory, 'symbolic-ref', '--short', '-q', 'HEAD'])
-        || await runCommand('git', ['-C', directory, 'rev-parse', '--short', 'HEAD'])).trim();
+    const branch = (runCommand
+        ? (await runCommand('git', ['-C', directory, 'symbolic-ref', '--short', '-q', 'HEAD'])
+            || await runCommand('git', ['-C', directory, 'rev-parse', '--short', 'HEAD']))
+        : readGitBranch(directory)).trim();
     if (!branch) return '';
     const shortened = [...clean(branch)];
     return pill('\u{f062c}', shortened.length > 28 ? shortened.slice(0, 27).join('') + '…' : shortened.join(''), '#{@c-purple}');

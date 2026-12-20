@@ -553,7 +553,7 @@ nvim/.config/nvim/
         │   ├── servers.lua ← vim.lsp.config + vim.lsp.enable for each server
         │   ├── null-ls.lua ← none-ls formatters and linters
         │   └── settings/   ← per-server settings returned as tables
-        ├── cmp.lua         ← nvim-cmp completion setup
+        ├── cmp.lua         ← blink.cmp completion setup
         ├── treesitter.lua  ← treesitter setup + auto-install + FileType attach
         ├── nvimtree.lua    ← file explorer
         ├── lualine.lua     ← status line

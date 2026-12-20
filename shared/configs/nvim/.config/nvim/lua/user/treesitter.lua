@@ -1,14 +1,23 @@
 -- Configure nvim-treesitter (main branch rewrite, Neovim 0.12+)
 local treesitter = require("nvim-treesitter")
-local available_parsers = treesitter.get_available()
+local available_parsers
 
 treesitter.setup({
 	install_dir = vim.fn.stdpath("data") .. "/site",
 })
 
 -- Injection parsers have no filetype of their own so the FileType autocmd below
--- will never trigger for them — pre-install so they are ready from the first startup.
-treesitter.install({ "markdown_inline", "luadoc", "jsdoc", "regex" })
+-- will never trigger for them — ensure they are installed, without running
+-- treesitter.install() on startups where all four are already present.
+local missing_injections = {}
+for _, lang in ipairs({ "markdown_inline", "luadoc", "jsdoc", "regex" }) do
+	if not vim.treesitter.language.add(lang) then
+		table.insert(missing_injections, lang)
+	end
+end
+if #missing_injections > 0 then
+	treesitter.install(missing_injections)
+end
 
 -- Filetypes where treesitter indentation is known to be broken
 -- (cs: treesitter indentexpr breaks C# indentation)
@@ -28,7 +37,9 @@ local function try_attach(buf, language, retried)
 
 	if not vim.treesitter.language.add(language) then
 		-- Prefer any parser already on runtimepath (including Neovim's bundled
-		-- parsers). Only download when language.add confirms none is available.
+		-- parsers). Only load the parser registry and download when
+		-- language.add confirms none is available.
+		available_parsers = available_parsers or treesitter.get_available()
 		if not retried and vim.tbl_contains(available_parsers, language) then
 			treesitter.install(language, { force = true }):await(function()
 				try_attach(buf, language, true)

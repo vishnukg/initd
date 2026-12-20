@@ -35,7 +35,7 @@ A personal Neovim configuration built on [lazy.nvim](https://github.com/folke/la
         ├── keymaps.lua       # Global keymaps
         ├── plugins.lua       # lazy.nvim plugin specs
         ├── colorscheme.lua   # Theme setup
-        ├── cmp.lua           # Completion (nvim-cmp + LuaSnip)
+        ├── cmp.lua           # Completion (blink.cmp)
         ├── treesitter.lua    # Syntax parser setup, auto-install, attach/folds
         ├── nvimtree.lua      # File explorer
         ├── lualine.lua       # Status line
@@ -251,14 +251,12 @@ Exactly one client formats each save. A matching none-ls source is preferred, wh
 
 ### Completion
 
-`nvim-cmp` is the completion engine. It aggregates suggestions from multiple sources and displays them in a unified popup.
-
-`nvim-autopairs` is an explicit cmp dependency. Its `confirm_done` hook is registered from `cmp.lua`, so accepting a completion and inserting its closing pair does not depend on `InsertEnter` plugin load order.
+`blink.cmp` is the completion engine (Rust fuzzy matcher + native `vim.snippet` expansion). It aggregates suggestions from multiple sources and displays them in a unified popup, with auto-brackets enabled on accept alongside `nvim-autopairs`.
 
 ```text
-nvim-cmp sources (in priority order):
+blink.cmp sources (in priority order):
   1. LSP         ← type/function/variable suggestions from language server
-  2. LuaSnip     ← code snippet expansions
+  2. Snippets    ← friendly-snippets + local snippets/
   3. Buffer      ← words from open buffers
   4. Path        ← filesystem paths
 ```
