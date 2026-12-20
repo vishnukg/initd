@@ -48,6 +48,15 @@ vim.api.nvim_set_hl(0, "BlinkCmpMenuSelection", { fg = accent, bg = sel_bg, bold
 vim.api.nvim_set_hl(0, "BlinkCmpDoc", { fg = c.d_gray_170, bg = surface })
 vim.api.nvim_set_hl(0, "BlinkCmpDocBorder", { fg = border, bg = surface })
 
+-- fzf-lua floating picker & preview
+vim.api.nvim_set_hl(0, "FzfLuaNormal", { fg = c.d_gray_170, bg = surface })
+vim.api.nvim_set_hl(0, "FzfLuaBorder", { fg = border, bg = surface })
+vim.api.nvim_set_hl(0, "FzfLuaTitle", { fg = accent, bg = surface, bold = true })
+vim.api.nvim_set_hl(0, "FzfLuaPreviewNormal", { fg = c.d_gray_170, bg = surface })
+vim.api.nvim_set_hl(0, "FzfLuaPreviewBorder", { fg = border, bg = surface })
+vim.api.nvim_set_hl(0, "FzfLuaPreviewTitle", { fg = "#9aa5ce", bg = surface, bold = true })
+vim.api.nvim_set_hl(0, "FzfLuaCursorLine", { bg = sel_bg })
+
 -- indent-blankline: subtle inactive guides, clearer active scope
 vim.api.nvim_set_hl(0, "IblIndent", { fg = sep })
 vim.api.nvim_set_hl(0, "IblScope",  { fg = border })

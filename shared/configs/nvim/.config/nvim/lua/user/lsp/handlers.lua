@@ -13,16 +13,16 @@ local hover_disabled = { ruff = true }
 local notified_clients = {}
 
 -- Keymaps applied to every buffer where an LSP client attaches.
--- 0.12 built-in defaults (no explicit mapping needed):
+-- Navigation pickers (gd, gD, grr, gri, grt, gO, gch) route through fzf-lua
+-- so multi-match definitions and references open in a floating preview window
+-- instead of a bottom quickfix split (single matches still jump immediately).
+-- 0.12 built-in defaults kept as-is:
 --   K        → hover documentation
 --   gra      → code actions
 --   grn      → rename symbol
---   grr      → show references
---   gri      → go to implementation
---   grt      → go to type definition
 --   grx      → run codelens
---   gO       → list document symbols
 --   <C-S>    → signature help (insert + select mode)
+
 -- Show the diagnostic under the cursor first; if the cursor isn't directly on
 -- an underlined token, fall back to all diagnostics on the current line.
 local function open_diagnostic_float()
@@ -32,12 +32,20 @@ local function open_diagnostic_float()
 	end
 end
 
+local function fzf()
+	return require("fzf-lua")
+end
+
 local function lsp_keymaps(bufnr)
 	local opts = { noremap = true, silent = true, buffer = bufnr }
-	vim.keymap.set("n", "gd",  vim.lsp.buf.definition,    vim.tbl_extend("force", opts, { desc = "LSP: go to definition" }))
-	vim.keymap.set("n", "gD",  vim.lsp.buf.declaration,   vim.tbl_extend("force", opts, { desc = "LSP: go to declaration" }))
-	vim.keymap.set("n", "gl",  open_diagnostic_float,     vim.tbl_extend("force", opts, { desc = "LSP: open diagnostic float" }))
-	vim.keymap.set("n", "gch", vim.lsp.buf.incoming_calls,vim.tbl_extend("force", opts, { desc = "LSP: incoming calls" }))
+	vim.keymap.set("n", "gd",  function() fzf().lsp_definitions({ jump1 = true }) end,     vim.tbl_extend("force", opts, { desc = "LSP: go to definition" }))
+	vim.keymap.set("n", "gD",  function() fzf().lsp_declarations({ jump1 = true }) end,    vim.tbl_extend("force", opts, { desc = "LSP: go to declaration" }))
+	vim.keymap.set("n", "grr", function() fzf().lsp_references({ jump1 = false }) end,     vim.tbl_extend("force", opts, { desc = "LSP: show references" }))
+	vim.keymap.set("n", "gri", function() fzf().lsp_implementations({ jump1 = true }) end, vim.tbl_extend("force", opts, { desc = "LSP: go to implementation" }))
+	vim.keymap.set("n", "grt", function() fzf().lsp_typedefs({ jump1 = true }) end,        vim.tbl_extend("force", opts, { desc = "LSP: go to type definition" }))
+	vim.keymap.set("n", "gO",  function() fzf().lsp_document_symbols() end,                vim.tbl_extend("force", opts, { desc = "LSP: document symbols" }))
+	vim.keymap.set("n", "gch", function() fzf().lsp_incoming_calls() end,                  vim.tbl_extend("force", opts, { desc = "LSP: incoming calls" }))
+	vim.keymap.set("n", "gl",  open_diagnostic_float,                                      vim.tbl_extend("force", opts, { desc = "LSP: open diagnostic float" }))
 	vim.keymap.set("n", "gth", function() vim.lsp.buf.typehierarchy("supertypes") end,
 		vim.tbl_extend("force", opts, { desc = "LSP: type supertypes" }))
 	vim.keymap.set("n", "gtH", function() vim.lsp.buf.typehierarchy("subtypes") end,
