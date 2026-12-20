@@ -16,7 +16,7 @@ vscode.setup({
 		vscLineNumber = "#464d53",
 	},
 	group_overrides = {
-		Cursor = { fg = c.vscDarkBlue, bg = c.vscLightGreen, bold = true },
+		Cursor = { fg = c.d_blue_60, bg = c.d_green_70, bold = true },
 	},
 })
 
@@ -28,11 +28,13 @@ vim.api.nvim_set_hl(0, "NvimTreeCursorLine", { bg = "#464d53", fg = "None" })
 vim.api.nvim_set_hl(0, "PmenuSel", { bg = "#4da9ff", fg = "None" })
 
 -- ===== Floating window styling =====
-vim.api.nvim_set_hl(0, "FloatBorder", { fg = c.vscWhite, bold = true })
-vim.api.nvim_set_hl(0, "NormalFloat", { bg = c.vscBack })
+-- vscode.nvim's palette uses d_* keys (d_black_10, d_red_40, ...); the old
+-- vsc* names evaluate to nil and would clear the foreground/background colors.
+vim.api.nvim_set_hl(0, "FloatBorder", { fg = c.d_gray_160, bg = c.d_black_10, bold = true })
+vim.api.nvim_set_hl(0, "NormalFloat", { fg = c.d_gray_170, bg = c.d_black_10 })
 
 -- Diagnostics floats
-vim.api.nvim_set_hl(0, "DiagnosticFloatingError", { fg = c.vscRed, bg = c.vscBackLight, bold = true })
-vim.api.nvim_set_hl(0, "DiagnosticFloatingWarn", { fg = c.vscYellow, bg = c.vscBackLight, bold = true })
-vim.api.nvim_set_hl(0, "DiagnosticFloatingInfo", { fg = c.vscBlue, bg = c.vscBackLight, bold = true })
-vim.api.nvim_set_hl(0, "DiagnosticFloatingHint", { fg = c.vscLightBlue, bg = c.vscBackLight, bold = true })
+vim.api.nvim_set_hl(0, "DiagnosticFloatingError", { fg = c.d_red_40, bg = c.d_black_10, bold = true })
+vim.api.nvim_set_hl(0, "DiagnosticFloatingWarn",  { fg = c.d_yellow_40, bg = c.d_black_10, bold = true })
+vim.api.nvim_set_hl(0, "DiagnosticFloatingInfo",  { fg = c.d_blue_90, bg = c.d_black_10, bold = true })
+vim.api.nvim_set_hl(0, "DiagnosticFloatingHint",  { fg = c.d_blue_110, bg = c.d_black_10, bold = true })

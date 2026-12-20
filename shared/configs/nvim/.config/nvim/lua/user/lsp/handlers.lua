@@ -23,11 +23,20 @@ local notified_clients = {}
 --   grx      → run codelens
 --   gO       → list document symbols
 --   <C-S>    → signature help (insert + select mode)
+-- Show the diagnostic under the cursor first; if the cursor isn't directly on
+-- an underlined token, fall back to all diagnostics on the current line.
+local function open_diagnostic_float()
+	local _, win = vim.diagnostic.open_float({ scope = "cursor" })
+	if not win then
+		vim.diagnostic.open_float({ scope = "line" })
+	end
+end
+
 local function lsp_keymaps(bufnr)
 	local opts = { noremap = true, silent = true, buffer = bufnr }
 	vim.keymap.set("n", "gd",  vim.lsp.buf.definition,    vim.tbl_extend("force", opts, { desc = "LSP: go to definition" }))
 	vim.keymap.set("n", "gD",  vim.lsp.buf.declaration,   vim.tbl_extend("force", opts, { desc = "LSP: go to declaration" }))
-	vim.keymap.set("n", "gl",  vim.diagnostic.open_float, vim.tbl_extend("force", opts, { desc = "LSP: open diagnostic float" }))
+	vim.keymap.set("n", "gl",  open_diagnostic_float,     vim.tbl_extend("force", opts, { desc = "LSP: open diagnostic float" }))
 	vim.keymap.set("n", "gch", vim.lsp.buf.incoming_calls,vim.tbl_extend("force", opts, { desc = "LSP: incoming calls" }))
 	vim.keymap.set("n", "gth", function() vim.lsp.buf.typehierarchy("supertypes") end,
 		vim.tbl_extend("force", opts, { desc = "LSP: type supertypes" }))
@@ -53,25 +62,56 @@ M.setup = function()
 	-- client, so no per-buffer guard is needed.
 	vim.lsp.codelens.enable(true)
 
+	local severity_icons = {
+		[vim.diagnostic.severity.ERROR] = "󰅚 ",
+		[vim.diagnostic.severity.WARN]  = "󰀪 ",
+		[vim.diagnostic.severity.INFO]  = "󰋽 ",
+		[vim.diagnostic.severity.HINT]  = "󰌶 ",
+	}
+	local severity_hl = {
+		[vim.diagnostic.severity.ERROR] = "DiagnosticFloatingError",
+		[vim.diagnostic.severity.WARN]  = "DiagnosticFloatingWarn",
+		[vim.diagnostic.severity.INFO]  = "DiagnosticFloatingInfo",
+		[vim.diagnostic.severity.HINT]  = "DiagnosticFloatingHint",
+	}
+
 	vim.diagnostic.config({
-		virtual_text = true,
+		-- Compact inline virtual text on non-active lines; full wrapped
+		-- virtual lines directly underneath the cursor line so long messages
+		-- never clip off the right edge.
+		virtual_text = {
+			current_line = false,
+			spacing = 2,
+			prefix = "●",
+		},
+		virtual_lines = {
+			current_line = true,
+		},
 		signs = {
 			text = {
-				[vim.diagnostic.severity.ERROR] = "",
-				[vim.diagnostic.severity.WARN]  = "",
-				[vim.diagnostic.severity.HINT]  = "",
-				[vim.diagnostic.severity.INFO]  = "",
+				[vim.diagnostic.severity.ERROR] = "󰅚",
+				[vim.diagnostic.severity.WARN]  = "󰀪",
+				[vim.diagnostic.severity.HINT]  = "󰌶",
+				[vim.diagnostic.severity.INFO]  = "󰋽",
 			},
 		},
 		update_in_insert = false,
 		underline = true,
 		severity_sort = true,
 		float = {
+			scope = "cursor",
 			focusable = true,
 			style = "minimal",
-			source = true,
+			source = false,
 			header = "",
-			prefix = "",
+			prefix = function(diagnostic)
+				return severity_icons[diagnostic.severity] or "● ", severity_hl[diagnostic.severity]
+			end,
+			suffix = function(diagnostic)
+				if not diagnostic.source then return "" end
+				local code = diagnostic.code and (" " .. diagnostic.code) or ""
+				return ("  [%s%s]"):format(diagnostic.source, code), "Comment"
+			end,
 		},
 	})
 
