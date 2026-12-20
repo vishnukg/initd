@@ -47,7 +47,7 @@ unnecessary for PATH — since `config.fish` always runs at session start anyway
 
 ## Neovim subprocess PATH
 
-Neovim and none-ls inherit their environment from the shell that launches
+Neovim, conform.nvim, and nvim-lint inherit their environment from the shell that launches
 them; the Neovim config does not rewrite `vim.env.PATH`.
 
 `config.fish` establishes the portable PATH before its interactive-shell early
@@ -62,7 +62,7 @@ fish_add_path ~/.local/share/mise/shims
 ```
 
 That means interactive shells, `fish -c`, Neovim, and commands spawned by
-none-ls all see the same mise-managed LSP/formatter binaries. Interactive fish
+conform.nvim/nvim-lint all see the same mise-managed LSP/formatter binaries. Interactive fish
 also uses the cached `mise activate` hook so direct tool directories take
 precedence over shims; non-interactive contexts retain the stable shim fallback.
 There is no `/etc/paths` modification or Neovim-specific PATH workaround.

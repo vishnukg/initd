@@ -139,13 +139,11 @@ return require("lazy").setup({
 	-- configs run (handlers.lua calls blink.cmp.get_lsp_capabilities()).
 	{
 		"neovim/nvim-lspconfig",
-		-- After the first paint, not BufReadPre: this group (lspconfig, none-ls,
-		-- fidget) loads after the file is drawn, and everything it produces
-		-- arrives asynchronously regardless. vim.lsp.enable and none-ls both
-		-- attach to buffers that are already open.
+		-- After the first paint, not BufReadPre: everything LSP produces arrives
+		-- asynchronously regardless, and vim.lsp.enable attaches to buffers that
+		-- are already open.
 		event = "VeryLazy",
 		dependencies = {
-			{ "nvimtools/none-ls.nvim", dependencies = "nvimtools/none-ls-extras.nvim" },
 			"saghen/blink.cmp",
 			-- LSP progress UI
 			{
@@ -154,6 +152,19 @@ return require("lazy").setup({
 			},
 		},
 		config = function() require("user.lsp") end,
+	},
+
+	-- ── Formatting & Linting ──────────────────────────────────────────────────
+	{
+		"stevearc/conform.nvim",
+		event = "BufWritePre",
+		cmd = "ConformInfo",
+		config = function() require("user.conform") end,
+	},
+	{
+		"mfussenegger/nvim-lint",
+		event = "VeryLazy",
+		config = function() require("user.lint") end,
 	},
 
 	-- ── Testing ───────────────────────────────────────────────────────────────

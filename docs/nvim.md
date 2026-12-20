@@ -548,11 +548,12 @@ nvim/.config/nvim/
         ├── plugins.lua     ← lazy.nvim plugin spec; each plugin has config= callback
         ├── colorscheme.lua ← vscode.nvim setup + highlight overrides
         ├── lsp/
-        │   ├── init.lua    ← requires handlers, null-ls, servers (in this order)
+        │   ├── init.lua    ← requires handlers and servers (in this order)
         │   ├── handlers.lua← capabilities, diagnostic config, LspAttach autocmd
         │   ├── servers.lua ← vim.lsp.config + vim.lsp.enable for each server
-        │   ├── null-ls.lua ← none-ls formatters and linters
         │   └── settings/   ← per-server settings returned as tables
+        ├── conform.lua     ← conform.nvim formatters and format-on-save
+        ├── lint.lua        ← nvim-lint linters
         ├── cmp.lua         ← blink.cmp completion setup
         ├── treesitter.lua  ← treesitter setup + auto-install + FileType attach
         ├── nvimtree.lua    ← file explorer
@@ -650,29 +651,25 @@ This is the built-in LSP configuration API used by this Neovim 0.12+ config. It 
 ### Format on save (one selected client)
 
 ```lua
--- handlers.lua chooses exactly one client for the current buffer:
---   1. filetype override (ruff for Python)
---   2. an available none-ls formatter
---   3. a native LSP formatter
-local client = format_client(bufnr)
-if client then
-    vim.lsp.buf.format({ bufnr = bufnr, async = false, id = client.id })
-end
+-- conform.lua chooses one formatter for the current buffer:
+--   1. filetype override (ruff LSP for Python)
+--   2. configured CLI formatter (stylua, goimports, prettierd, …)
+--   3. native LSP fallback
 ```
 
-The `BufWritePre` autocmd is registered centrally from `LspAttach` and cleared before re-registering, so a buffer gets one save hook even when several clients attach. Selection is recalculated on every save. None-ls sources can be conditional: Prettierd, ESLint, and Stylelint activate only when their corresponding project config exists; a native formatter remains available as fallback.
+`conform.nvim` lazy-loads on `BufWritePre` (and `<leader>fm`), keeping CLI formatting off startup completely. Prettierd activates only when a Prettier config exists in the project root; native LSP formatting serves as fallback. Standalone linters (`golangci-lint`, `yamllint`, `hadolint`, `stylelint`, `eslint_d`) run via `nvim-lint` (`lua/user/lint.lua`), with project-config gating for `golangci-lint` (on save), `stylelint`, and `eslint_d`.
 
 Current ownership is deliberate: Ruff formats and lints Python while ty provides types and completion; goimports formats Go while gopls provides the always-on staticcheck baseline, with golangci-lint added on save only for repositories containing a `.golangci.{yml,yaml,toml,json}` policy; project-local Prettier wins for supported web files, with native LSP formatting used when available otherwise.
 
 ### How LSP loads when you open a file
 
-The entire LSP stack (nvim-lspconfig + none-ls) is set to `event = "VeryLazy"`, so it loads just after the first paint instead of ahead of the file (it cost ~12 ms there, and everything it produces arrives asynchronously anyway). Here's what happens when you open e.g. a Go file:
+The LSP plugin (`nvim-lspconfig` + `fidget` + `blink.cmp`) is set to `event = "VeryLazy"`, so it loads just after the first paint instead of ahead of the file. Here's what happens when you open e.g. a Go file:
 
-1. **The file is drawn, then `VeryLazy` fires** — lazy.nvim loads the LSP plugin group. In a session that is already running the group is loaded, so step 3 happens on `FileType`.
-2. **`config =` callbacks run** — `servers.lua` is called, which runs `vim.lsp.config(server, opts)` and `vim.lsp.enable(server)` for every server in its list (including `gopls`). `vim.lsp.enable` re-fires `FileType` for buffers that are already open, which is what attaches the file given on the command line.
+1. **The file is drawn, then `VeryLazy` fires** — lazy.nvim loads the LSP group and `nvim-lint`. In a session that is already running they are loaded, so step 3 happens on `FileType`.
+2. **`config =` callbacks run** — `servers.lua` runs `vim.lsp.config(server, opts)` and `vim.lsp.enable(lsp_servers)`. `vim.lsp.enable` re-fires `FileType` for buffers that are already open, which attaches the file given on the command line.
 3. **Server starts asynchronously** — `vim.lsp.enable` launches the server binary (resolved from `PATH` via the mise shim dir) in the background. Neovim is never blocked; you can type immediately.
 4. **`LspAttach` fires** (once the server is ready) — `handlers.lua`'s autocmd registers buffer-local keymaps and enables inlay hints for that buffer.
-5. **none-ls attaches where sources apply** — the central `LspAttach` handler keeps one `BufWritePre` autocmd and the formatter selector prefers an available none-ls source.
+5. **Formatting & linting** — `conform.nvim` loads on first save (`BufWritePre`) or `<leader>fm`; `nvim-lint` runs matching CLI linters on open/save.
 
 Any perceived delay after opening a file comes primarily from the language server starting and indexing the project. The LSP plugin group loads on `VeryLazy`, while heavy test and coverage adapters stay unloaded until their mappings or commands are used.
 

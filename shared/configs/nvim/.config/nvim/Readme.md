@@ -12,7 +12,7 @@ A personal Neovim configuration built on [lazy.nvim](https://github.com/folke/la
   - [Treesitter](#treesitter--syntax-highlighting)
   - [Tool installation (mise)](#tool-installation-mise)
   - [LSP](#lsp--language-intelligence)
-  - [None-ls](#none-ls--formatting--linting)
+  - [Formatting & Linting](#formatting--linting-conformnvim--nvim-lint)
   - [Completion](#completion)
 - [Language Support](#language-support)
 - [Key Commands](#key-commands)
@@ -44,14 +44,15 @@ A personal Neovim configuration built on [lazy.nvim](https://github.com/folke/la
         ├── fidget.lua        # LSP progress notifications
         ├── toggleterm.lua    # Integrated terminal
         ├── autopairs.lua     # Automatic bracket/quote pairs
+        ├── conform.lua       # Formatting (conform.nvim + LSP fallback)
+        ├── lint.lua          # Linting (nvim-lint)
         ├── neotest.lua       # Test runner adapters
         ├── coverage.lua      # Coverage overlays
         ├── gopher.lua        # Go struct/code-generation helpers
         └── lsp/
-            ├── init.lua      # Wires up handlers, null-ls, servers
+            ├── init.lua      # Wires up handlers and servers
             ├── servers.lua   # vim.lsp.config + vim.lsp.enable for each server
-            ├── handlers.lua  # LspAttach, formatter selection, diagnostics/keymaps
-            ├── null-ls.lua   # none-ls sources (formatters & linters)
+            ├── handlers.lua  # LspAttach, diagnostics, LSP keymaps
             └── settings/     # Per-server config overrides
                 ├── lua_ls.lua
                 ├── terraformls.lua
@@ -225,25 +226,23 @@ The Language Server Protocol (LSP) is a standard that allows editors to talk to 
 
 ---
 
-### None-ls — Formatting & Linting
+### Formatting & Linting (`conform.nvim` + `nvim-lint`)
 
-None-ls (a maintained fork of null-ls) **pretends to be an LSP server** so that standalone CLI tools (prettier, stylua, csharpier, etc.) can plug into Neovim's LSP formatting pipeline without needing a real language server.
+Standalone CLI formatters (`prettierd`, `stylua`, `goimports`, `terraform_fmt`, `csharpier`, `taplo`, `yamlfmt`) run through **`conform.nvim`** (lazy-loaded on save / `<leader>fm`), and CLI linters (`golangci-lint`, `yamllint`, `hadolint`, `stylelint`, `eslint_d`) run through **`nvim-lint`**.
 
 ```
-On BufWritePre (save):
+On BufWritePre (save) or <leader>fm:
 
-vim.lsp.buf.format({ id = selected_client })
+conform.format()
       │
-      └──► formatter selector
-                │
-                ├── Python override       → ruff
-                ├── available none-ls     → stylua, goimports, prettierd, …
-                └── native LSP fallback   → tsc, jsonls, lua_ls, gopls, …
+      ├── Python override       → ruff LSP
+      ├── configured CLI tool   → stylua, goimports, prettierd, …
+      └── native LSP fallback   → tsc, jsonls, lua_ls, gopls, …
 ```
 
-Exactly one client formats each save. A matching none-ls source is preferred, while native LSP formatting remains available as a fallback. For example, `prettierd` is used only when the project has a Prettier config; otherwise `tsc`, `jsonls`, or `html` can format instead of silently doing nothing.
+Exactly one formatter runs per save. A configured CLI formatter is preferred, while native LSP formatting remains available as a fallback. For example, `prettierd` runs only when the project has a Prettier config; otherwise `tsc`, `jsonls`, or `html` can format instead of silently doing nothing.
 
-> **Python is the exception.** Python lint + format + import-sorting all come from ruff's own LSP server, not none-ls, while types and completion come from ty. Ruff's hover is suppressed so ty provides it; ty offers only a `quickfix` code action, so there is no competing "organize imports" to switch off.
+> **Python is the exception.** Python lint + format + import-sorting all come from ruff's own LSP server, not conform/nvim-lint, while types and completion come from ty. Ruff's hover is suppressed so ty provides it; ty offers only a `quickfix` code action, so there is no competing "organize imports" to switch off.
 >
 > The two overlap on undefined names and unused variables, and **ruff is the side that yields** — `lint.ignore = { "F821", "F841" }` in `settings/ruff.lua`. It runs that way round because ty takes no configuration from the editor at all: its rules live only in `ty.toml` / `[tool.ty.rules]`, and settings sent over LSP are ignored. F401 stays with ruff, which is the only one of the two that reports unused imports.
 
@@ -334,7 +333,7 @@ There is no fixed parser allow-list: any language in nvim-treesitter's parser re
 | `:Lazy` | Open plugin manager — update/install plugins |
 | `:TSUpdate` | Update Treesitter parsers managed by nvim-treesitter |
 | `:checkhealth vim.lsp` | Show LSP configuration and attached-client health |
-| `:NullLsInfo` | Show none-ls sources active in the current buffer (after the LSP group loads) |
+| `:ConformInfo` | Show conform.nvim formatters active in the current buffer |
 | `:checkhealth` | Diagnose configuration issues |
 
 LSP servers, formatters, and linters are installed/updated outside Neovim:
@@ -467,7 +466,7 @@ Adding a language usually touches two layers: install the tool in `mise/.config/
 
 2. **LSP server (Neovim)** — add the server name to `lsp_servers` in `lua/user/lsp/servers.lua`. Find the correct name in the [nvim-lspconfig server list](https://github.com/neovim/nvim-lspconfig/blob/master/doc/configs.md). Add a settings file at `lua/user/lsp/settings/<server_name>.lua` if needed.
 
-3. **Formatter / Linter (Neovim)** — add the corresponding none-ls source in `lua/user/lsp/null-ls.lua`. (There is no separate Neovim-side install list anymore — mise is the single source of truth for the binary.)
+3. **Formatter / Linter (Neovim)** — add the formatter in `lua/user/conform.lua` or linter in `lua/user/lint.lua`. (There is no separate Neovim-side install list anymore — mise is the single source of truth for the binary.)
 
 4. **Treesitter** — no committed parser list is required. `lua/user/treesitter.lua` auto-installs a parser the first time a supported filetype is opened.
 

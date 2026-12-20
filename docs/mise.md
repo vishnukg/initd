@@ -150,7 +150,7 @@ The hybrid costs and gains:
 |---|---|
 | `[settings]` | Global mise settings, including `github.credential_command = "gh auth token --hostname github.com"` and the eight-hour minimum release age |
 | `[tools]` runtimes | `node`, `python`, `go`, `dotnet`, `java`, `terraform`, `uv`, `yarn` — language runtimes with pinned versions |
-| `[tools]` LSPs + CLI tools | Everything nvim's LSP config and none-ls (null-ls API) expect to find on PATH |
+| `[tools]` LSPs + CLI tools | Everything nvim's LSP, conform.nvim, and nvim-lint configs expect to find on PATH |
 
 Claude Code is installed as `claude-code` from the mise registry
 (`aqua:anthropics/claude-code`), which downloads the platform-native binary
@@ -192,4 +192,4 @@ Add a line to `[tools]` in `shared/configs/mise/.config/mise/config.toml` and ru
 
 If the tool also needs to be available to nvim, the shim makes the binary
 discoverable. Register an LSP in `lua/user/lsp/servers.lua`, or add its
-formatter/linter source in `lua/user/lsp/null-ls.lua`, before Neovim will use it.
+formatter/linter in `lua/user/conform.lua` / `lua/user/lint.lua`, before Neovim will use it.

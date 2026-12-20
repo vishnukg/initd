@@ -88,6 +88,14 @@ end, d("Copy file reference for an agent"))
 -- and toggles in one keypress, avoiding the cmd-stub re-dispatch.
 map("n", "<C-g>", function() require("nvim-tree.api").tree.toggle() end, d("Toggle file tree"))
 
+-- ── Format (conform.nvim + LSP fallback) ─────────────────────────────────────
+-- Require "conform" first so lazy.nvim loads and configures user.conform before
+-- calling its helper (avoids a recursive require loop before the first save).
+map("n", "<leader>fm", function()
+	require("conform")
+	require("user.conform").format()
+end, d("LSP: format buffer"))
+
 -- ── Search and replace (grug-far) ────────────────────────────────────────────
 map("n", "<leader>sp", function() require("grug-far").open() end,                              d("Search & replace"))
 map("n", "<leader>sw", function() require("grug-far").open({ prefills = { search = vim.fn.expand("<cword>") } }) end, d("Search & replace word"))

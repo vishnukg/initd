@@ -28,7 +28,7 @@ local default_rules = {
 }
 
 -- True when the project states its own ruff policy. Same rule as the
--- golangci-lint source in lsp/null-ls.lua: a repo that has declared a lint
+-- golangci-lint linter in user/lint.lua: a repo that has declared a lint
 -- policy owns it, and nvim must not quietly widen it.
 local function has_ruff_config(root)
 	if not root then

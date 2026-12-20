@@ -83,7 +83,7 @@ yarn      = ["latest", "1.22.22"]
 "claude-code"            = "latest" # native binary via mise registry; the npm package needs a postinstall step mise doesn't run
 "agy"                    = "latest" # Google's Antigravity CLI (Gemini); release binary via the registry's aqua backend
 
-# ── linters / formatters (consumed by nvim/.../user/lsp/null-ls.lua) ───
+# ── linters / formatters (consumed by nvim/.../user/{conform,lint}.lua) ──
 "stylua"                                   = "latest"
 "hadolint"                                 = "latest"
 "golangci-lint"                            = "latest"
