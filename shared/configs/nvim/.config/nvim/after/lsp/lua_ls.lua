@@ -1,4 +1,4 @@
--- user/lsp/settings/lua_ls.lua
+-- after/lsp/lua_ls.lua
 return {
 	settings = {
 		Lua = {

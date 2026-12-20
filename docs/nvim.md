@@ -538,6 +538,7 @@ vim.keymap.set("n", "gd", vim.lsp.buf.definition,
 ```
 nvim/.config/nvim/
 ├── init.lua                ← entry point: loads bootstrap then user/
+├── after/lsp/              ← per-server LSP overrides (merged over nvim-lspconfig)
 └── lua/
     ├── bootstrap.lua       ← vim.g.* globals set BEFORE any plugin loads
     │                         (leader key, provider disables)
@@ -550,8 +551,7 @@ nvim/.config/nvim/
         ├── lsp/
         │   ├── init.lua    ← requires handlers and servers (in this order)
         │   ├── handlers.lua← capabilities, diagnostic config, LspAttach autocmd
-        │   ├── servers.lua ← vim.lsp.config + vim.lsp.enable for each server
-        │   └── settings/   ← per-server settings returned as tables
+        │   └── servers.lua ← vim.lsp.config("*", …) + vim.lsp.enable for each server
         ├── conform.lua     ← conform.nvim formatters and format-on-save
         ├── lint.lua        ← nvim-lint linters
         ├── cmp.lua         ← blink.cmp completion setup

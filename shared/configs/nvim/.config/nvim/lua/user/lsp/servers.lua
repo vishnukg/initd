@@ -1,5 +1,6 @@
 -- LSP servers — binaries are provided by mise (see mise/config.toml).
--- nvim just enables them; install/upgrade is `mise install` / `mise upgrade`.
+-- Per-server overrides live in after/lsp/<server>.lua so Neovim merges them
+-- on top of nvim-lspconfig's base lsp/<server>.lua configs automatically.
 local lsp_servers = {
 	"lua_ls",
 	"html",
@@ -19,20 +20,9 @@ local lsp_servers = {
 
 local handlers = require("user.lsp.handlers")
 
-for _, server in ipairs(lsp_servers) do
-	local opts = { capabilities = handlers.capabilities }
-
-	local ok, server_opts = pcall(require, "user.lsp.settings." .. server)
-	if ok then
-		opts = vim.tbl_deep_extend("force", opts, server_opts)
-	elseif not tostring(server_opts):find("not found", 1, true) then
-		-- Settings module exists but failed to load (syntax error etc.) —
-		-- surface it instead of silently starting the server with defaults.
-		error(server_opts)
-	end
-
-	vim.lsp.config(server, opts)
-end
+-- Shared capabilities applied to every server; after/lsp/*.lua files merge on
+-- top automatically when enabled.
+vim.lsp.config("*", { capabilities = handlers.capabilities })
 
 -- One enable call for the whole list: each call re-runs the attach check for
 -- every open buffer, so fourteen separate calls did that fourteen times.
