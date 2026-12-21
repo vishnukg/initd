@@ -124,10 +124,12 @@ return require("lazy").setup({
 	-- blink.cmp replaces nvim-cmp + LuaSnip + cmp-* sources with a single
 	-- Rust-backed fuzzy engine and native vim.snippet expansion, eliminating
 	-- the ~43 ms first-InsertEnter stall. Pinned to v1.* for stability.
+	-- Loaded on VeryLazy alongside nvim-lspconfig (which reads its LSP
+	-- capabilities via blink.cmp.get_lsp_capabilities() after first paint).
 	{
 		"saghen/blink.cmp",
 		version = "1.*",
-		event = "InsertEnter",
+		event = "VeryLazy",
 		dependencies = { "rafamadriz/friendly-snippets" },
 		config = function() require("user.cmp") end,
 	},

@@ -23,6 +23,10 @@ end
 -- (cs: treesitter indentexpr breaks C# indentation)
 local indent_disabled = { yaml = true, html = true, cs = true }
 
+-- Skip treesitter highlighting, folding, and indentation on very large or
+-- minified files (e.g. bundles, huge lockfiles) so opening them never stalls.
+local max_filesize = 512 * 1024 -- 512 KiB
+
 ---Attach treesitter features (highlighting, folding, indentation) to a buffer.
 ---If the parser .so is missing (stale queries), force-reinstall once.
 ---@param buf integer
@@ -32,6 +36,12 @@ local function try_attach(buf, language, retried)
 	-- Parser installation is asynchronous; the originating buffer may have
 	-- disappeared before its callback runs.
 	if not vim.api.nvim_buf_is_valid(buf) or not vim.api.nvim_buf_is_loaded(buf) then
+		return
+	end
+
+	local name = vim.api.nvim_buf_get_name(buf)
+	local stat = name ~= "" and vim.uv.fs_stat(name)
+	if stat and stat.size > max_filesize then
 		return
 	end
 

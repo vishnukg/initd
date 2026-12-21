@@ -36,13 +36,88 @@ local function fzf()
 	return require("fzf-lua")
 end
 
+-- Route LSP location queries through Neovim's native async `vim.lsp.buf.*`
+-- `on_list` callback and hand the batched results to fzf-lua.
+-- fzf-lua's built-in `lsp_references`/`lsp_definitions` call
+-- `vim.lsp.util.locations_to_items({ x })` once per location, re-reading
+-- unloaded files from disk on every hit (freezing Neovim for 10+ s on large
+-- result sets such as global TS types). Neovim's `on_list` batches
+-- `locations_to_items` once per client (~65 ms for 12k hits) and never blocks
+-- the UI while waiting on the server.
+local function lsp_pick(lsp_fn, jump1)
+	local origin_win = vim.api.nvim_get_current_win()
+	local origin_buf = vim.api.nvim_get_current_buf()
+	local from = vim.fn.getpos(".")
+	from[1] = origin_buf
+	local tagname = vim.fn.expand("<cword>")
+
+	lsp_fn(function(what)
+		local items = what.items or {}
+		if #items == 0 then return end
+
+		if jump1 and #items == 1 then
+			local item = items[1]
+			if vim.api.nvim_win_is_valid(origin_win) then
+				vim.api.nvim_set_current_win(origin_win)
+				vim.fn.settagstack(origin_win, { items = { { tagname = tagname, from = from } } }, "t")
+			end
+			vim.cmd("normal! m'")
+			local target = item.filename and vim.fn.fnamemodify(item.filename, ":p")
+			local current = vim.fn.fnamemodify(vim.api.nvim_buf_get_name(0), ":p")
+			if target and target ~= current then
+				vim.cmd.edit(vim.fn.fnameescape(item.filename))
+			end
+			vim.api.nvim_win_set_cursor(0, { item.lnum, math.max(0, (item.col or 1) - 1) })
+			vim.cmd("normal! zv")
+			return
+		end
+
+		local fzf_lua = fzf()
+		local config = require("fzf-lua.config")
+		local core = require("fzf-lua.core")
+		local make_entry = require("fzf-lua.make_entry")
+		local utils = require("fzf-lua.utils")
+
+		local title = what.title and (" " .. what.title .. " ") or nil
+		local opts = config.normalize_opts({
+			winopts = title and { title = title, title_pos = "center" } or nil,
+		}, "lsp")
+		if not opts then return end
+		opts.cwd = opts.cwd or utils.cwd()
+		opts = core.set_fzf_field_index(opts)
+
+		local contents = function(fzf_cb)
+			coroutine.wrap(function()
+				local co = coroutine.running()
+				for _, item in ipairs(items) do
+					if item.text then
+						item.text = item.text:gsub("\r?\n", " ")
+					end
+					local entry = make_entry.lcol(item, opts)
+					entry = make_entry.file(entry, opts)
+					if entry then
+						fzf_cb(entry, function(err)
+							if err then return end
+							coroutine.resume(co)
+						end)
+						coroutine.yield()
+					end
+				end
+				fzf_cb(nil)
+			end)()
+		end
+
+		fzf_lua.fzf_exec(contents, opts)
+	end)
+end
+
 local function lsp_keymaps(bufnr)
 	local opts = { noremap = true, silent = true, buffer = bufnr }
-	vim.keymap.set("n", "gd",  function() fzf().lsp_definitions({ jump1 = true }) end,     vim.tbl_extend("force", opts, { desc = "LSP: go to definition" }))
-	vim.keymap.set("n", "gD",  function() fzf().lsp_declarations({ jump1 = true }) end,    vim.tbl_extend("force", opts, { desc = "LSP: go to declaration" }))
-	vim.keymap.set("n", "grr", function() fzf().lsp_references({ jump1 = false }) end,     vim.tbl_extend("force", opts, { desc = "LSP: show references" }))
-	vim.keymap.set("n", "gri", function() fzf().lsp_implementations({ jump1 = true }) end, vim.tbl_extend("force", opts, { desc = "LSP: go to implementation" }))
-	vim.keymap.set("n", "grt", function() fzf().lsp_typedefs({ jump1 = true }) end,        vim.tbl_extend("force", opts, { desc = "LSP: go to type definition" }))
+	vim.keymap.set("n", "gd",  function() lsp_pick(function(cb) vim.lsp.buf.definition({ on_list = cb }) end, true) end,      vim.tbl_extend("force", opts, { desc = "LSP: go to definition" }))
+	vim.keymap.set("n", "gD",  function() lsp_pick(function(cb) vim.lsp.buf.declaration({ on_list = cb }) end, true) end,     vim.tbl_extend("force", opts, { desc = "LSP: go to declaration" }))
+	vim.keymap.set("n", "grr", function() lsp_pick(function(cb) vim.lsp.buf.references(nil, { on_list = cb }) end, false) end, vim.tbl_extend("force", opts, { desc = "LSP: show references" }))
+	vim.keymap.set("n", "gri", function() lsp_pick(function(cb) vim.lsp.buf.implementation({ on_list = cb }) end, true) end,  vim.tbl_extend("force", opts, { desc = "LSP: go to implementation" }))
+	vim.keymap.set("n", "grt", function() lsp_pick(function(cb) vim.lsp.buf.type_definition({ on_list = cb }) end, true) end, vim.tbl_extend("force", opts, { desc = "LSP: go to type definition" }))
 	vim.keymap.set("n", "gO",  function() fzf().lsp_document_symbols() end,                vim.tbl_extend("force", opts, { desc = "LSP: document symbols" }))
 	vim.keymap.set("n", "gch", function() fzf().lsp_incoming_calls() end,                  vim.tbl_extend("force", opts, { desc = "LSP: incoming calls" }))
 	vim.keymap.set("n", "gl",  open_diagnostic_float,                                      vim.tbl_extend("force", opts, { desc = "LSP: open diagnostic float" }))
