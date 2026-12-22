@@ -4,8 +4,8 @@
 #   agent-state.sh working|blocked|done|clear   Claude Code hooks (settings.json)
 #   agent-state.sh settle                       idle_prompt hook: working -> done
 #   agent-state.sh next <client> <pane>         C-a a: oldest blocked agent
-#   agent-state.sh list                         rows for the C-a g picker
-#   agent-state.sh pick                         C-a g: fzf over those rows
+#   agent-state.sh list                         table for the C-a g picker
+#   agent-state.sh pick                         C-a g: fzf over that table
 #
 # State is two pane options, @agent-state and @agent-since (epoch seconds of the
 # last transition). Every reader also requires #{pane_current_command} to be
@@ -85,39 +85,50 @@ case "${1:-}" in
         fi
         ;;
     list)
-        # blocked, then working, then done/idle; oldest transition first.
-        # Tab-separated throughout: session and directory names may contain
-        # spaces, which would shift every later column.
+        # A header, then agents (blocked, working, done, idle; longest in that
+        # state first), then sessions with no agent in them. Antigravity has no
+        # hooks to report a state, so its rows come after Claude's with none.
+        # tmux pads and trims the columns itself: it knows how wide a character
+        # is, which awk does not. Tab-separated, since names may contain spaces.
         now=$(date +%s)
         tab=$'\t'
         palette
-        tmux list-panes -a -f "$agent_filter" \
-            -F "#{?#{==:#{@agent-state},blocked},0,#{?#{==:#{@agent-state},working},1,2}}${tab}#{e|+:0,#{@agent-since}}${tab}#{pane_id}${tab}#{session_name}:#{window_index}${tab}#{?#{@agent-state},#{@agent-state},idle}${tab}#{b:pane_current_path}" |
-            sort -t "$tab" -k1,1n -k2,2n |
+        any_agent="#{||:${agent_filter},#{==:#{pane_current_command},agy}}"
+        columns="#{p20:#{=/18/…:#{b:pane_current_path}}}${tab}#{p26:#{=/24/…:@initd-branch}}${tab}#{@initd-agent-data}"
+        {
+            tmux list-panes -a -f "$any_agent" \
+                -F "#{?#{==:#{pane_current_command},agy},4,#{?#{==:#{@agent-state},blocked},0,#{?#{==:#{@agent-state},working},1,#{?#{==:#{@agent-state},done},2,3}}}}${tab}#{e|+:0,#{@agent-since}}${tab}#{pane_id}${tab}#{?#{==:#{pane_current_command},agy},-,#{?#{@agent-state},#{@agent-state},idle}}${tab}#{p18:#{=/16/…:#{session_name}:#{window_index}}}${tab}$columns"
+            tmux list-sessions -f "#{==:#{W:#{P:#{?$any_agent,x,}}},}" \
+                -F "5${tab}0${tab}#{pane_id}${tab}no agent${tab}#{p18:#{=/16/…:session_name}}${tab}$columns"
+        } |
+            sort -s -t "$tab" -k1,1n -k2,2n |
             awk -F '\t' -v now="$now" -v red="$(rgb "$c_red")" -v amber="$(rgb "$c_amber")" \
-                -v green="$(rgb "$c_green")" -v muted="$(rgb "$c_muted")" '{
-                age = $2 ? now - $2 : 0
-                ago = age >= 3600 ? int(age / 3600) "h" : age >= 60 ? int(age / 60) "m" : age "s"
-                # Same glyphs and palette colours as the tab icons in tmux.conf.
-                dot = $5 == "blocked" ? "\033[1;38;2;" red "m\363\260\200\250" \
-                    : $5 == "working" ? "\033[1;38;2;" amber "m\363\260\224\237" \
-                    : $5 == "done" ? "\033[1;38;2;" green "m\363\260\204\254" : "\033[38;2;" muted "m·"
-                printf "%s\t%s %-8s\033[0m %-12s \033[38;2;%sm%-4s\033[0m %s\n", $3, dot, $5, $4, muted, ($2 ? ago : ""), $6
-            }'
+                -v green="$(rgb "$c_green")" -v muted="$(rgb "$c_muted")" -v text="$(rgb "$c_text")" \
+                -v fg="$(rgb "$c_fg")" -v purple="$(rgb "$c_purple")" '
+                function paint(colour, value) { return "\033[38;2;" colour "m" value "\033[0m" }
+                BEGIN { printf "\t%s\n", paint(muted, sprintf("  %-10s%-6s%-18s%-20s%-26s%s", "state", "for", "project", "directory", "branch", "model")) }
+                {
+                    age = $2 ? now - $2 : 0
+                    ago = !$2 ? "" : age >= 3600 ? int(age / 3600) "h" : age >= 60 ? int(age / 60) "m" : age "s"
+                    # Same glyphs and palette colours as the tab icons in tmux.conf.
+                    colour = $4 == "blocked" ? red : $4 == "working" ? amber : $4 == "done" ? green : muted
+                    icon = $4 == "blocked" ? "\363\260\200\250" : $4 == "working" ? "\363\260\224\237" \
+                        : $4 == "done" ? "\363\260\204\254" : "·"
+                    # The model is in what the status-line hook left on the pane.
+                    model = $1 < 5 && match($8, /"display_name":"[^"]*"/) ? substr($8, RSTART + 16, RLENGTH - 17) : ""
+                    printf "%s\t%s %s%s%s%s%s%s\n", $3, paint(colour, icon), paint(colour, sprintf("%-10s", $4)), \
+                        paint(muted, sprintf("%-6s", ago)), paint(fg, $5), paint(text, $6), paint(purple, $7), paint(muted, model)
+                }'
         ;;
     pick)
         # No client argument: display-popup does not expand formats in its
         # command, so #{client_name} would arrive literally. Without -c,
         # switch-client picks the most recently active client - the one that
         # just pressed C-a g.
-        rows=$("$0" list)
         palette
-        if [ -z "$rows" ]; then
-            printf '\n  \033[38;2;%smNo agents running.\033[0m' "$(rgb "$c_muted")"; read -r -s -n 1 -t 2; exit 0
-        fi
         # Selection is green on green-bg like the message bar, lines are the pane
         # border colour. tmux draws the outer border, so fzf draws none.
-        target=$(printf '%s\n' "$rows" | fzf --ansi --delimiter='\t' --with-nth=2 --no-sort \
+        target=$("$0" list | fzf --ansi --delimiter='\t' --with-nth=2 --header-lines=1 --no-sort \
             --reverse --no-scrollbar --bind=ctrl-n:down,ctrl-p:up --info=inline-right --prompt='❯ ' --pointer='▌' --gutter=' ' \
             --color="fg:$c_text,bg:-1,hl:$c_purple,fg+:$c_green,bg+:$c_green_bg,hl+:$c_purple,gutter:-1" \
             --color="query:$c_fg,prompt:$c_green,pointer:$c_green,info:$c_muted,spinner:$c_green" \

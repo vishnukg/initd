@@ -19,12 +19,19 @@ tmux server (one per machine, invisible)
 - **Window** — a tab inside a session.
 - **Pane** — a split inside a window.
 
-The session name shows in the bottom-left of your status bar in purple. The
-bottom-right shows the active pane's git branch (only inside a repository),
-battery, and the active agent's model/usage pill.
+The status line is the top row of the screen, in plain coloured text:
 
-Window tabs show the index, command (or custom window name), directory basename,
-and a randomly assigned emoji. The current 20-icon pool is:
+```
+ initd   󰔟 1 claude 🚀   2 nvim 🔭      1 blocked   1 working   󰘬 main   󰚩 Opus 5.6 · 42% · 2h10m   󰁹 87%
+```
+
+On the left, the session name in purple (blue with the host name on the dev box)
+and the window tabs. On the right, how many agents are blocked, working and done,
+the active pane's git branch (only inside a repository), the active agent's model
+and quota, and the battery.
+
+Window tabs show the index, command (or custom window name) and a randomly
+assigned emoji. Directories are in the `C-a g` picker. The current 20-icon pool is:
 
 - Science: 🧬 🧪 ⚗️ 🔬 🔭
 - Maths and puzzles: 📐 🧩 ♾️ 🎲
@@ -124,12 +131,24 @@ Claude Code hooks (merged into `~/.claude/settings.json` by `shared/lib/claude-s
 | amber hourglass (`nf-md-timer_sand`) | **working** | prompt submitted, any tool finishing |
 | green check (`nf-md-check_bold`) | **done**: finished, not yet looked at | `Stop`, or ~60s idle after an Esc interrupt |
 
-"Done" means *unseen*: an agent that finishes in the pane you are looking at goes straight back to idle, and a check elsewhere clears as soon as you arrive at that pane (a `pane-focus-in` hook). The tabs only cover the current session, so the status line also carries a pill on the right counting agents in **every** session per state - e.g. alert 1, hourglass 2, check 1 - in the same icons and colours. States at zero are left out, and the pill disappears when no agent is running.
+"Done" means *unseen*: an agent that finishes in the pane you are looking at goes straight back to idle, and a check elsewhere clears as soon as you arrive at that pane (a `pane-focus-in` hook). The tabs only cover the current session, so the right of the top row counts agents in **every** session per state - e.g. `1 blocked   2 working   1 done` - in the same colours. States at zero are left out.
 
 | What | Keys |
 |---|---|
 | Jump to the agent that has waited longest | `C-a a` (again for the next one) |
-| Pick any agent (blocked first, live preview; `C-n`/`C-p` to move, Enter to jump) | `C-a g` |
+| Pick any agent or project (live preview; `C-n`/`C-p` to move, type to filter, Enter to jump) | `C-a g` |
+
+The picker is one table:
+
+```
+    state     for   project     directory   branch         model
+  󰀨 blocked   4m    myapp:1     myapp       feature-auth   Opus 5.6
+  󰔟 working   1m    initd:1     initd       main           Opus 5.6
+  󰄬 done      6m    api:1       api         fix-timeouts   Sonnet 5.6
+  · no agent        notes       notes       main
+```
+
+Agents come first: blocked, working, done, idle, and within each the one that has been in that state longest. Antigravity has no hooks to report a state, so it shows `-`. Sessions with no agent follow, so any project is one `C-a g` away. Typing filters on every column, branch included.
 
 ---
 
@@ -170,7 +189,7 @@ Session
 
 Agents
   C-a a                       jump to the longest-blocked agent
-  C-a g                       agent picker (blocked first)
+  C-a g                       agent and project picker (blocked first)
 
 Window
   C-a c                       new window
@@ -233,20 +252,21 @@ tmux copy mode lets you scroll and copy from the terminal buffer — works every
 
 ## Practice exercises
 
-1. Open a new terminal → Fish attaches to a detached session or creates one with a space-themed name. Note its name in the status bar.
+1. Open a new terminal → Fish attaches to a detached session or creates one with a space-themed name. Note its name at the left of the top row.
 2. Create a second session: `tmux new-session -s scratch`
 3. Open the picker: `C-a s` — you should see both sessions. Switch between them.
-4. Rename: `C-a $`, type `work`, Enter. Watch the status bar update.
+4. Rename: `C-a $`, type `work`, Enter. Watch the top row update.
 5. Detach: `C-a d`. Open a new terminal — Fish reattaches to the most recently used detached session.
 6. Clean up: `tmux kill-session -t work`.
 
 ## Agent status
 
-The right-hand pill shows the model and quota of the agent in the focused pane.
+The right of the top row shows the model and quota of the agent in the focused pane.
 The agent's status-line hook leaves them on its own pane as a tmux option
 (`@initd-agent-data`), with the agent's process id. The watcher reads those
 options once a second along with the pane list, works out the time left, and sets
-the pills. If that process has quit, its data is ignored, so a new agent in the
+the `@initd-*` options that `status-right` shows (each pane's branch too, which
+the picker reads). If that process has quit, its data is ignored, so a new agent in the
 same pane starts with just its icon.
 
 Claude Code and Antigravity CLI (`agy`) panes get a pill. The hooks

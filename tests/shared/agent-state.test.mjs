@@ -1,6 +1,6 @@
 // agent-state.sh and the tmux.conf pieces that read it: hook transitions, tab
-// icons, the cross-session status pill, "done" clearing once seen, C-a a and
-// the C-a g picker. Every test runs its own tmux server on a private socket with
+// icons, the top row and its cross-session agent counts, "done" clearing once
+// seen, C-a a and the C-a g picker. Every test runs its own tmux server on a private socket with
 // a temporary HOME whose ~/.config/tmux links back to this repo, so the real
 // bindings and hooks are what is exercised.
 import { test } from 'node:test';
@@ -28,6 +28,9 @@ async function waitUntil(predicate, description) {
         await delay(50);
     }
 }
+
+// The C-a g table without its colours, header first.
+const pickerRows = tmux => tmux('run-shell', `${script} list`).replace(/\x1b\[[0-9;]*m/g, '').split('\n');
 
 // A tmux server loaded with the repo's tmux.conf. Agents are node hard-linked
 // (or copied) as "claude", which is what #{pane_current_command} reports.
@@ -161,23 +164,22 @@ test('each tab shows its most urgent agent, and nothing for a dead one', options
     assert.equal(dot(nova0), '');
 });
 
-test('the status pill counts agents per state across every session', options, async t => {
+test('the top row counts agents per state across every session', options, async t => {
     // Arrange
     const { hook, tmux, panes: { nova0, nova1, vega0 } } = await server(t);
-    const pill = () => tmux('display-message', '-p', '-t', 'nova', '#{E:@agent-pill}')
-        .replace(/#\[[^\]]*\]/g, '');
+    const counts = () => tmux('display-message', '-p', '-t', 'nova', '#{E:@agent-counts}')
+        .replace(/#\[[^\]]*\]/g, '').trim();
 
     // Act
-    const none = pill();
+    const none = counts();
     hook(nova0, 'blocked');
     hook(vega0, 'blocked');
     hook(nova1, 'working');
-    const mixed = pill();
+    const mixed = counts();
 
-    // Assert: blocked in two sessions, one working, and no done segment at zero.
+    // Assert: blocked in two sessions, one working, and nothing about done at zero.
     assert.equal(none, '');
-    assert.match(mixed, /\u{F0028} 2 \u{F051F} 1 /u);
-    assert.doesNotMatch(mixed, /\u{F012C}/u);
+    assert.equal(mixed, '2 blocked   1 working');
 
     // Act
     hook(nova1, 'done');
@@ -185,8 +187,22 @@ test('the status pill counts agents per state across every session', options, as
     hook(vega0, 'clear');
 
     // Assert
-    assert.match(pill(), /\u{F012C} 1 /u);
-    assert.doesNotMatch(pill(), /\u{F0028}|\u{F051F}/u);
+    assert.equal(counts(), '1 done');
+});
+
+test('the top row shows the session, its tabs and the agent counts', options, async t => {
+    // Arrange
+    const { hook, attach, panes: { nova0, vega0 } } = await server(t);
+    hook(vega0, 'blocked');
+
+    // Act
+    const client = await attach(nova0);
+    await waitUntil(() => client.screen().split('\n')[0].includes('blocked'), 'the top row to draw');
+    const [top] = client.screen().split('\n');
+
+    // Assert: on the first line, not the last, and with no pill caps left.
+    assert.match(top, /^ nova +1 claude .* 2 claude .* 1 blocked/u);
+    assert.doesNotMatch(top, /[\uE0B6\uE0B4]/);
 });
 
 test('watcher pills keep their % and palette colours when status-right expands them', options, async t => {
@@ -201,27 +217,52 @@ test('watcher pills keep their % and palette colours when status-right expands t
 
     // Assert
     assert.match(rendered, /Opus 5 · 12% · 1h/);
-    assert.match(rendered, /fg=#e0af68,bg=#111116,bold/);
+    assert.match(rendered, /fg=#e0af68,bold/);
     assert.doesNotMatch(rendered, /#\{@c-/);
 });
 
-test('picker rows survive spaces in session and directory names', options, async t => {
+test('picker rows keep their columns when names contain spaces or run long', options, async t => {
     // Arrange
     const { hook, tmux, agent } = await server(t);
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'initd agent '));
     t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
     tmux('rename-session', '-t', 'nova', 'side quest');
+    tmux('rename-session', '-t', 'vega', 'a-session-name-past-the-column');
     const pane = tmux('new-window', '-P', '-F', '#{pane_id}', '-c', dir, '-t', 'side quest', agent);
     await waitUntil(() => tmux('display-message', '-p', '-t', pane, '#{pane_current_command}') === 'claude', 'the agent');
     hook(pane, 'blocked');
+    tmux('set-option', '-p', '-t', pane, '@initd-branch', 'feature/one');
+    tmux('set-option', '-p', '-t', pane, '@initd-agent-data',
+        JSON.stringify({ agent: 'claude', pid: 1, data: { model: { id: 'x', display_name: 'Opus 5' } } }));
 
     // Act
-    const rows = tmux('run-shell', `${script} list`).replace(/\x1b\[[0-9;]*m/g, '').split('\n');
+    const [header, ...rows] = pickerRows(tmux);
     const row = rows.find(line => line.startsWith(`${pane}\t`));
+    const long = rows.find(line => line.includes('a-session'));
 
-    // Assert: the state column is still the state, and both names are whole.
-    assert.match(row, /\u{F0028} blocked +side quest:\d+ /u);
-    assert.ok(row.endsWith(path.basename(dir)), row);
+    // Assert: every value starts under its own heading.
+    const under = (line, heading) => line.split('\t')[1].slice(header.split('\t')[1].indexOf(heading));
+    assert.match(row, /\u{F0028} blocked /u);
+    assert.match(under([...row].map(c => c.length > 1 ? '*' : c).join(''), 'project'), /^side quest:\d+ /);
+    assert.match(under([...row].map(c => c.length > 1 ? '*' : c).join(''), 'directory'), /^initd agent /);
+    assert.match(under([...row].map(c => c.length > 1 ? '*' : c).join(''), 'branch'), /^feature\/one +Opus 5$/);
+    assert.match(under(long, 'project'), /^a-session-name-p… /);
+});
+
+test('the picker lists agents by urgency, then the projects with no agent', options, async t => {
+    // Arrange
+    const { hook, tmux, panes: { nova0, nova1, vega0 } } = await server(t);
+    const quiet = tmux('new-session', '-d', '-P', '-F', '#{pane_id}', '-s', 'quiet', 'sh');
+    hook(nova0, 'done');
+    hook(vega0, 'blocked');
+
+    // Act
+    const rows = pickerRows(tmux).slice(1).map(row => row.split('\t'));
+
+    // Assert: a session with an agent is not repeated as a project.
+    assert.deepEqual(rows.map(([pane]) => pane), [vega0, nova0, nova1, quiet]);
+    assert.match(rows[2][1], /idle/);
+    assert.match(rows[3][1], /no agent +quiet /);
 });
 
 test('C-a a visits blocked agents oldest first and skips the one you are in', options, async t => {
@@ -306,6 +347,24 @@ test('C-a g picks an agent with C-n/C-p and jumps to it on Enter', { ...options,
 
     // Assert
     assert.equal(client.at(), nova1);
+});
+
+test('C-a g finds a project with no agent by name and jumps to it', { ...options, skip: skip || noFzf }, async t => {
+    // Arrange
+    const { attach, tmux, panes: { nova0 } } = await server(t);
+    const quiet = tmux('new-session', '-d', '-P', '-F', '#{pane_id}', '-s', 'quiet', 'sh');
+    const client = await attach(nova0);
+
+    // Act
+    await client.type('C-a', 'g');
+    await waitUntil(() => client.screen().includes('❯'), 'the picker to open');
+    const screen = client.screen();
+    await client.type('q', 'u', 'i', 'Enter');
+    await waitUntil(() => client.at() !== nova0, 'the jump out of the picker');
+
+    // Assert: the headings are shown, and are not a row you can pick.
+    assert.match(screen, /state +for +project +directory +branch +model/);
+    assert.equal(client.at(), quiet);
 });
 
 test('the status watcher starts when only mise shims have node', options, async t => {

@@ -6,7 +6,7 @@ import path from 'node:path';
 import { execFile, execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
-import { agentPill, battery, gitPill, pill, claudeValue, agyValue } from './status-renderer.mjs';
+import { agentPill, battery, gitPill, pill, readGitBranch, claudeValue, agyValue } from './status-renderer.mjs';
 
 // Keyed by the pane's command: how to show each agent, and which parts of its
 // status-line data to keep.
@@ -152,7 +152,7 @@ function releaseWatcherLock(io = {}) {
 // Returns a function that publishes one round. Agents are read every time, Git
 // every 3 s and the battery every 30 s. Only changed options are sent.
 function createStatusPublisher({
-    runCommand = runAsync, readBattery = battery, readGit = gitPill, alive = isAlive,
+    runCommand = runAsync, readBattery = battery, readGit = readGitBranch, alive = isAlive,
 } = {}) {
     let batteryAt = -Infinity;
     let batteryValue = '';
@@ -186,10 +186,11 @@ function createStatusPublisher({
         let activeBranch = '';
         for (const [id, agent, directory, active, data] of panes) {
             const agentPillValue = agentPill(agent, agentValue(agent, data, alive));
-            const branchValue = await branches.get(directory).value;
+            const branch = branches.get(directory).value;
+            const branchValue = gitPill(branch);
             if (active === '1') { activePill = agentPillValue; activeBranch = branchValue; }
             for (const [key, value] of Object.entries({
-                agent, directory, 'agent-pill': agentPillValue, 'git-pill': branchValue,
+                agent, directory, branch, 'agent-pill': agentPillValue, 'git-pill': branchValue,
             })) set('-p', '-t', id, `@initd-${key}`, value);
         }
         // Also globally, for a pane that has none of its own yet.

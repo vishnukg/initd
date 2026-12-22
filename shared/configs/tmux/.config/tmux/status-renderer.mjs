@@ -3,8 +3,7 @@ import path from 'node:path';
 
 // Keyed by tmux's #{pane_current_command}, which is an arbitrary string.
 // Glyphs stay as \u escapes: they are Private Use Area code points that editors
-// and terminals silently drop, which has turned a pill into a bare rectangle
-// before now.
+// and terminals silently drop.
 // Colours are tmux.conf's @c-* palette, referenced rather than copied: the pills
 // are expanded by status-right (#{E:...}), so #{@c-amber} becomes the hex there.
 // clean() strips '#' from every value, so no branch or model name can inject a
@@ -18,12 +17,13 @@ function clean(value) {
     return String(value).replace(/[\x00-\x1f\x7f#]/g, '').slice(0, 140);
 }
 
-// status-right expands the pills (#{E:...}) so the palette references resolve,
+// One item of the top row: an icon in its colour, then the value. The leading
+// spaces are the gap to the item before. status-right expands the pills (#{E:...}) so the palette references resolve,
 // and that expansion also runs strftime: a bare '%' is consumed ("89%" renders
 // "89"), so it is doubled here - not in clean(), which also feeds Claude's own
 // status line.
 function pill(icon, value, color) {
-    return `#[fg=#{@c-pill},bg=default]\ue0b6#[fg=${color},bg=#{@c-pill},bold] ${icon} #[fg=#{@c-text}]${clean(value).replaceAll('%', '%%')} #[fg=#{@c-pill},bg=default,nobold]\ue0b4 `;
+    return `   #[fg=${color},bold]${icon} #[fg=#{@c-text},nobold]${clean(value).replaceAll('%', '%%')}`;
 }
 
 // An agent with no known model or quota shows its icon alone.
@@ -75,11 +75,7 @@ export function readGitBranch(directory) {
     }
 }
 
-export async function gitPill(directory, runCommand) {
-    const branch = (runCommand
-        ? (await runCommand('git', ['-C', directory, 'symbolic-ref', '--short', '-q', 'HEAD'])
-            || await runCommand('git', ['-C', directory, 'rev-parse', '--short', 'HEAD']))
-        : readGitBranch(directory)).trim();
+export function gitPill(branch) {
     if (!branch) return '';
     const shortened = [...clean(branch)];
     return pill('\u{f062c}', shortened.length > 28 ? shortened.slice(0, 27).join('') + '…' : shortened.join(''), '#{@c-purple}');

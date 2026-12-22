@@ -42,9 +42,10 @@ personal laptops. Work machines are deliberately left out.
 - **Ghostty is the dev box terminal, kitty stays local.** On personal machines
   every Ghostty window and tab runs `ssh dev` in a reconnect loop instead of a
   shell, so `cmd+tab` moves between local (kitty) and remote (Ghostty). Both
-  run the same font (Berkeley Mono 16); the blue tmux pill marks the box. A
-  connection dropped across sleep reconnects in place; a clean detach or
-  last-window exit closes the window while the box's tmux keeps the session.
+  run the same font (Berkeley Mono 16); the blue host name in the tmux top row
+  marks the box. A connection dropped across sleep reconnects in place; a clean
+  detach or last-window exit closes the window while the box's tmux keeps the
+  session.
   The wait doubles from 1 s to 30 s, because `ssh` also gives up this way when
   you are offline or dismiss 1Password, and a retry every second would keep
   asking. Before each retry the loop turns off mouse tracking and similar modes

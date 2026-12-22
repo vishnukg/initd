@@ -15,7 +15,7 @@ INITD_TEST_TMUX=1 node --test 'tests/**/*.test.mjs'
 node --test tests/shared/install.test.mjs
 
 # Agent status: process/session isolation, model switches, concurrent writes, and
-# agent-state.sh (tab dots, waiting pill, C-a a / C-a g) on isolated tmux servers
+# agent-state.sh (tab dots, agent counts, C-a a / C-a g) on isolated tmux servers
 INITD_TEST_TMUX=1 node --test tests/shared/agent-*.test.mjs tests/shared/status-publisher.test.mjs tests/shared/watcher-lifecycle.test.mjs tests/shared/enterprise-quota.test.mjs
 
 # Config files bootstrap merges into rather than owns (~/.claude/settings.json,

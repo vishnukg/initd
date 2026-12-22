@@ -83,7 +83,7 @@ test('publisher renders every pill and sends well-formed set-option commands', a
 
     // Act
     const publish = createStatusPublisher({
-        runCommand, readBattery: async () => '87%', readGit: directory => gitPill(directory, async () => 'main\n'), alive: () => true,
+        runCommand, readBattery: async () => '87%', readGit: () => 'main', alive: () => true,
     });
     await publish(1000);
 
@@ -104,6 +104,7 @@ test('publisher renders every pill and sends well-formed set-option commands', a
     assert.match(option('@initd-battery'), /87%/);
     assert.match(option('@initd-agent-pill'), /Opus 5 · 12%/);
     assert.match(option('@initd-git-pill'), /main/);
+    assert.equal(option('@initd-branch'), 'main', 'the plain name, for the C-a g picker');
     assert.deepEqual(commands.find(args => args.includes('@initd-agent'))?.slice(0, 4), ['set-option', '-p', '-t', '%1']);
 });
 
@@ -204,38 +205,8 @@ test('publisher retries option changes after a failed tmux batch', async () => {
 // The pill text sits between tmux style directives, so assertions read the
 // value out of the rendered pill rather than matching the whole escape soup.
 function pillText(rendered) {
-    return rendered.match(/#\[fg=#\{@c-text\}\](.*?) #\[/)?.[1] ?? null;
+    return rendered.match(/#\[fg=#\{@c-text\},nobold\](.*)$/)?.[1] ?? null;
 }
-
-test('the Git pill falls back to a detached HEAD and renders nothing outside a repository', async () => {
-    // Arrange
-    const asked = [];
-    const repository = async (_command, args) => {
-        asked.push(args[2]);
-        return args.includes('symbolic-ref') ? 'main\n' : 'abc1234\n';
-    };
-    const detached = async (_command, args) => (args.includes('symbolic-ref') ? '' : 'abc1234\n');
-    const bare = async () => '';
-
-    // Act
-    const onBranch = await gitPill('/repo', repository);
-
-    // Assert
-    assert.equal(pillText(onBranch), 'main');
-    assert.deepEqual(asked, ['symbolic-ref'], 'a named branch must not also cost a rev-parse');
-
-    // Act
-    const detachedHead = await gitPill('/repo', detached);
-
-    // Assert
-    assert.equal(pillText(detachedHead), 'abc1234');
-
-    // Act
-    const outsideRepository = await gitPill('/tmp', bare);
-
-    // Assert
-    assert.equal(outsideRepository, '', 'a directory with no HEAD gets no pill at all');
-});
 
 for (const { name, branch, expected } of [
     { name: 'a branch at the limit is untouched', branch: 'b'.repeat(28), expected: 'b'.repeat(28) },
@@ -247,19 +218,16 @@ for (const { name, branch, expected } of [
     // A '#' would open a tmux format specifier inside the status line.
     { name: 'tmux formatting is stripped before measuring', branch: '#feature/one', expected: 'feature/one' },
 ]) {
-    test(`Git pill: ${name}`, async () => {
-        // Arrange
-        const runCommand = async () => `${branch}\n`;
-
+    test(`Git pill: ${name}`, () => {
         // Act
-        const rendered = await gitPill('/repo', runCommand);
+        const rendered = gitPill(branch);
 
         // Assert
         assert.equal(pillText(rendered), expected);
     });
 }
 
-test('native .git/HEAD reader resolves branches, subdirs, detached HEADs, worktrees, and non-repos', async t => {
+test('native .git/HEAD reader resolves branches, subdirs, detached HEADs, worktrees, and non-repos', t => {
     // Arrange
     const root = fs.mkdtempSync(path.join(os.tmpdir(), 'initd-git-head-'));
     t.after(() => fs.rmSync(root, { recursive: true, force: true }));
@@ -287,9 +255,8 @@ test('native .git/HEAD reader resolves branches, subdirs, detached HEADs, worktr
     // Act + Assert
     assert.equal(readGitBranch(repo), 'feat/fast-term');
     assert.equal(readGitBranch(subdir), 'feat/fast-term');
-    assert.equal(pillText(await gitPill(subdir)), 'feat/fast-term');
     assert.equal(readGitBranch(detached), 'a1b2c3d');
     assert.equal(readGitBranch(worktree), 'wt-branch');
     assert.equal(readGitBranch(nonRepo), '');
-    assert.equal(await gitPill(nonRepo), '');
+    assert.equal(gitPill(readGitBranch(nonRepo)), '', 'a directory with no HEAD shows no branch at all');
 });
