@@ -19,10 +19,10 @@ tmux server (one per machine, invisible)
 - **Window** — a tab inside a session.
 - **Pane** — a split inside a window.
 
-The status line is the bottom row of the screen, in plain coloured text:
+The status line is the bottom row of the screen, a row of rounded pills:
 
 ```
- initd    󰔟 1:claude:initd:🚀    2:nvim:initd:🔭       1 blocked   1 working   󰘬 main   󰚩 Opus 5.6 · 42% · 2h10m   󰁹 87%
+ initd    󰔟 1:claude:initd:🚀    2:nvim:initd:🔭         󰀨 1 󰔟 1    󰘬 main    󰚩 Opus 5.6 · 42% · 2h10m    󰁹 87%
 ```
 
 On the left, the session name in purple (blue with the host name on the dev box)
@@ -131,7 +131,7 @@ Claude Code hooks (merged into `~/.claude/settings.json` by `shared/lib/claude-s
 | amber hourglass (`nf-md-timer_sand`) | **working** | prompt submitted, any tool finishing |
 | green check (`nf-md-check_bold`) | **done**: finished, not yet looked at | `Stop`, or ~60s idle after an Esc interrupt |
 
-"Done" means *unseen*: an agent that finishes in the pane you are looking at goes straight back to idle, and a check elsewhere clears as soon as you arrive at that pane (a `pane-focus-in` hook). The tabs only cover the current session, so the right of the status line counts agents in **every** session per state - e.g. `1 blocked   2 working   1 done` - in the same colours. States at zero are left out.
+"Done" means *unseen*: an agent that finishes in the pane you are looking at goes straight back to idle, and a check elsewhere clears as soon as you arrive at that pane (a `pane-focus-in` hook). The tabs only cover the current session, so the status line also carries a pill on the right counting agents in **every** session per state - e.g. alert 1, hourglass 2, check 1 - in the same icons and colours. States at zero are left out, and the pill disappears when no agent is running.
 
 | What | Keys |
 |---|---|

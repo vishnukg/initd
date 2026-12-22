@@ -138,7 +138,7 @@ async function pills(panes, alive = () => true) {
         return '';
     };
     await createStatusPublisher({ runCommand, readBattery: async () => '', readGit: async () => '', alive })(1000);
-    return { calls, text: id => pillOf.get(id)?.match(/#\[fg=#\{@c-text\},nobold\](.*)$/)?.[1] ?? null };
+    return { calls, text: id => pillOf.get(id)?.match(/#\[fg=#\{@c-text\}\](.*?) #\[/)?.[1] ?? null };
 }
 const left = (agent, pid, model) => JSON.stringify({ agent, pid, data: { model: { display_name: model } } });
 

@@ -205,7 +205,7 @@ test('publisher retries option changes after a failed tmux batch', async () => {
 // The pill text sits between tmux style directives, so assertions read the
 // value out of the rendered pill rather than matching the whole escape soup.
 function pillText(rendered) {
-    return rendered.match(/#\[fg=#\{@c-text\},nobold\](.*)$/)?.[1] ?? null;
+    return rendered.match(/#\[fg=#\{@c-text\}\](.*?) #\[/)?.[1] ?? null;
 }
 
 for (const { name, branch, expected } of [

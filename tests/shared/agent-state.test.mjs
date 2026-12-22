@@ -167,19 +167,20 @@ test('each tab shows its most urgent agent, and nothing for a dead one', options
 test('the status line counts agents per state across every session', options, async t => {
     // Arrange
     const { hook, tmux, panes: { nova0, nova1, vega0 } } = await server(t);
-    const counts = () => tmux('display-message', '-p', '-t', 'nova', '#{E:@agent-counts}')
-        .replace(/#\[[^\]]*\]/g, '').trim();
+    const pill = () => tmux('display-message', '-p', '-t', 'nova', '#{E:@agent-pill}')
+        .replace(/#\[[^\]]*\]/g, '');
 
     // Act
-    const none = counts();
+    const none = pill();
     hook(nova0, 'blocked');
     hook(vega0, 'blocked');
     hook(nova1, 'working');
-    const mixed = counts();
+    const mixed = pill();
 
-    // Assert: blocked in two sessions, one working, and nothing about done at zero.
+    // Assert: blocked in two sessions, one working, and no done segment at zero.
     assert.equal(none, '');
-    assert.equal(mixed, '2 blocked   1 working');
+    assert.match(mixed, /\u{F0028} 2 \u{F051F} 1 /u);
+    assert.doesNotMatch(mixed, /\u{F012C}/u);
 
     // Act
     hook(nova1, 'done');
@@ -187,7 +188,8 @@ test('the status line counts agents per state across every session', options, as
     hook(vega0, 'clear');
 
     // Assert
-    assert.equal(counts(), '1 done');
+    assert.match(pill(), /\u{F012C} 1 /u);
+    assert.doesNotMatch(pill(), /\u{F0028}|\u{F051F}/u);
 });
 
 test('the status line shows the session, its tabs and the agent counts', options, async t => {
@@ -198,10 +200,10 @@ test('the status line shows the session, its tabs and the agent counts', options
     // Act
     const client = await attach(nova0);
     const bottom = () => client.screen().trimEnd().split('\n').at(-1);
-    await waitUntil(() => bottom().includes('blocked'), 'the status line to draw');
+    await waitUntil(() => /\u{F0028} 1/u.test(bottom()), 'the status line to draw');
 
     // Assert
-    assert.match(bottom(), /^ nova .*1:claude:\S+ .*2:claude:\S+ .* 1 blocked/u);
+    assert.match(bottom(), / nova .*1:claude:\S+ .*2:claude:\S+ .*\u{F0028} 1 /u);
 });
 
 test('watcher pills keep their % and palette colours when status-right expands them', options, async t => {
@@ -216,7 +218,7 @@ test('watcher pills keep their % and palette colours when status-right expands t
 
     // Assert
     assert.match(rendered, /Opus 5 · 12% · 1h/);
-    assert.match(rendered, /fg=#e0af68,bold/);
+    assert.match(rendered, /fg=#e0af68,bg=#111116,bold/);
     assert.doesNotMatch(rendered, /#\{@c-/);
 });
 
