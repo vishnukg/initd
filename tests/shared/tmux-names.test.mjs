@@ -156,7 +156,7 @@ test('tmux.conf hooks name new sessions and decorate new windows', options, asyn
     assert.ok(emojis().every(([, emoji]) => pool.includes(emoji)), JSON.stringify(emojis()));
 });
 
-test('C-a S opens a named session in the current folder and switches to it', options, async t => {
+test('C-a o opens a named session in the current folder and switches to it', options, async t => {
     // Arrange
     const { dir, tmux, press } = server(t, path.join(tmuxDir, 'tmux.conf'));
     const project = path.join(fs.realpathSync(dir), 'my project');
@@ -165,7 +165,7 @@ test('C-a S opens a named session in the current folder and switches to it', opt
     const client = () => tmux('list-clients', '-F', '#{session_name}\t#{pane_current_path}');
 
     // Act
-    await press('S');
+    await press('o');
     await waitUntil(() => client().startsWith('nova'), 'the new session to be named');
 
     // Assert

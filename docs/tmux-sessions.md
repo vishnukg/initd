@@ -104,7 +104,7 @@ Notes:
 
 | What | Keys |
 |---|---|
-| New session, in the current folder | `C-a S` |
+| New session, in the current folder | `C-a o` |
 | Session picker (tree view) | `C-a s` |
 | Next session | `C-a )` |
 | Previous session | `C-a (` |
@@ -162,7 +162,7 @@ Session
   tmux new-session -s NAME    create
   tmux attach -t NAME         attach
   tmux ls                     list
-  C-a S                       new session in this folder
+  C-a o                       new session in this folder
   C-a s                       session picker (tree view)
   C-a )  /  C-a (             next / prev session
   C-a $                       rename session
