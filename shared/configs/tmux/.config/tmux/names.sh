@@ -16,7 +16,7 @@
 # anchors it low in the cell, off the text line. Round glyphs sit centred.
 # No `set -u`: bash 3.2 (macOS, which runs hooks) treats "${empty[@]}" as unset.
 emojis=('🧬' '🧪' '⚗️' '🔬' '🔭'
-    '🧮' '📐' '🧩' '♾️' '🎲'
+    '📐' '🧩' '♾️' '🎲'
     '🚀' '🛸' '🌍' '🌕' '☄️'
     '🦕' '🎮' '👾' '🤖' '💎' '🧲')
 names=(nova vega io sol luna mars lyra titan pluto orion)

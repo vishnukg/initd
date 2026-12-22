@@ -27,7 +27,7 @@ Window tabs show the index, command (or custom window name), directory basename,
 and a randomly assigned emoji. The current 21-icon pool is:
 
 - Science: 🧬 🧪 ⚗️ 🔬 🔭
-- Maths and puzzles: 🧮 📐 🧩 ♾️ 🎲
+- Maths and puzzles: 📐 🧩 ♾️ 🎲
 - Space: 🚀 🛸 🌍 🌕 ☄️
 - Nerdy extras: 🦕 🎮 👾 🤖 💎 🧲
 
