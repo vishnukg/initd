@@ -19,6 +19,14 @@ const pool = ['🧬', '🧪', '⚗️', '🔬', '🔭', '🧮', '📐', '🧩', 
     '🚀', '🛸', '🌍', '🌕', '☄️', '🦕', '🎮', '👾', '🤖', '💎', '🧲'];
 const spaceNames = ['nova', 'vega', 'io', 'sol', 'luna', 'mars', 'lyra', 'titan', 'pluto', 'orion'];
 
+async function waitUntil(predicate, description) {
+    const end = Date.now() + 5000;
+    while (!predicate()) {
+        if (Date.now() >= end) throw new Error(`timed out waiting for ${description}`);
+        await new Promise(resolve => setTimeout(resolve, 50));
+    }
+}
+
 function server(t, config = '/dev/null') {
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'initd-names-'));
     fs.mkdirSync(path.join(dir, '.config'));
@@ -40,7 +48,18 @@ function server(t, config = '/dev/null') {
         return execFileSync('tmux', ['-S', socket, ...first, ...args], { encoding: 'utf8', env }).trimEnd();
     };
     return {
+        dir,
         tmux,
+        // Types C-a and a key in a real client, attached from a pane of a
+        // second server so that it has a terminal.
+        press: async key => {
+            const outer = path.join(dir, 'o');
+            const run = (...args) => execFileSync('tmux', ['-S', outer, ...args], { env });
+            t.after(() => spawnSync('tmux', ['-S', outer, 'kill-server'], { stdio: 'ignore' }));
+            run('-f', '/dev/null', 'new-session', '-d', '-x', '100', '-y', '30', `tmux -S ${socket} attach`);
+            await waitUntil(() => tmux('list-clients') !== '', 'the client to attach');
+            run('send-keys', 'C-a', key);
+        },
         names: () => {
             const result = spawnSync(bash, [script], {
                 encoding: 'utf8', env: { ...env, TMUX: `${socket},${tmux('display-message', '-p', '#{pid}')},0` },
@@ -135,4 +154,21 @@ test('tmux.conf hooks name new sessions and decorate new windows', options, asyn
     // Assert
     assert.deepEqual(sessions(), ['nova', 'work']);
     assert.ok(emojis().every(([, emoji]) => pool.includes(emoji)), JSON.stringify(emojis()));
+});
+
+test('C-a S opens a named session in the current folder and switches to it', options, async t => {
+    // Arrange
+    const { dir, tmux, press } = server(t, path.join(tmuxDir, 'tmux.conf'));
+    const project = path.join(fs.realpathSync(dir), 'my project');
+    fs.mkdirSync(project);
+    tmux('new-session', '-d', '-s', 'work', '-c', project);
+    const client = () => tmux('list-clients', '-F', '#{session_name}\t#{pane_current_path}');
+
+    // Act
+    await press('S');
+    await waitUntil(() => client().startsWith('nova'), 'the new session to be named');
+
+    // Assert
+    assert.equal(client(), `nova\t${project}`);
+    assert.equal(tmux('list-sessions', '-F', '#{session_name}'), 'nova\nwork');
 });

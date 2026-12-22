@@ -104,12 +104,13 @@ Notes:
 
 | What | Keys |
 |---|---|
+| New session, in the current folder | `C-a S` |
 | Session picker (tree view) | `C-a s` |
 | Next session | `C-a )` |
 | Previous session | `C-a (` |
 | Rename current session | `C-a $` |
 | Detach (leave session running) | `C-a d` |
-| New session (command prompt) | `C-a :new-session` |
+| New session with a name you choose | `C-a :` then `new -s work` |
 
 In the session picker (`C-a s`): navigate with `j/k`, expand/collapse with `Enter`, switch with `Enter` on a session, kill with `x`.
 
@@ -161,6 +162,7 @@ Session
   tmux new-session -s NAME    create
   tmux attach -t NAME         attach
   tmux ls                     list
+  C-a S                       new session in this folder
   C-a s                       session picker (tree view)
   C-a )  /  C-a (             next / prev session
   C-a $                       rename session
