@@ -240,14 +240,15 @@ tmux copy mode lets you scroll and copy from the terminal buffer — works every
 
 ## Agent status
 
-The right-hand pill follows the focused pane’s agent process. One watcher per
-tmux socket publishes pane options; other clients’ watchers idle until the
-owner exits. Each cycle waits one second after its work finishes. tmux
-repaints once per second.
+The right-hand pill shows the model and quota of the agent in the focused pane.
+The agent's status-line hook leaves them on its own pane as a tmux option
+(`@initd-agent-data`), with the agent's process id. The watcher reads those
+options once a second along with the pane list, works out the time left, and sets
+the pills. If that process has quit, its data is ignored, so a new agent in the
+same pane starts with just its icon.
 
-Claude Code and Antigravity CLI (`agy`) panes get a pill. Each agent's own
-status line hook records its model and quota against the owning process and
-start time: `claude-statusline-hook.mjs` (wired into `~/.claude/settings.json`
+Claude Code and Antigravity CLI (`agy`) panes get a pill. The hooks
+are `claude-statusline-hook.mjs` (wired into `~/.claude/settings.json`
 by `shared/lib/claude-statusline.mjs`) and `agy-statusline-hook.mjs` (wired
 into `~/.gemini/antigravity-cli/settings.json` by
 `shared/lib/agy-statusline.mjs`). Both hooks also print the same summary,
@@ -262,14 +263,13 @@ models read the `gemini-5h`/`gemini-weekly` windows, any other model the
 An unknown or ambiguous session shows only the agent icon: an amber robot for
 Claude, a blue arch for agy. Percentages describe account usage, not context
 usage. Budgets carry a `budget` label. Missing data is omitted, and expired
-usage snapshots are suppressed. Without any agent panes, agent refresh skips
-the process scan.
+usage snapshots are suppressed. An agent started by
+another agent never replaces its data.
 
 The blocked/working/done dots on the tabs are still Claude-only: they come
 from Claude Code hooks, and agy panes do not get them.
 
-Pane caches expire after three seconds without refresh. Git branches are
-cached for three seconds, battery and naming checks for thirty seconds.
+Git branches are read every three seconds and the battery every thirty.
 The watcher exits when its source or renderer changes so tmux starts the
 updated version using the same status-job command.
 
@@ -307,7 +307,9 @@ sets the `@initd-*` options that the pills read.
 - It restarts itself when its code changes.
 - `refresh-client -S` must not be added. It reruns every job in the status line,
   so the watcher was replaced each second and lost its caches.
-- `--max-semi-space-size=1` caps memory that Node would otherwise keep: 70 MB
-  instead of 165 MB.
+- It runs no `ps`. It used to scan every process each second to match agents to
+  panes, which cost 6.3% of a core with two agents open, against 1.6% now.
+- `--max-semi-space-size=1` caps the memory Node keeps for short-lived data. It
+  mattered when each round parsed the whole process list.
 - Its `PATH` names mise's shims, because node comes only from mise and kitty
   starts tmux without a login shell. Without it the pills silently vanish.

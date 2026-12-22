@@ -5,36 +5,10 @@ import os from 'node:os';
 import path from 'node:path';
 import { spawn, spawnSync, execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
-import { claimWatcherLock, releaseWatcherLock, sweepCache, lockPath, watcherLockPath } from '../../shared/configs/tmux/.config/tmux/tmux.mjs';
+import { claimWatcherLock, releaseWatcherLock, watcherLockPath } from '../../shared/configs/tmux/.config/tmux/tmux.mjs';
 
 const noTmux = spawnSync('tmux', ['-V']).status !== 0 && 'tmux is not installed';
 const helper = fileURLToPath(new URL('../../shared/configs/tmux/.config/tmux/tmux.mjs', import.meta.url));
-
-test('concurrent writers leave one complete cache value and no temporary files', { timeout: 5000 }, async t => {
-    // Arrange
-    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'initd-agent-write-'));
-    t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
-    const file = path.join(dir, 'cache.json');
-    const children = [];
-    t.after(() => { for (const child of children) child.kill(); });
-
-    // Act: run independent processes against the same atomic cache writer.
-    await Promise.all(Array.from({ length: 8 }, (_, i) => new Promise((resolve, reject) => {
-        const child = spawn(process.execPath, ['--input-type=module', '-e', 'import(process.env.INITD_AGENT_HELPER).then(m => m.atomic(process.env.INITD_TARGET, JSON.stringify({writer:process.env.INITD_WRITER,value:process.env.INITD_WRITER.repeat(10000)})))'], {
-            env: { ...process.env, INITD_AGENT_HELPER: helper, INITD_TARGET: file, INITD_WRITER: String(i) },
-            stdio: 'ignore',
-        });
-        children.push(child);
-        child.on('error', reject);
-        child.on('exit', code => code === 0 ? resolve() : reject(new Error(`writer exited ${code}`)));
-    })));
-
-    // Assert
-    const record = JSON.parse(fs.readFileSync(file));
-    assert.match(record.writer, /^[0-7]$/, 'the cache must contain a complete record from one writer');
-    assert.equal(record.value, record.writer.repeat(10000), 'payload and writer must come from the same complete write');
-    assert.deepEqual(fs.readdirSync(dir), ['cache.json']);
-});
 
 // The lock is addressed through an in-memory store rather than the real cache
 // directory, so these never touch a running watcher's file.
@@ -162,25 +136,6 @@ test('a watcher releases only its own lock', () => {
     assert.equal(releaseAgain, false, 'releasing twice is a no-op');
 });
 
-test('the cache sweep deletes stale files while preserving locks and live owners', () => {
-    // Arrange
-    const names = ['watcher.lock', path.basename(lockPath), 'pane-1-2', 'pane-1-3',
-        'pane-20-4', 'pane-30-5', 'claude-20.json', 'claude-30.json', 'agy-20.json', 'agy-30.json', 'writing.tmp', 'stray-file'];
-    const deletions = [];
-
-    // Act
-    const removed = sweepCache('1', new Set(['2']), {
-        readdir: () => names,
-        remove: name => deletions.push(name),
-        alive: pid => pid === 20,
-    });
-
-    // Assert
-    const stale = ['pane-1-3', 'pane-30-5', 'claude-30.json', 'agy-30.json', 'stray-file'];
-    assert.deepEqual(removed, stale);
-    assert.deepEqual(deletions, stale, 'locks, pending writes and live owners must survive');
-});
-
 test('separate tmux sockets elect independent owners and same-server followers idle', t => {
     // Arrange
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'initd-watcher-locks-'));
@@ -243,8 +198,7 @@ test('real watchers publish to both servers and a follower takes over after owne
         fs.rmSync(dir, { recursive: true, force: true });
     });
     const waitUntil = async predicate => {
-        // 15s: two real watchers each start node and scan ps every tick, which a
-        // loaded parallel suite once slowed past a 5s deadline.
+        // 15s: a loaded parallel suite once slowed two real watchers past 5s.
         const end = Date.now() + 15000;
         while (!predicate()) {
             if (Date.now() >= end) for (const socket of sockets) {

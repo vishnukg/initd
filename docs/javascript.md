@@ -47,7 +47,7 @@ Read the small config helpers before the long-running tmux watcher:
 | `linux/scripts/wallpaper.mjs` | Pick, rotate, and pre-scale wallpapers for hyprpaper/hyprlock |
 | `linux/scripts/config-links.mjs` | Install Linux's special-case config and session-script links |
 | `linux/scripts/night-light-toggle.mjs` | Apply the night-light schedule and safely start/stop gamma control |
-| `shared/configs/tmux/.config/tmux/tmux.mjs` | Discover agent sessions, maintain caches, and publish tmux options |
+| `shared/configs/tmux/.config/tmux/tmux.mjs` | Leave each agent's model and quota on its pane, and publish the status pills |
 | `shared/configs/tmux/.config/tmux/status-renderer.mjs` | Format status pills, quotas, Git branches, and battery values |
 | `shared/configs/tmux/.config/tmux/claude-statusline-hook.mjs` | Pass Claude's stdin JSON to the hook handler |
 | `shared/configs/tmux/.config/tmux/agy-statusline-hook.mjs` | Pass agy's stdin JSON to the same handler |
@@ -55,30 +55,26 @@ Read the small config helpers before the long-running tmux watcher:
 
 ## Following a tmux update
 
-Start at `main()` at the bottom of `tmux.mjs`. The owning watcher runs
-`refresh()` and then the function returned by `createStatusPublisher()`.
+There are two entry points in `tmux.mjs`.
 
-`refresh()` identifies each pane's agent process (Claude or agy) through its
-process ancestry and reads the model and quota that agent's status line hook
-cached for that process. `AGENTS` in `tmux.mjs` maps each agent to its
-renderer and the payload keys its hook keeps. The renderer turns those fields into text, which is saved
-in a short-lived pane cache.
+`hook()` runs as an agent's status line. It prints the text, finds the agent
+among its own parent processes, and stores the model and quota on the pane.
+`AGENTS` maps each agent (Claude or agy) to its renderer and to the parts of its
+data to keep.
 
-The watcher waits one second after each cycle; tmux redraws once per second.
-Agent discovery and status publishing share one pane snapshot per cycle;
-process checks stay fresh on every cycle that has an agent.
-
-The publisher reads those caches, combines them with Git and battery values,
-and sends changed options to tmux in one command batch. Its returned function
+`main()`, at the bottom, is the watcher. Once a second it calls the function
+returned by `createStatusPublisher()`, which lists the panes, turns what the
+hooks left into text, adds Git and battery values, and sends changed options to
+tmux in one command batch. Its returned function
 remembers the previous values through a **closure**: local variables survive
 between calls without needing a class or global state.
 
 ## Efficiency boundaries
 
-Only one watcher per tmux socket performs status work. Idle panes skip agent
-process scans. Git results
-are shared per directory for three seconds; battery and naming checks run
-every thirty seconds, with creation hooks assigning names and icons sooner.
+Only one watcher per tmux socket performs status work. Each round is
+one `tmux list-panes`, plus one `tmux set-option` when something changed. Git
+results are shared per directory for three seconds, and the battery is read every
+thirty. Names and icons come from `names.sh`, run by tmux hooks.
 
 Setup helpers use synchronous filesystem and subprocess calls where the next
 step depends on the previous one. They run on demand, so converting them all

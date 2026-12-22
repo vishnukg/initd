@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { refresh, createStatusPublisher } from '../../shared/configs/tmux/.config/tmux/tmux.mjs';
+import { createStatusPublisher } from '../../shared/configs/tmux/.config/tmux/tmux.mjs';
 import { agentPill, claudeValue, gitPill, readGitBranch } from '../../shared/configs/tmux/.config/tmux/status-renderer.mjs';
 
 // Decode the same argv framing tmux receives, for readable batch assertions.
@@ -69,60 +69,23 @@ for (const { name, five, week, budget, expected } of [
     });
 }
 
-test('discovery and publishing share a snapshot and recheck ownership each cycle', async () => {
-    // Arrange
-    const snapshot = [['%1', '1', '10', 'claude', '/repo', '1']];
-    const records = new Map();
-    const sent = [];
-    let scans = 0;
-    const commandsRun = [];
-    const runCommand = async (command, args) => {
-        commandsRun.push(args[0]);
-        if (command === 'tmux' && args[0] === 'set-option') sent.push(...tmuxCommands(args));
-        return '';
-    };
-    const io = {
-        run: runCommand,
-        processes: async () => { scans++; return []; },
-        atomic: (file, value) => records.set(path.basename(file), value),
-    };
-
-    // Act
-    const publish = createStatusPublisher(runCommand,
-        (server, root) => records.get(`pane-${server}-${root}`), async () => '', () => {});
-    for (let tick = 0; tick < 2; tick++) {
-        await refresh(io, snapshot);
-        await publish(undefined, snapshot);
-    }
-
-    // Assert
-    assert.equal(scans, 2, 'ownership must not be cached across cycles');
-    assert.match(records.get('pane-1-10'), /\nclaude\nclaude\n$/);
-    assert.ok(sent.some(args => args.includes('@initd-agent') && args.at(-1) === 'claude'));
-
-    // Act
-    await refresh(io, []);
-    await publish(undefined, []);
-
-    // Assert
-    assert.equal(scans, 2, 'an empty snapshot must not trigger discovery');
-    assert.ok(!commandsRun.includes('list-panes'), 'the supplied snapshot needs no extra query');
-});
-
 test('publisher renders every pill and sends well-formed set-option commands', async () => {
     // Arrange
     const sent = [];
     const runCommand = async (command, args) => {
-        if (command === 'tmux' && args[0] === 'list-panes') return '%1\t100\t200\tclaude\t/repo\t1\n';
-        if (command === 'git' && args.includes('symbolic-ref')) return 'main\n';
+        if (command === 'tmux' && args[0] === 'list-panes') return `%1\tclaude\t/repo\t1\t${data}\n`;
         if (command === 'tmux') sent.push(args);
         return '';
     };
-    const now = 1000;
+    const data = JSON.stringify({ agent: 'claude', pid: 1, data: {
+        model: { display_name: 'Opus 5' }, rate_limits: { five_hour: { used_percentage: 12, resets_at: Date.now() / 1000 + 9000 } },
+    } });
 
     // Act
-    const publish = createStatusPublisher(runCommand, () => `${now}\nclaude\nOpus 5 · 12%\n`, async () => '87%', () => {});
-    await publish(now);
+    const publish = createStatusPublisher({
+        runCommand, readBattery: async () => '87%', readGit: directory => gitPill(directory, async () => 'main\n'), alive: () => true,
+    });
+    await publish(1000);
 
     // Assert
     // Every option change goes in one invocation, as a ';'-separated sequence.
@@ -148,13 +111,13 @@ test('a pane path of exactly ";" is escaped so it cannot split the command seque
     // Arrange
     let sent = [];
     const runCommand = async (command, args) => {
-        if (command === 'tmux' && args[0] === 'list-panes') return '%1\t100\t200\tclaude\t;\t1\n';
+        if (command === 'tmux' && args[0] === 'list-panes') return '%1\tclaude\t;\t1\t\n';
         if (command === 'tmux') sent = args;
         return '';
     };
 
     // Act
-    await createStatusPublisher(runCommand, () => '', async () => '', () => {})(1000);
+    await createStatusPublisher({ runCommand, readBattery: async () => '' })(1000);
 
     // Assert
     const directory = sent[sent.indexOf('@initd-directory') + 1];
@@ -176,13 +139,13 @@ test('publisher skips unchanged writes, caches Git, and refreshes new directorie
     let branch = 'main';
     const runCommand = async (command, args) => {
         calls.push([command, args[0]]);
-        if (command === 'git') return branch;
-        if (args[0] === 'list-panes') return `%1\t100\t200\tfish\t${directory}\t1\n%2\t100\t201\tfish\t${directory}\t0\n`;
+        if (args[0] === 'list-panes') return `%1\tfish\t${directory}\t1\t\n%2\tfish\t${directory}\t0\t\n`;
         return '';
     };
 
     // Act
-    const publish = createStatusPublisher(runCommand, () => '', async () => '', () => {});
+    const readGit = async directory => { calls.push(['git', directory]); return branch; };
+    const publish = createStatusPublisher({ runCommand, readBattery: async () => '', readGit });
     await publish(1000);
 
     // Arrange
@@ -221,11 +184,11 @@ test('publisher retries option changes after a failed tmux batch', async () => {
     let attempts = 0;
 
     // Act
-    const publish = createStatusPublisher(async (command, args) => {
-        if (args[0] === 'list-panes') return '%1\t100\t200\tfish\t/repo\t1\n';
+    const publish = createStatusPublisher({ readBattery: async () => '', runCommand: async (command, args) => {
+        if (args[0] === 'list-panes') return '%1\tfish\t/repo\t1\t\n';
         if (args[0] === 'set-option' && ++attempts === 1) throw new Error('server unavailable');
         return '';
-    }, () => '', async () => '', () => {});
+    } });
     const operation = publish(1000);
 
     // Assert

@@ -235,8 +235,10 @@ test('C-a a visits blocked agents oldest first and skips the one you are in', op
 
     // Act
     await client.type('C-a', 'a');
+    await waitUntil(() => client.at() !== nova0, 'the first jump');
     const first = client.at();
     await client.type('C-a', 'a');
+    await waitUntil(() => client.at() !== first, 'the second jump');
     const second = client.at();
     hook(nova1, 'working');
     hook(vega0, 'working');

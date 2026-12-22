@@ -1,8 +1,6 @@
 import fs from 'node:fs';
 import path from 'node:path';
 
-const STATUS_CACHE_TTL_SECONDS = 3;
-
 // Keyed by tmux's #{pane_current_command}, which is an arbitrary string.
 // Glyphs stay as \u escapes: they are Private Use Area code points that editors
 // and terminals silently drop, which has turned a pill into a bare rectangle
@@ -28,18 +26,11 @@ function pill(icon, value, color) {
     return `#[fg=#{@c-pill},bg=default]\ue0b6#[fg=${color},bg=#{@c-pill},bold] ${icon} #[fg=#{@c-text}]${clean(value).replaceAll('%', '%%')} #[fg=#{@c-pill},bg=default,nobold]\ue0b4 `;
 }
 
-export function agentPill(agent, record = '', now = Date.now() / 1000) {
+// An agent with no known model or quota shows its icon alone.
+export function agentPill(agent, value = '') {
     if (!Object.hasOwn(styles, agent)) return '';
-    const style = styles[agent];
-    const [updated, cachedAgent, cached] = record.split('\n');
-    let value = cachedAgent === agent && now >= Number(updated)
-        && now - Number(updated) < STATUS_CACHE_TTL_SECONDS ? cached || '' : '';
-    if (value === agent) value = '';
-    for (const prefix of [`${agent}: `, `${agent} · `]) {
-        if (value.startsWith(prefix)) value = value.slice(prefix.length);
-    }
-    const [color, icon] = style;
-    return pill(icon, value, color);
+    const [color, icon] = styles[agent];
+    return pill(icon, value === agent ? '' : value.replace(`${agent} · `, ''), color);
 }
 
 export async function battery(runCommand, platform = process.platform, directory = '/sys/class/power_supply') {
@@ -92,11 +83,6 @@ export async function gitPill(directory, runCommand) {
     if (!branch) return '';
     const shortened = [...clean(branch)];
     return pill('\u{f062c}', shortened.length > 28 ? shortened.slice(0, 27).join('') + '…' : shortened.join(''), '#{@c-purple}');
-}
-
-export function readAgentCache(cacheDir, server, pane) {
-    try { return fs.readFileSync(path.join(cacheDir, `pane-${server}-${pane}`), 'utf8'); }
-    catch { return ''; }
 }
 
 export { clean, pill };

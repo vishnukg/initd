@@ -40,15 +40,16 @@ The individual files are organized as follows:
 
 | File | Scope |
 | --- | --- |
-| `shared/agent-discovery.test.mjs` | Process ownership and the Claude status line hook |
+| `shared/agent-discovery.test.mjs` | The status line hooks, and which pane shows an agent's data |
 | `shared/enterprise-quota.test.mjs` | Claude quota window selection |
-| `shared/status-publisher.test.mjs` | Rendering, publication, caching and session names |
+| `shared/status-publisher.test.mjs` | Rendering, publication and Git caching |
 | `shared/tmux-names.test.mjs` | `names.sh`: window emojis and space-themed session names, including the real tmux.conf hooks |
 | `shared/agent-state.test.mjs` | Agent hook transitions, tab dots, the cross-session waiting pill, done-until-seen, `C-a a` and the `C-a g` picker, driven through real tmux clients |
-| `shared/watcher-lifecycle.test.mjs` | Locks, atomic writes and real watcher takeover |
+| `shared/watcher-lifecycle.test.mjs` | Locks and real watcher takeover |
 | `linux/audio-ports.test.mjs` | Audio parsing and command-line behavior |
 | `macos/brewinstall.test.mjs` | Argument validation, Brewfile updates and failure handling |
 | `macos/bootstrap.test.mjs` | Fresh/repeat bootstrap ordering, existing apps, font migration, terminfo, Colima service ownership, gh auth, Git identity, and update orchestration |
+| `shared/kitty-start-tmux.test.mjs` | What a kitty window opens: tmux, or fish when tmux is off or fails |
 | `shared/fonts.test.mjs` | Private font sync: clone, update, and every warn-and-continue path |
 | `linux/bar-logic.test.mjs` | Weather icons and colours, load colours, audio device classification, QML call sites |
 | `linux/display-menu.test.mjs` | The `hyprmoncfg status --json` contract Displays.qml parses |
