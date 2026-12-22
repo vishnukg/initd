@@ -54,9 +54,6 @@ vim.opt.iskeyword:append("-")
 vim.opt.formatoptions:remove({ "c", "r", "o" })
 vim.opt.fillchars:append({ eob = " " })
 
--- Neovim does not detect .bru itself; this makes syntax/bru.vim load.
-vim.filetype.add({ extension = { bru = "bru" } })
-
 local function on(name, events, callback)
 	vim.api.nvim_create_autocmd(events, {
 		group = vim.api.nvim_create_augroup(name, { clear = true }),

@@ -31,7 +31,6 @@ A personal Neovim configuration built on [lazy.nvim](https://github.com/folke/la
 │   ├── terraformls.lua
 │   └── ...
 ├── snippets/                 # Local snippets, loaded by blink.cmp
-├── syntax/bru.vim            # Highlighting for .bru files (no Treesitter parser)
 └── lua/
     ├── bootstrap.lua         # Pre-plugin globals (leader keys, providers, netrw)
     │                         # ⚠️  Must load before lazy.nvim initialises
