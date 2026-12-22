@@ -87,20 +87,7 @@ return require("lazy").setup({
 		config = function() require("user.autopairs") end,
 	},
 
-	-- ── Terminal ──────────────────────────────────────────────────────────────
-	{
-		"folke/snacks.nvim",
-		keys = {
-			{ [[<c-\>]], function() require("user.terminal").float() end, mode = { "n", "i" }, desc = "Toggle floating terminal" },
-			{ "<leader>tv", function() require("user.terminal").vertical() end, desc = "Toggle vertical terminal" },
-			{ "<leader>th", function() require("user.terminal").horizontal() end, desc = "Toggle horizontal terminal" },
-			{ "<leader>gt", function() require("user.terminal").lazygit() end, desc = "Toggle lazygit" },
-		},
-		config = function() require("user.terminal") end,
-	},
-
 	-- ── Git ───────────────────────────────────────────────────────────────────
-	{ "tpope/vim-fugitive", cmd = { "Git", "G" } },
 	{
 		"lewis6991/gitsigns.nvim",
 		-- After the first paint, not BufReadPre: its signs come from an async

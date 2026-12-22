@@ -48,7 +48,6 @@ A personal Neovim configuration built on [lazy.nvim](https://github.com/folke/la
         ├── fzf.lua           # fzf-lua setup
         ├── gitsigns.lua      # Git decorations
         ├── fidget.lua        # LSP progress notifications
-        ├── terminal.lua      # Terminals and lazygit (snacks.nvim)
         ├── autopairs.lua     # Automatic bracket/quote pairs
         ├── conform.lua       # Formatting (conform.nvim + LSP fallback)
         ├── lint.lua          # Linting (nvim-lint)
@@ -400,13 +399,14 @@ Yanked and put text flashes briefly in the selection colour, so you can see what
 
 | Key | Action |
 |-----|--------|
-| `:Git` / `:G` | Open Fugitive (git status) |
 | `]c` / `[c` | Next / previous changed hunk (gitsigns; unchanged in a diff window) |
 | `<leader>hp` | Preview the hunk under the cursor |
 | `<leader>hr` | Reset the hunk (or the selected lines) to the index |
 | `<leader>hs` | Stage the hunk (or the selected lines); again to unstage |
 | `<leader>hd` | Diff the file against the index |
 | `<leader>hb` | Blame the current line |
+
+Inside `<leader>fs`, `←` stages the file, `→` unstages it and `<C-x>` discards its changes. Commits, pushes and rebases are plain `git` in a tmux pane.
 
 ### Working with coding agents
 
@@ -436,10 +436,11 @@ Neotest and all adapters load only when one of these mappings is first used.
 
 | Key | Action |
 |-----|--------|
-| `<C-\>` | Toggle the floating terminal; also hides lazygit and the split terminals |
-| `<leader>tv` / `<leader>th` | Toggle a vertical / horizontal terminal |
-| `<leader>gt` | Toggle lazygit |
-| `<Esc>` or `jk` | Leave terminal-input mode (in lazygit both go to lazygit) |
+| `C-a v` / `C-a b` | Open a tmux pane beside / below Neovim, in the same directory |
+| `C-a h/j/k/l` | Move between tmux panes |
+| `C-a z` | Zoom the current pane to full size, and back |
+
+Neovim has no terminal mappings of its own: tmux panes do that job and outlive the editor. The built-in `:terminal` still works outside tmux; `<C-\><C-n>` leaves terminal-input mode.
 
 ### Coverage
 

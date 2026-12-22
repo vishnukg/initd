@@ -68,7 +68,6 @@ yarn      = ["latest", "1.22.22"]
 "fd"                     = "latest"
 "fzf"                    = "latest"
 "glow"                   = "latest"
-"lazygit"                = "latest"
 # Git hooks manager. Via mise rather than brew so Linux gets it too — the
 # registry default is aqua:evilmartians/lefthook, a prebuilt release binary,
 # so there is no Go toolchain in the install path.

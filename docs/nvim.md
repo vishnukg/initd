@@ -424,9 +424,9 @@ vim.keymap.set("n", "<leader>ff", function()
 end, { noremap = true, silent = true, desc = "FZF: find files" })
 
 -- Lua function
-vim.keymap.set("n", "<leader>gt", function()
-    require("user.terminal").lazygit()
-end, { desc = "Toggle lazygit" })
+vim.keymap.set("n", "<C-g>", function()
+    require("nvim-tree.api").tree.toggle()
+end, { desc = "Toggle file tree" })
 
 -- Buffer-local (only active in one buffer)
 vim.keymap.set("n", "gd", vim.lsp.buf.definition, { buffer = bufnr, desc = "Go to definition" })
@@ -561,7 +561,6 @@ nvim/.config/nvim/
         ├── nvimtree.lua    ← file explorer
         ├── lualine.lua     ← status line
         ├── gitsigns.lua    ← git gutter signs
-        ├── terminal.lua    ← terminals + lazygit (snacks.nvim)
         ├── fzf.lua         ← fuzzy finder
         ├── fidget.lua      ← LSP progress notifications
         ├── neotest.lua     ← test runner adapters
