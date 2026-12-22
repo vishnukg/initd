@@ -209,6 +209,7 @@ Then re-run `node --test tests/shared/install.test.mjs`.
 - `docs/nvim.md` — Neovim setup with Lazy.nvim
 - `docs/mise.md` — mise tool management
 - `docs/colima.md` — Colima (Docker without Docker Desktop) setup and daily use
+- `docs/hyprland.md` — the Hyprland config: autostart, Alt+Tab, what it avoids drawing
 - `docs/linux-monitors.md` — monitor hotplug/lid switching, per-monitor scale and overrides
 - `docs/git-branching-conflicts.md` — Git branching and conflict resolution
 - `docs/tmux-nvim.md` — tmux and Neovim workspace concepts
