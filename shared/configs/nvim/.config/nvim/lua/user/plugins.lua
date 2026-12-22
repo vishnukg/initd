@@ -153,7 +153,6 @@ require("lazy").setup({
 			completions = { lsp = { enabled = true } },
 		},
 	},
-	{ "hedengran/fga.nvim", ft = "fga", opts = { install_treesitter_grammar = true } },
 }, {
 	performance = {
 		rtp = {
