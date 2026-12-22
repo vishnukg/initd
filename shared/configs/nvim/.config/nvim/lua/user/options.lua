@@ -38,7 +38,7 @@ local options = {
 	splitbelow = true,
 	splitkeep = "screen",
 	splitright = true,
-	timeoutlen = 300,
+	timeoutlen = 500,
 	updatetime = 300, -- also how long a pause is before diagnostics refresh
 
 	-- Folds start open
