@@ -149,7 +149,7 @@ The hybrid costs and gains:
 | Section | What it contains |
 |---|---|
 | `[settings]` | Global mise settings, including `github.credential_command = "gh auth token --hostname github.com"` and the eight-hour minimum release age |
-| `[tools]` runtimes | `node`, `python`, `go`, `dotnet`, `java`, `terraform`, `uv`, `yarn` — language runtimes with pinned versions |
+| `[tools]` runtimes | `node`, `python`, `go`, `dotnet`, `terraform`, `uv`, `yarn` — language runtimes with pinned versions |
 | `[tools]` LSPs + CLI tools | Everything nvim's LSP, conform.nvim, and nvim-lint configs expect to find on PATH |
 
 Claude Code is installed as `claude-code` from the mise registry
