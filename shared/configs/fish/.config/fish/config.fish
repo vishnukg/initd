@@ -185,6 +185,18 @@ abbr -a gstp 'git stash pop'
 abbr -a gsw  'git switch'
 abbr -a gswc 'git switch --create'
 
+# ── mise ─────────────────────────────────────────────────────────────────────
+# Upgrade the named tools now, skipping the config's minimum_release_age wait.
+# A function, not an abbreviation, so it can refuse to run with no tool named:
+# a bare `mise upgrade` with the wait skipped would take every tool at once.
+function mup --wraps 'mise upgrade' --description 'mise upgrade <tool>, skipping minimum_release_age'
+    if not string match -qv -- '-*' $argv
+        echo 'usage: mup <tool>... (a tool name is required)' >&2
+        return 1
+    end
+    mise upgrade --minimum-release-age 0d $argv
+end
+
 # ── Tool init (zoxide, starship, mise) ──────────────────────────────────────
 # Generate fresh init from the selected binary. No shared cache to race on,
 # no shim-mtime invalidation, and no stale captured PATH. A failed generator
