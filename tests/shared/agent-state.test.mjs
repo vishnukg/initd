@@ -304,3 +304,33 @@ test('C-a g picks an agent with C-n/C-p and jumps to it on Enter', { ...options,
     // Assert
     assert.equal(client.at(), nova1);
 });
+
+test('the status watcher starts when only mise shims have node', options, async t => {
+    // Arrange: kitty starts tmux without a login shell, so the server's PATH has
+    // no mise directories. Reproduce that: tmux itself, the system paths, and
+    // node only as a shim under HOME.
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'initd-watch-'));
+    const [socket, outer, bin] = ['s', 'o', 'bin'].map(name => path.join(dir, name));
+    const shims = path.join(dir, '.local/share/mise/shims');
+    for (const made of [bin, shims, path.join(dir, '.config')]) fs.mkdirSync(made, { recursive: true });
+    fs.symlinkSync(tmuxDir, path.join(dir, '.config/tmux'));
+    fs.symlinkSync(execFileSync('/bin/sh', ['-c', 'command -v tmux'], { encoding: 'utf8' }).trim(), path.join(bin, 'tmux'));
+    fs.writeFileSync(path.join(shims, 'node'), `#!/bin/sh\nexec '${process.execPath}' "$@"\n`, { mode: 0o755 });
+    const env = { ...process.env, HOME: dir, SHELL: '/bin/sh', PATH: `${bin}:/usr/bin:/bin:/usr/sbin:/sbin` };
+    delete env.TMUX;
+    delete env.TMUX_PANE;
+    t.after(() => {
+        for (const s of [outer, socket]) spawnSync('tmux', ['-S', s, 'kill-server'], { stdio: 'ignore' });
+        fs.rmSync(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 50 });
+    });
+
+    // Act: #() jobs run only while a client draws the status line.
+    execFileSync('tmux', ['-S', socket, '-f', path.join(tmuxDir, 'tmux.conf'), 'new-session', '-d', 'sleep 60'], { env });
+    execFileSync('tmux', ['-S', outer, '-f', '/dev/null', 'new-session', '-d', '-x', '120', '-y', '30',
+        `tmux -S ${socket} attach`], { env });
+
+    // Assert: the watcher publishes its options. Anchored to the line start:
+    // status-right mentions the same names.
+    await waitUntil(() => /^@initd-battery /m.test(execFileSync('tmux', ['-S', socket, 'show-options', '-g'],
+        { encoding: 'utf8', env })), 'the watcher to publish');
+});
