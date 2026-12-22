@@ -1,17 +1,8 @@
--- TypeScript 7's built-in LSP (the native Go rewrite — no more tsserver).
--- Binary choice follows lspconfig's "tsc" server: a project-local
--- node_modules/.bin/tsc (or tsgo) if it is 7.0+ (supports --lsp), else the
--- mise-provided one on PATH.
---
--- root_dir and cmd are overridden only to make that version probe ASYNC.
--- lspconfig runs `tsc --version` with :wait() inside root_dir, which blocked
--- the UI right after the first paint of every JS/TS session: 35 ms with the
--- native binary (measured), and far longer when a project carries an old
--- node-based TypeScript 5 that has to boot node just to be rejected.
--- root_dir may call on_dir later, so the probe runs in the background and
--- the server attaches when it answers.
+-- TypeScript 7's own language server. Same binary choice as nvim-lspconfig: the
+-- project's tsc if it is 7.0 or newer, else the one from mise. Only the version
+-- check differs: here it runs in the background, so it never holds up the editor.
 
--- Keep literal argument labels; inferred types add too much inline clutter.
+-- Inferred types add too much clutter; keep only literal argument names.
 local inlay_hints = {
 	parameterNames = {
 		enabled = "literals",
@@ -34,14 +25,10 @@ local code_lens = {
 	},
 }
 
-local bin_cache = {} ---@type table<string, string> root -> binary supporting --lsp
-local waiting = {} ---@type table<string, fun(root: string)[]> root -> on_dir callbacks queued behind a running probe
+local bin_cache = {} -- root -> binary
+local waiting = {} -- root -> on_dir callbacks waiting for a running check
 
----Find the first candidate that is TypeScript 7+, one `--version` at a time,
----without blocking. Calls done(bin) or done(nil) on the main loop.
----@param bins string[]
----@param i integer
----@param done fun(bin: string?)
+-- Call done with the first binary that is TypeScript 7 or newer, or with nil.
 local function probe(bins, i, done)
 	local bin = bins[i]
 	if not bin then return done(nil) end
@@ -57,9 +44,6 @@ local function probe(bins, i, done)
 	end))
 end
 
--- TypeScript 7 reads one shared "js/ts" section, not the typescript/javascript
--- pair tsserver used. Under the old keys these settings were silently ignored
--- and lspconfig's defaults (every type hint on) applied instead.
 return {
 	settings = {
 		["js/ts"] = vim.tbl_extend("force", { inlayHints = inlay_hints }, code_lens),
@@ -69,8 +53,7 @@ return {
 		return vim.lsp.rpc.start({ bin, "--lsp", "--stdio" }, dispatchers)
 	end,
 	root_dir = function(bufnr, on_dir)
-		-- Same root and Deno rules as lspconfig: the nearest package-manager
-		-- lockfile (else .git, else cwd), unless a Deno config is closer.
+		-- Same root and Deno rules as nvim-lspconfig.
 		local project_root = vim.fs.root(bufnr, {
 			{ "package-lock.json", "yarn.lock", "pnpm-lock.yaml", "bun.lockb", "bun.lock" },
 			{ ".git" },
@@ -83,8 +66,6 @@ return {
 		local root = project_root or vim.fn.getcwd()
 		if bin_cache[root] then return on_dir(root) end
 
-		-- Several buffers of one project can ask while the probe is running;
-		-- queue them behind it rather than probing once per buffer.
 		if waiting[root] then
 			table.insert(waiting[root], on_dir)
 			return

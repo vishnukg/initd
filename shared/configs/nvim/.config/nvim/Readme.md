@@ -37,7 +37,7 @@ A personal Neovim configuration built on [lazy.nvim](https://github.com/folke/la
     │                         # ⚠️  Must load before lazy.nvim initialises
     └── user/
         ├── init.lua          # Loads all modules in order
-        ├── options.lua       # Neovim options, auto-reload, yank/put flash, ShaDa retry
+        ├── options.lua       # Neovim options, reload notice, yank/put flash, ShaDa retry
         ├── keymaps.lua       # Global keymaps
         ├── plugins.lua       # lazy.nvim plugin specs
         ├── colorscheme.lua   # Theme setup
@@ -51,11 +51,12 @@ A personal Neovim configuration built on [lazy.nvim](https://github.com/folke/la
         ├── autopairs.lua     # Automatic bracket/quote pairs
         ├── conform.lua       # Formatting (conform.nvim + LSP fallback)
         ├── lint.lua          # Linting (nvim-lint)
+        ├── vendored.lua      # What counts as third-party code (node_modules, …)
         ├── neotest.lua       # Test runner adapters
         ├── coverage.lua      # Coverage overlays
         └── lsp/
             ├── init.lua      # Wires up handlers and servers
-            ├── servers.lua   # vim.lsp.config("*", …) + vim.lsp.enable
+            ├── servers.lua   # The list of servers to enable
             └── handlers.lua  # LspAttach, diagnostics, LSP keymaps
 ```
 
@@ -222,11 +223,13 @@ The Language Server Protocol (LSP) is a standard that allows editors to talk to 
 | `vim.lsp` | Built-in Neovim LSP engine — speaks the protocol |
 | `nvim-lspconfig` | Knows the startup command & options for each server |
 
-`lua/user/lsp/servers.lua` sets shared capabilities with `vim.lsp.config("*", ...)` and enables the server list via `vim.lsp.enable(lsp_servers)`. Per-server overrides in `after/lsp/<server>.lua` merge automatically on top of `nvim-lspconfig`'s base definitions. Server binaries are resolved from `PATH`. Fish adds mise shims for every shell and activates mise before the first interactive command, placing selected tool binaries ahead of the shims.
+`lua/user/lsp/servers.lua` enables the server list with `vim.lsp.enable`. Per-server overrides in `after/lsp/<server>.lua` merge automatically on top of `nvim-lspconfig`'s base definitions. Server binaries are resolved from `PATH`. Fish adds mise shims for every shell and activates mise before the first interactive command, placing selected tool binaries ahead of the shims.
 
 **What LSP provides:** completions, diagnostics, go-to-definition, hover docs, find references, rename, code actions, inlay hints.
 
-**How diagnostics are shown:** a short message at the end of each affected line, and the full text underneath the line the cursor is on, wrapped to the window (`virtual_lines` with `overflow = "wrap"`). `gl` opens the same text in a float.
+**How diagnostics are shown:** a short message at the end of each affected line, and the full text underneath the line the cursor is on, wrapped to the window (`virtual_lines` with `overflow = "wrap"`). `gl` opens the same text in a float. Errors clear as you fix them, without leaving insert mode.
+
+**Third-party code** (`node_modules`, Python's `site-packages`, Go's module cache) gets no diagnostics, linting or format on save, and is left out of `grr` and `gri`. `gd` and `K` still work there. The list is in `lua/user/vendored.lua`.
 
 ---
 
@@ -480,7 +483,7 @@ Adding a language usually touches two layers: install the tool in `mise/.config/
 
    Run `mise install` after editing.
 
-2. **LSP server (Neovim)** — add the server name to `lsp_servers` in `lua/user/lsp/servers.lua`. Find the correct name in the [nvim-lspconfig server list](https://github.com/neovim/nvim-lspconfig/blob/master/doc/configs.md). Add an override file at `after/lsp/<server_name>.lua` if needed.
+2. **LSP server (Neovim)** — add the server name to the list in `lua/user/lsp/servers.lua`. Find the correct name in the [nvim-lspconfig server list](https://github.com/neovim/nvim-lspconfig/blob/master/doc/configs.md). Add an override file at `after/lsp/<server_name>.lua` if needed.
 
 3. **Formatter / Linter (Neovim)** — add the formatter in `lua/user/conform.lua` or linter in `lua/user/lint.lua`. (There is no separate Neovim-side install list anymore — mise is the single source of truth for the binary.)
 

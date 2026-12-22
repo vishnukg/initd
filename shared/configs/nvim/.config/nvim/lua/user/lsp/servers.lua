@@ -1,7 +1,7 @@
--- LSP servers — binaries are provided by mise (see mise/config.toml).
--- Per-server overrides live in after/lsp/<server>.lua so Neovim merges them
--- on top of nvim-lspconfig's base lsp/<server>.lua configs automatically.
-local lsp_servers = {
+-- Binaries come from mise (mise/config.toml), base configs from nvim-lspconfig,
+-- and our per-server overrides from after/lsp/<server>.lua. One call for the
+-- whole list, because each call re-checks every open buffer.
+vim.lsp.enable({
 	"lua_ls",
 	"html",
 	"tsc",
@@ -16,14 +16,4 @@ local lsp_servers = {
 	"terraformls",
 	"roslyn_ls",
 	"dockerls",
-}
-
-local handlers = require("user.lsp.handlers")
-
--- Shared capabilities applied to every server; after/lsp/*.lua files merge on
--- top automatically when enabled.
-vim.lsp.config("*", { capabilities = handlers.capabilities })
-
--- One enable call for the whole list: each call re-runs the attach check for
--- every open buffer, so fourteen separate calls did that fourteen times.
-vim.lsp.enable(lsp_servers)
+})

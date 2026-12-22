@@ -1,4 +1,3 @@
--- after/lsp/gopls.lua
 return {
 	settings = {
 		gopls = {

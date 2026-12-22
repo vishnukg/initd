@@ -38,9 +38,13 @@ A reference for reading and editing this config. Covers Vim fundamentals, Lua, a
    - [LspAttach autocmd](#lspattach-autocmd)
    - [vim.lsp.config + vim.lsp.enable](#vimlspconfig--vimlspenable)
    - [Format on save](#format-on-save-one-selected-client)
+   - [When linters run](#when-linters-run-and-why-errors-clear-as-you-type)
+   - [Third-party code](#third-party-code)
    - [How LSP loads when you open a file](#how-lsp-loads-when-you-open-a-file)
    - [How treesitter loads when you open a file](#how-treesitter-loads-when-you-open-a-file)
    - [Auto-reload when an external process edits a file](#auto-reload-when-an-external-process-edits-a-file)
+   - [Why plugins load when they do](#why-plugins-load-when-they-do)
+   - [Why some servers are configured the way they are](#why-some-servers-are-configured-the-way-they-are)
    - [Yank and put flash](#yank-and-put-flash)
    - [Saving history when several Neovims quit together](#saving-history-when-several-neovims-quit-together)
 
@@ -552,10 +556,11 @@ nvim/.config/nvim/
         ├── colorscheme.lua ← vscode.nvim setup + highlight overrides
         ├── lsp/
         │   ├── init.lua    ← requires handlers and servers (in this order)
-        │   ├── handlers.lua← capabilities, diagnostic config, LspAttach autocmd
-        │   └── servers.lua ← vim.lsp.config("*", …) + vim.lsp.enable for each server
+        │   ├── handlers.lua← diagnostics display, LSP keymaps, LspAttach autocmd
+        │   └── servers.lua ← the list of servers to enable
         ├── conform.lua     ← conform.nvim formatters and format-on-save
-        ├── lint.lua        ← nvim-lint linters
+        ├── lint.lua        ← nvim-lint linters and when they run
+        ├── vendored.lua    ← what counts as third-party code (node_modules, …)
         ├── cmp.lua         ← blink.cmp completion setup
         ├── treesitter.lua  ← treesitter setup + auto-install + FileType attach
         ├── nvimtree.lua    ← file explorer
@@ -650,26 +655,34 @@ This is the built-in LSP configuration API used by this Neovim 0.13+ config. It 
 
 ### Format on save (one selected client)
 
-```lua
--- conform.lua chooses one formatter for the current buffer:
---   1. filetype override (ruff LSP for Python)
---   2. configured CLI formatter (stylua, goimports, prettierd, …)
---   3. native LSP fallback
-```
+For each buffer, `conform.lua` uses the ruff language server for Python, the configured command-line formatter (stylua, goimports, prettierd, …) for other filetypes, and the language server when there is none.
 
-`conform.nvim` lazy-loads on `BufWritePre` (and `<leader>fm`), keeping CLI formatting off startup completely. Prettierd activates only when a Prettier config exists in the project root; native LSP formatting serves as fallback. Standalone linters (`golangci-lint`, `yamllint`, `hadolint`, `stylelint`, `eslint_d`) run via `nvim-lint` (`lua/user/lint.lua`), with project-config gating for `golangci-lint` (on save), `stylelint`, and `eslint_d`.
+`conform.nvim` loads on `BufWritePre` (and `<leader>fm`), so it costs nothing at startup. Prettierd activates only when a Prettier config exists in the project root; native LSP formatting serves as fallback. Standalone linters (`golangci-lint`, `yamllint`, `hadolint`, `stylelint`, `eslint_d`) run via `nvim-lint` (`lua/user/lint.lua`), with project-config gating for `golangci-lint` (on save), `stylelint`, and `eslint_d`.
 
 Current ownership is deliberate: Ruff formats and lints Python while ty provides types and completion; goimports formats Go while gopls provides the always-on staticcheck baseline, with golangci-lint added on save only for repositories containing a `.golangci.{yml,yaml,toml,json}` policy; project-local Prettier wins for supported web files, with native LSP formatting used when available otherwise.
+
+### When linters run, and why errors clear as you type
+
+Language servers send new diagnostics as you type. A linter from `nvim-lint` is a separate program that reports only when it is run, so `lint.lua` runs it on open, on save, on leaving insert mode, and after a 300 ms pause (`updatetime`) if the text changed. golangci-lint is slow and runs only on save.
+
+Two rules stop a fixed error from staying on screen until the next run:
+
+- Editing a line removes the linter messages on it at once. The next run puts back any that still apply.
+- ESLint's "Parsing error" is dropped when the TypeScript server is attached, because the server reports the same mistake and clears it as you type.
+
+### Third-party code
+
+`vendored.lua` lists the folders that hold other people's code: `node_modules`, Python's `site-packages` and Go's module cache. Files there get no diagnostics, no linting and no format on save, and `grr` and `gri` leave them out. They are shown when they are the only results, or when you are already inside such a file. `gd` and `K` still work there, since reading a library's source and types is useful.
 
 ### How LSP loads when you open a file
 
 The LSP plugin (`nvim-lspconfig` + `fidget` + `blink.cmp`) is set to `event = "VeryLazy"`, so it loads just after the first paint instead of ahead of the file. Here's what happens when you open e.g. a Go file:
 
 1. **The file is drawn, then `VeryLazy` fires** — lazy.nvim loads the LSP group and `nvim-lint`. In a session that is already running they are loaded, so step 3 happens on `FileType`.
-2. **`config =` callbacks run** — `servers.lua` sets shared capabilities with `vim.lsp.config("*", …)`, then calls `vim.lsp.enable(lsp_servers)`; per-server settings merge in from `after/lsp/<server>.lua`. `vim.lsp.enable` re-fires `FileType` for buffers that are already open, which attaches the file given on the command line.
+2. **`config =` callbacks run** — `servers.lua` calls `vim.lsp.enable` with the list of servers; blink.cmp has already registered what completion supports, and per-server settings merge in from `after/lsp/<server>.lua`. `vim.lsp.enable` re-fires `FileType` for buffers that are already open, which attaches the file given on the command line.
 3. **Server starts asynchronously** — `vim.lsp.enable` launches the server binary (resolved from `PATH` via the mise shim dir) in the background. Neovim is never blocked; you can type immediately.
 4. **`LspAttach` fires** (once the server is ready) — `handlers.lua`'s autocmd registers buffer-local keymaps and enables inlay hints for that buffer.
-5. **Formatting & linting** — `conform.nvim` loads on first save (`BufWritePre`) or `<leader>fm`; `nvim-lint` runs matching CLI linters on open/save.
+5. **Formatting & linting** — `conform.nvim` loads on first save (`BufWritePre`) or `<leader>fm`; `nvim-lint` runs the matching linters (see above).
 
 Any perceived delay after opening a file comes primarily from the language server starting and indexing the project. The LSP plugin group loads on `VeryLazy`, while heavy test and coverage adapters stay unloaded until their mappings or commands are used.
 
@@ -677,8 +690,8 @@ Any perceived delay after opening a file comes primarily from the language serve
 
 The current nvim-treesitter main branch does not support lazy-loading, so its plugin spec uses `lazy = false`. It starts with Neovim and registers the attach autocmd before any initial filetype event can be missed.
 
-1. **Startup config runs** — `treesitter.setup()` sets the install directory, ensures injection parsers, and registers a `FileType` autocmd.
-2. **`FileType` fires** after detection — the autocmd resolves the parser language and calls `try_attach(buf, language)`. While Neovim is still starting, that call is scheduled for after the first paint, because compiling a language's highlight queries takes up to ~90 ms (TSX, C#, TypeScript). Neovim's built-in syntax colours the text until then.
+1. **Startup config runs** — `treesitter.lua` installs the parsers that only appear inside other languages, and registers a `FileType` autocmd.
+2. **`FileType` fires** after detection — the autocmd resolves the parser language and calls `attach(buf, language)`. While Neovim is still starting, that call is scheduled for after the first paint, because compiling a language's highlight queries takes up to ~90 ms (TSX, C#, TypeScript). Neovim's built-in syntax colours the text until then.
 3. Three cases from there:
    - **File over 512 KiB**: Treesitter is skipped and the built-in syntax stays.
    - **Parser already on runtimepath** (including one bundled with Neovim): `vim.treesitter.start()` enables highlighting, folding, and supported indentation.
@@ -686,57 +699,24 @@ The current nvim-treesitter main branch does not support lazy-loading, so its pl
 
 ### Auto-reload when an external process edits a file
 
-When an external tool (Claude, Copilot, a code generator) edits a file that's already open in Neovim, the buffer on screen goes stale. This setup reloads it automatically and says so.
+When something else (a coding agent, git, a code generator) edits a file that is open, Neovim 0.13 notices through the operating system and reloads it at once. That is `autoread`, which is on by default. It works for files replaced by rename, deleted and recreated, or changed by `git checkout`, and for buffers that are not on screen.
 
-**Four pieces work together:**
+The one addition is the `AutoReloadNotice` autocmd in `options.lua`, which shows "<file> changed on disk, reloaded", so an agent's edit is not a silent change under the cursor. A buffer with unsaved changes is never reloaded; Neovim asks instead.
 
-**1. `autoread = true` (options.lua)**
+### Why plugins load when they do
 
-Tells Neovim: if a buffer has no unsaved changes and the file on disk has changed, reload it automatically instead of asking. Without this, `:checktime` would prompt you to confirm every reload. With it, the reload needs no confirmation.
+- **`VeryLazy` (gitsigns, the LSP group, nvim-lint, indent guides)**: just after the first paint. Their results arrive later anyway, so loading them earlier only delays the file. They also pick up buffers that are already open.
+- **render-markdown** loads on `BufReadPre *.md` instead of `ft = "markdown"`. A load on `ft` fires `FileType` twice, and the second pass loads Neovim's old Markdown, HTML, CSS and JavaScript syntax files, which cost about 16 ms.
+- **nvim-treesitter** does not support lazy loading.
+- **grug-far, neotest and fzf-lua** load the first time their keymap calls `require()`.
 
-**2. `updatetime = 300` (options.lua)**
+### Why some servers are configured the way they are
 
-Controls how long Neovim waits with the cursor idle before firing `CursorHold`. Lower = more responsive reloads when you're not typing. 300ms is a good balance — fast enough to feel instant, not so low that it causes churn. It also sets how soon the full diagnostic text appears under the cursor line, which Neovim 0.13 does on `CursorHold`.
-
-**3. The `AutoReload` autocmd (options.lua)**
-
-```lua
-vim.api.nvim_create_autocmd({
-    "FocusGained", "BufEnter", "CursorHold", "TermClose", "TermLeave",
-}, {
-    group = vim.api.nvim_create_augroup("AutoReload", { clear = true }),
-    pattern = "*",
-    callback = function()
-        if vim.fn.mode() ~= "c" then
-            vim.cmd("checktime")
-        end
-    end,
-})
-```
-
-`:checktime` is what actually asks Neovim to re-read the file from disk and trigger `autoread`. 
-Why each event:
-
-| Event | When it fires | Why it's here |
-|-------|--------------|---------------|
-| `FocusGained` | Neovim window regains OS focus | Instant reload the moment you switch from the Claude pane back to Vim |
-| `BufEnter` | Entering a buffer (e.g. switching with `:b`) | Catches changes when you cycle between open buffers |
-| `CursorHold` | Cursor idle for `updatetime` ms in normal mode | Polls while you're watching; no keypress needed |
-| `TermClose` / `TermLeave` | Leaving a Neovim terminal or its process exits | Picks up edits made from a terminal inside Neovim |
-
-The `mode() ~= "c"` guard skips `checktime` while you're typing a `:` command — calling it mid-command could interrupt the command line.
-
-**Why `FocusGained` requires a tmux setting**
-
-Inside tmux, terminal applications don't receive focus events by default — tmux intercepts them. `set -g focus-events on` (already in `tmux.conf`) tells tmux to forward focus in/out escape sequences (`\033[I` / `\033[O`) to the active pane. Without it, switching from the Claude pane to the Vim pane never fires `FocusGained` and the most responsive trigger is lost.
-
-**Why keep the autocmd when Neovim has a file watcher?**
-
-Since 0.13, `autoread` also watches open files through the OS and reloads them as they change, without waiting for any of the events above. The autocmd stays as a fallback for changes the watcher misses.
-
-**4. The `AutoReloadNotice` autocmd (options.lua)**
-
-`FileChangedShellPost` fires after a reload and shows "<file> changed on disk, reloaded", so an agent's edit to the file on screen is not a silent change under the cursor. A buffer with unsaved changes is never reloaded automatically and still gets Neovim's own prompt.
+- **ruff and ty** overlap on undefined names (F821) and unused variables (F841). Ruff gives way because ty takes no settings from the editor; its rules live only in `ty.toml` or `[tool.ty.rules]`. Unused imports (F401) stay with ruff, since ty does not report them. The extra rule groups (B, SIM, UP) apply only when the project has no ruff config of its own.
+- **tsc** is TypeScript 7's built-in server. nvim-lspconfig checks the version before starting it and waits for the answer: 35 ms with the native binary, and much longer when a project has TypeScript 5. `after/lsp/tsc.lua` does the same check in the background. Its settings go under `js/ts`; the older `typescript` and `javascript` keys are ignored.
+- **terraform-ls** reads only `init_options`. Values under `settings` are silently dropped.
+- **taplo** has remote schemas off. Version 0.10.0 has a built-in certificate list that still trusts the compromised eMudhra roots (<https://emudhra.we-have-a-problem.com/>), so a downloaded schema could be tampered with. Formatting and syntax checks need no schema. Turn it back on with a release that has webpki-roots 1.0.10 or newer.
+- **`grr`, `gd` and friends** ask through Neovim and show several results in fzf-lua through the quickfix list (`:colder` returns to your previous list). fzf-lua's own LSP pickers re-read a file for every result, which froze the editor on very large lists.
 
 ### Yank and put flash
 

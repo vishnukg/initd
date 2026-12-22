@@ -1,6 +1,5 @@
--- nvim-lspconfig defaults both scopes to "fullSolution", which keeps Roslyn
--- analyzing every project in the background; "openFiles" keeps large work
--- solutions cheap. Diagnostics for files you haven't opened won't appear.
+-- Open files only: "fullSolution", nvim-lspconfig's default, analyses every project in the
+-- background. The cost is no diagnostics for files you have not opened.
 return {
 	settings = {
 		["csharp|background_analysis"] = {

@@ -1,120 +1,95 @@
 local options = {
-	backup = false,
-	clipboard = "unnamedplus",
-	cmdheight = 1,
-	completeopt = { "menuone", "noselect" },
-	conceallevel = 0,
+	-- Files
 	confirm = true,
 	fileencoding = "utf-8",
-	hlsearch = true,
+	swapfile = false,
+	undofile = true,
+	writebackup = false,
+
+	-- Search and completion
+	completeopt = { "menuone", "noselect" },
 	ignorecase = true,
-	mouse = "a",
-	pumheight = 10,
-	showmode = false,
 	smartcase = true,
+	pumheight = 10,
+
+	-- Indentation
+	expandtab = true,
+	shiftwidth = 4,
 	smartindent = true,
+	tabstop = 4,
+
+	-- Display
+	cursorline = true,
+	guicursor = "",
+	number = true,
+	relativenumber = true,
+	scrolloff = 8,
+	sidescrolloff = 8,
+	showmode = false,
+	signcolumn = "yes",
 	smoothscroll = true,
+	termguicolors = true,
+	winborder = "rounded",
+	wrap = false,
+
+	-- Windows and input
+	clipboard = "unnamedplus",
+	mouse = "a",
 	splitbelow = true,
 	splitkeep = "screen",
 	splitright = true,
-	swapfile = false,
-	termguicolors = true,
 	timeoutlen = 300,
-	undofile = true,
-	updatetime = 300,
-	writebackup = false,
-	expandtab = true,
-	shiftwidth = 4,
-	tabstop = 4,
-	cursorline = true,
-	number = true,
-	relativenumber = true,
-	numberwidth = 4,
-	signcolumn = "yes",
-	wrap = false,
-	scrolloff = 8,
-	sidescrolloff = 8,
-	guifont = "monospace:h17",
-	guicursor = "",
-	autoread = true,
+	updatetime = 300, -- also how long a pause is before diagnostics refresh
+
+	-- Folds start open
+	foldenable = false,
+	foldlevel = 99,
 }
-vim.opt.shortmess:append("c")
-
--- Neovim has no built-in detection for .bru; without this syntax/bru.vim never loads.
-vim.filetype.add({ extension = { bru = "bru" } })
-
--- Auto-reload buffers when files change on disk (e.g. changed by Claude/Copilot)
--- TermClose/TermLeave catch changes made from a terminal inside nvim
-vim.api.nvim_create_autocmd({ "FocusGained", "BufEnter", "CursorHold", "TermClose", "TermLeave" }, {
-	group = vim.api.nvim_create_augroup("AutoReload", { clear = true }),
-	pattern = "*",
-	callback = function()
-		if vim.fn.mode() ~= "c" then
-			vim.cmd("checktime")
-		end
-	end,
-})
-
--- Say so when a buffer was reloaded because something else rewrote the file,
--- so an agent's edit to the file on screen is not a silent change under the
--- cursor. Fires after the reload; a buffer with unsaved changes is never
--- reloaded automatically and still gets Neovim's own prompt.
-vim.api.nvim_create_autocmd("FileChangedShellPost", {
-	group = vim.api.nvim_create_augroup("AutoReloadNotice", { clear = true }),
-	callback = function(args)
-		vim.notify(("%s changed on disk, reloaded"):format(vim.fn.fnamemodify(args.file, ":.")))
-	end,
-})
-
-vim.api.nvim_create_autocmd({ "TextYankPost", "TextPutPost" }, {
-	group = vim.api.nvim_create_augroup("YankPutFlash", { clear = true }),
-	callback = function() vim.hl.hl_op({ higroup = "Visual" }) end,
-})
-
-vim.api.nvim_create_autocmd("VimLeavePre", {
-	group = vim.api.nvim_create_augroup("ShadaRetry", { clear = true }),
-	callback = function()
-		if vim.o.shadafile == "NONE" then return end
-		for _ = 1, 5 do
-			if pcall(vim.cmd.wshada) then
-				vim.o.shadafile = "NONE"
-				return
-			end
-		end
-	end,
-})
-
-for k, v in pairs(options) do
-	vim.opt[k] = v
+for name, value in pairs(options) do
+	vim.opt[name] = value
 end
-
+vim.opt.shortmess:append("c")
 vim.opt.whichwrap:append("<,>,[,],h,l")
-vim.opt.foldenable = false
-vim.opt.foldlevel = 99
 vim.opt.iskeyword:append("-")
 vim.opt.formatoptions:remove({ "c", "r", "o" })
 vim.opt.fillchars:append({ eob = " " })
-vim.o.winborder = "rounded"
 
--- Insert mode: use absolute line numbers and no cursorline to reduce redraws.
--- Guard on vim.wo.number so non-numbered windows (terminals, pickers, floats)
--- don't gain relative numbers and a cursorline when leaving insert mode.
-local insert_mode_group = vim.api.nvim_create_augroup("InsertMode", { clear = true })
-vim.api.nvim_create_autocmd("InsertEnter", {
-	group = insert_mode_group,
-	callback = function()
-		if vim.wo.number then
-			vim.wo.relativenumber = false
-			vim.wo.cursorline = false
+-- Neovim does not detect .bru itself; this makes syntax/bru.vim load.
+vim.filetype.add({ extension = { bru = "bru" } })
+
+local function on(name, events, callback)
+	vim.api.nvim_create_autocmd(events, {
+		group = vim.api.nvim_create_augroup(name, { clear = true }),
+		callback = callback,
+	})
+end
+
+-- Neovim reloads a file that changed on disk by itself. Say so, so an agent's
+-- edit to the file on screen is not a silent change under the cursor.
+on("AutoReloadNotice", "FileChangedShellPost", function(args)
+	vim.notify(("%s changed on disk, reloaded"):format(vim.fn.fnamemodify(args.file, ":.")))
+end)
+
+on("YankPutFlash", { "TextYankPost", "TextPutPost" }, function()
+	vim.hl.hl_op({ higroup = "Visual" })
+end)
+
+-- Another Neovim exiting at the same moment can make the ShaDa write fail.
+on("ShadaRetry", "VimLeavePre", function()
+	if vim.o.shadafile == "NONE" then return end
+	for _ = 1, 5 do
+		if pcall(vim.cmd.wshada) then
+			vim.o.shadafile = "NONE" -- written: skip Neovim's own write on exit
+			return
 		end
-	end,
-})
-vim.api.nvim_create_autocmd("InsertLeave", {
-	group = insert_mode_group,
-	callback = function()
-		if vim.wo.number then
-			vim.wo.relativenumber = true
-			vim.wo.cursorline = true
-		end
-	end,
-})
+	end
+end)
+
+-- Absolute numbers and no cursorline while inserting, to redraw less. Windows
+-- without line numbers (terminals, pickers) are left alone.
+on("InsertMode", { "InsertEnter", "InsertLeave" }, function(args)
+	if not vim.wo.number then return end
+	local leaving = args.event == "InsertLeave"
+	vim.wo.relativenumber = leaving
+	vim.wo.cursorline = leaving
+end)

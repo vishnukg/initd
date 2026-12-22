@@ -1,78 +1,37 @@
-local conform = require("conform")
-local util = require("conform.util")
+local vendored = require("user.vendored")
 
-local prettier_config_files = {
-	".prettierrc",
-	".prettierrc.js",
-	".prettierrc.cjs",
-	".prettierrc.mjs",
-	".prettierrc.json",
-	".prettierrc.json5",
-	".prettierrc.yaml",
-	".prettierrc.yml",
-	".prettierrc.toml",
-	"prettier.config.js",
-	"prettier.config.cjs",
-	"prettier.config.mjs",
-	"prettier.config.ts",
+local formatters_by_ft = {
+	lua = { "stylua" },
+	go = { "goimports" },
+	cs = { "csharpier" },
+	toml = { "taplo" },
+	yaml = { "yamlfmt" }, -- not prettierd, on purpose
+	python = { lsp_format = "prefer", name = "ruff" }, -- ruff's language server
 }
-
--- Per-filetype LSP formatter override. Python uses ruff's LSP directly;
--- other filetypes prefer a configured CLI formatter and fall back to native LSP.
-local preferred_lsp = { python = "ruff" }
-
-local function format_opts(bufnr, async)
-	local preferred = preferred_lsp[vim.bo[bufnr].filetype]
-	if preferred then
-		return {
-			bufnr = bufnr,
-			async = async,
-			timeout_ms = 3000,
-			lsp_format = "only",
-			filter = function(client) return client.name == preferred end,
-		}
-	end
-	return {
-		bufnr = bufnr,
-		async = async,
-		timeout_ms = 3000,
-		lsp_format = "fallback",
-	}
+for _, ft in ipairs({ "terraform", "tf", "terraform-vars", "hcl" }) do
+	formatters_by_ft[ft] = { "terraform_fmt" }
+end
+for _, ft in ipairs({
+	"javascript", "javascriptreact", "typescript", "typescriptreact",
+	"css", "scss", "less", "html", "json", "jsonc", "graphql",
+	"markdown", "markdown.mdx", "vue", "svelte", "astro",
+}) do
+	formatters_by_ft[ft] = { "prettierd" }
 end
 
-conform.setup({
-	-- YAML deliberately uses yamlfmt, never prettierd.
-	formatters_by_ft = {
-		lua = { "stylua" },
-		go = { "goimports" },
-		terraform = { "terraform_fmt" },
-		tf = { "terraform_fmt" },
-		["terraform-vars"] = { "terraform_fmt" },
-		hcl = { "terraform_fmt" },
-		cs = { "csharpier" },
-		toml = { "taplo" },
-		yaml = { "yamlfmt" },
-		javascript = { "prettierd" },
-		javascriptreact = { "prettierd" },
-		typescript = { "prettierd" },
-		typescriptreact = { "prettierd" },
-		css = { "prettierd" },
-		scss = { "prettierd" },
-		less = { "prettierd" },
-		html = { "prettierd" },
-		json = { "prettierd" },
-		jsonc = { "prettierd" },
-		markdown = { "prettierd" },
-		["markdown.mdx"] = { "prettierd" },
-		graphql = { "prettierd" },
-		vue = { "prettierd" },
-		svelte = { "prettierd" },
-		astro = { "prettierd" },
-	},
+require("conform").setup({
+	formatters_by_ft = formatters_by_ft,
+	-- With no formatter for a filetype, use its language server.
+	default_format_opts = { lsp_format = "fallback", timeout_ms = 3000 },
 	formatters = {
+		-- Only in projects with one of these prettier config files.
 		prettierd = {
 			require_cwd = true,
-			cwd = util.root_file(prettier_config_files),
+			cwd = require("conform.util").root_file({
+				".prettierrc", ".prettierrc.js", ".prettierrc.cjs", ".prettierrc.mjs", ".prettierrc.json",
+				".prettierrc.json5", ".prettierrc.yaml", ".prettierrc.yml", ".prettierrc.toml",
+				"prettier.config.js", "prettier.config.cjs", "prettier.config.mjs", "prettier.config.ts",
+			}),
 		},
 		taplo = {
 			args = {
@@ -84,30 +43,8 @@ conform.setup({
 			},
 		},
 	},
-	format_on_save = function(bufnr)
-		return format_opts(bufnr, false)
+	format_on_save = function(buf)
+		if vendored(vim.api.nvim_buf_get_name(buf)) then return end
+		return {}
 	end,
 })
-
-local M = {}
-
-function M.format(bufnr)
-	bufnr = bufnr or vim.api.nvim_get_current_buf()
-	local opts = format_opts(bufnr, true)
-	local available = conform.list_formatters_to_run(bufnr)
-	local has_lsp = false
-	for _, client in ipairs(vim.lsp.get_clients({ bufnr = bufnr })) do
-		if client:supports_method("textDocument/formatting", bufnr)
-			and (not opts.filter or opts.filter(client)) then
-			has_lsp = true
-			break
-		end
-	end
-	if #available == 0 and not has_lsp then
-		vim.notify("No formatter available for this buffer", vim.log.levels.WARN)
-		return
-	end
-	conform.format(opts)
-end
-
-return M

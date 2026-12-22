@@ -1,4 +1,3 @@
--- after/lsp/emmet_language_server.lua
 return {
 	filetypes = {
 		"css",

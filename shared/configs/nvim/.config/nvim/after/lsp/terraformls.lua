@@ -1,10 +1,6 @@
--- terraform-ls reads its options ONLY from initializationOptions: it does not
--- implement workspace/didChangeConfiguration (-32601 method not found), so
--- under `settings` every value here was silently dropped.
---
--- indexing.ignoreDirectoryNames is deliberately absent: .terraform and .git
--- are already ignored by default, and naming either one makes initialize fail
--- with `cannot ignore directory ".terraform"` - the server never starts.
+-- terraform-ls reads only init_options, never settings. Do not add .terraform or
+-- .git to indexing.ignoreDirectoryNames: both are ignored already, and naming
+-- them stops the server starting.
 return {
 	init_options = {
 		terraform = {

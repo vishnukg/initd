@@ -1,37 +1,46 @@
--- Bootstrap lazy.nvim if not already installed
+-- Every plugin, and what makes it load. Settings longer than a few lines live
+-- in user/<name>.lua. "VeryLazy" is just after the first paint: those plugins
+-- also pick up the file that is already open. The reasons behind the load
+-- order are in docs/nvim.md.
 local lazypath = vim.fn.stdpath("data") .. "/lazy/lazy.nvim"
 if not vim.uv.fs_stat(lazypath) then
 	local result = vim.fn.system({
-		"git", "clone", "--filter=blob:none",
-		"https://github.com/folke/lazy.nvim.git",
-		"--branch=stable", lazypath,
+		"git", "clone", "--filter=blob:none", "--branch=stable",
+		"https://github.com/folke/lazy.nvim.git", lazypath,
 	})
-	if vim.v.shell_error ~= 0 then
-		error("Failed to install lazy.nvim:\n" .. result)
-	end
+	if vim.v.shell_error ~= 0 then error("Failed to install lazy.nvim:\n" .. result) end
 end
 vim.opt.rtp:prepend(lazypath)
 
-return require("lazy").setup({
-
-	-- ── Colorscheme ───────────────────────────────────────────────────────────
+require("lazy").setup({
+	-- ── Look ──────────────────────────────────────────────────────────────────
 	{
 		"Mofiqul/vscode.nvim",
 		lazy = false,
-		priority = 1000, -- load before everything else so colors are set first
+		priority = 1000, -- before everything else, so its colours are there
 		config = function() require("user.colorscheme") end,
 	},
+	{
+		"nvim-lualine/lualine.nvim",
+		dependencies = { "nvim-tree/nvim-web-devicons" },
+		event = "UIEnter",
+		config = function() require("user.lualine") end,
+	},
+	{
+		"lukas-reineke/indent-blankline.nvim",
+		main = "ibl",
+		event = "VeryLazy",
+		opts = { indent = { char = "╎" } },
+	},
 
-	-- ── UI Enhancements ───────────────────────────────────────────────────────
+	-- ── Files and search ──────────────────────────────────────────────────────
 	{
 		"nvim-tree/nvim-tree.lua",
 		version = "*",
-		cmd = { "NvimTreeToggle", "NvimTreeFocus", "NvimTreeOpen" },
 		dependencies = { "nvim-tree/nvim-web-devicons" },
+		cmd = { "NvimTreeToggle", "NvimTreeFocus", "NvimTreeOpen" },
 		init = function()
-			-- netrw is disabled, so opening a directory must also load the tree.
-			-- Keep ordinary file startup lazy; after loading, nvim-tree owns
-			-- subsequent directory events through its hijack_directories handler.
+			-- `nvim some/dir` must load the tree too, since netrw is off.
 			vim.api.nvim_create_autocmd("BufEnter", {
 				group = vim.api.nvim_create_augroup("NvimTreeDirectoryLoad", { clear = true }),
 				nested = true,
@@ -45,74 +54,26 @@ return require("lazy").setup({
 		config = function() require("user.nvimtree") end,
 	},
 	{
-		"nvim-lualine/lualine.nvim",
-		dependencies = { "nvim-tree/nvim-web-devicons" },
-		event = "UIEnter",
-		config = function() require("user.lualine") end,
-	},
-	{
-		"lukas-reineke/indent-blankline.nvim",
-		main = "ibl",
-		opts = { indent = { char = "╎" } },
-		-- After the first paint, like gitsigns and lspconfig: indent guides
-		-- don't need to block initial buffer rendering (~3 ms).
-		event = "VeryLazy",
-	},
-
-	-- ── Fuzzy Finder ──────────────────────────────────────────────────────────
-	{
 		"ibhagwan/fzf-lua",
 		dependencies = { "nvim-tree/nvim-web-devicons" },
 		cmd = "FzfLua",
 		config = function() require("user.fzf") end,
 	},
+	{ "MagicDuck/grug-far.nvim", cmd = "GrugFar", opts = {} },
 
-	-- ── Treesitter ────────────────────────────────────────────────────────────
+	-- ── Editing ───────────────────────────────────────────────────────────────
 	{
 		"nvim-treesitter/nvim-treesitter",
-		-- The main-branch rewrite does not support lazy-loading. Loading it at
-		-- startup also guarantees the FileType attach autocmd is always present.
-		lazy = false,
-		cmd = { "TSUpdate", "TSInstall", "TSUninstall", "TSModuleInfo" },
+		lazy = false, -- does not support lazy loading
 		build = ":TSUpdate",
-		config = function()
-			require("user.treesitter")
-		end,
+		config = function() require("user.treesitter") end,
 	},
-
-	-- ── Autopairs ─────────────────────────────────────────────────────────────
 	{
 		"windwp/nvim-autopairs",
 		event = "InsertEnter",
 		config = function() require("user.autopairs") end,
 	},
-
-	-- ── Git ───────────────────────────────────────────────────────────────────
-	{
-		"lewis6991/gitsigns.nvim",
-		-- After the first paint, not BufReadPre: its signs come from an async
-		-- git call anyway, so loading it (~4 ms) ahead of the file only delayed
-		-- the file. setup() attaches to buffers that are already open.
-		event = "VeryLazy",
-		config = function() require("user.gitsigns") end,
-	},
-
-	-- ── Search and Replace ────────────────────────────────────────────────────
-	{
-		"MagicDuck/grug-far.nvim",
-		-- Keymaps in keymaps.lua require("grug-far") directly, which triggers
-		-- lazy.nvim's load-on-require; no need to load it on every session.
-		lazy = true,
-		cmd = "GrugFar",
-		config = function() require("grug-far").setup({}) end,
-	},
-
-	-- ── Completion ────────────────────────────────────────────────────────────
-	-- blink.cmp replaces nvim-cmp + LuaSnip + cmp-* sources with a single
-	-- Rust-backed fuzzy engine and native vim.snippet expansion, eliminating
-	-- the ~43 ms first-InsertEnter stall. Pinned to v1.* for stability.
-	-- Loaded on VeryLazy alongside nvim-lspconfig (which reads its LSP
-	-- capabilities via blink.cmp.get_lsp_capabilities() after first paint).
+	{ "kylechui/nvim-surround", version = "*", event = "VeryLazy", opts = {} },
 	{
 		"saghen/blink.cmp",
 		version = "1.*",
@@ -121,29 +82,28 @@ return require("lazy").setup({
 		config = function() require("user.cmp") end,
 	},
 
-	-- ── LSP ecosystem ─────────────────────────────────────────────────────────
-	-- LSP servers + lint/format tools are managed by mise (mise/config.toml).
-	-- nvim-lspconfig just enables them.
-	-- blink.cmp is listed here so LSP capabilities are ready before server
-	-- configs run (handlers.lua calls blink.cmp.get_lsp_capabilities()).
+	-- ── Git ───────────────────────────────────────────────────────────────────
+	{
+		"lewis6991/gitsigns.nvim",
+		event = "VeryLazy",
+		config = function() require("user.gitsigns") end,
+	},
+
+	-- ── Language servers, linting, formatting (the tools come from mise) ──────
 	{
 		"neovim/nvim-lspconfig",
-		-- After the first paint, not BufReadPre: everything LSP produces arrives
-		-- asynchronously regardless, and vim.lsp.enable attaches to buffers that
-		-- are already open.
 		event = "VeryLazy",
 		dependencies = {
-			"saghen/blink.cmp",
-			-- LSP progress UI
-			{
-				"j-hui/fidget.nvim",
-				config = function() require("user.fidget") end,
-			},
+			"saghen/blink.cmp", -- tells the servers what completion supports
+			{ "j-hui/fidget.nvim", config = function() require("user.fidget") end },
 		},
 		config = function() require("user.lsp") end,
 	},
-
-	-- ── Formatting & Linting ──────────────────────────────────────────────────
+	{
+		"mfussenegger/nvim-lint",
+		event = "VeryLazy",
+		config = function() require("user.lint") end,
+	},
 	{
 		"stevearc/conform.nvim",
 		event = "BufWritePre",
@@ -151,16 +111,15 @@ return require("lazy").setup({
 		config = function() require("user.conform") end,
 	},
 	{
-		"mfussenegger/nvim-lint",
-		event = "VeryLazy",
-		config = function() require("user.lint") end,
+		"folke/trouble.nvim",
+		dependencies = { "nvim-tree/nvim-web-devicons" },
+		cmd = "Trouble",
+		opts = {},
 	},
 
-	-- ── Testing ───────────────────────────────────────────────────────────────
+	-- ── Tests and coverage ────────────────────────────────────────────────────
 	{
 		"nvim-neotest/neotest",
-		-- Global keymaps require("neotest") on first use, which lazy.nvim uses
-		-- as the load trigger. Avoid loading every test adapter on each code file.
 		lazy = true,
 		dependencies = {
 			"nvim-lua/plenary.nvim",
@@ -174,83 +133,35 @@ return require("lazy").setup({
 		},
 		config = function() require("user.neotest") end,
 	},
-
-	-- ── Markdown ──────────────────────────────────────────────────────────────
-	{
-		"MeanderingProgrammer/render-markdown.nvim",
-		dependencies = { "nvim-treesitter/nvim-treesitter", "nvim-tree/nvim-web-devicons" },
-		-- BufReadPre on *.md rather than ft = "markdown": lazy.nvim re-fires the
-		-- FileType event after an ft-triggered load, which re-ran the markdown
-		-- ftplugin and, on that second pass, sourced Neovim's legacy markdown
-		-- syntax plus the html/css/xml/javascript/yaml syntax files it pulls in
-		-- (~16 ms) even though treesitter was already highlighting. Loading
-		-- before FileType is set means it fires once and legacy syntax is
-		-- skipped, as Neovim does when treesitter is active.
-		event = { "BufReadPre *.md", "BufNewFile *.md" },
-		opts = {
-			enabled = true,
-			-- latex off: no LaTeX parser/renderer (utftex, latex2text) is
-			-- installed, and the healthcheck warns for as long as it is enabled.
-			latex = { enabled = false },
-			-- Use the in-process LSP completion source so markdown attach does
-			-- not eagerly require the completion plugin before first paint;
-			-- blink.cmp still picks it up via LSP automatically.
-			completions = { lsp = { enabled = true } },
-		},
-	},
-
-	-- ── Language-specific ─────────────────────────────────────────────────────
-	-- OpenFGA authorization models
-	{
-		"hedengran/fga.nvim",
-		ft = { "fga" },
-		opts = { install_treesitter_grammar = true },
-	},
-
-	-- Test coverage overlay
 	{
 		"andythigpen/nvim-coverage",
 		dependencies = { "nvim-lua/plenary.nvim" },
-		config = function() require("user.coverage") end,
 		cmd = {
 			"Coverage", "CoverageLoad", "CoverageLoadLcov", "CoverageShow",
 			"CoverageHide", "CoverageToggle", "CoverageClear", "CoverageSummary",
 		},
+		config = function() require("user.coverage") end,
 	},
 
-	-- Surround — manipulate surrounding characters (ys, cs, ds)
+	-- ── File types ────────────────────────────────────────────────────────────
 	{
-		"kylechui/nvim-surround",
-		version = "*",
-		event = "VeryLazy",
-		config = function() require("nvim-surround").setup({}) end,
+		"MeanderingProgrammer/render-markdown.nvim",
+		dependencies = { "nvim-treesitter/nvim-treesitter", "nvim-tree/nvim-web-devicons" },
+		event = { "BufReadPre *.md", "BufNewFile *.md" }, -- not `ft`, which opens Markdown 16 ms slower
+		opts = {
+			latex = { enabled = false }, -- nothing here can render it
+			completions = { lsp = { enabled = true } },
+		},
 	},
-
-	-- Diagnostics list
-	{
-		"folke/trouble.nvim",
-		dependencies = { "nvim-tree/nvim-web-devicons" },
-		cmd = "Trouble",
-		opts = {},
-	},
+	{ "hedengran/fga.nvim", ft = "fga", opts = { install_treesitter_grammar = true } },
 }, {
 	performance = {
 		rtp = {
 			disabled_plugins = {
-				"gzip",
-				"netrwPlugin",
-				"rplugin",
-				"spellfile",
-				"tarPlugin",
-				"tohtml",
-				"tutor",
-				"zipPlugin",
+				"gzip", "netrwPlugin", "rplugin", "spellfile",
+				"tarPlugin", "tohtml", "tutor", "zipPlugin",
 			},
 		},
 	},
-	-- No plugin in this config requires luarocks (lazy's healthcheck confirms
-	-- "no plugins require luarocks"). Disabling it stops lazy from trying to
-	-- bootstrap a hererocks/luarocks toolchain — which otherwise shows up as a
-	-- spurious ERROR in :checkhealth lazy.
-	rocks = { enabled = false },
+	rocks = { enabled = false }, -- no plugin needs luarocks
 })

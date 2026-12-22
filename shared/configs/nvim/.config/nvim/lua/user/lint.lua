@@ -1,104 +1,81 @@
 local lint = require("lint")
-
-local golangci_config_files = {
-	".golangci.yml",
-	".golangci.yaml",
-	".golangci.toml",
-	".golangci.json",
-}
-
-local stylelint_config_files = {
-	".stylelintrc",
-	".stylelintrc.json",
-	".stylelintrc.yaml",
-	".stylelintrc.yml",
-	".stylelintrc.js",
-	".stylelintrc.cjs",
-	"stylelint.config.js",
-	"stylelint.config.cjs",
-	"stylelint.config.mjs",
-	"stylelint.config.ts",
-}
-
-local eslint_config_files = {
-	".eslintrc",
-	".eslintrc.js",
-	".eslintrc.cjs",
-	".eslintrc.json",
-	".eslintrc.yaml",
-	".eslintrc.yml",
-	"eslint.config.js",
-	"eslint.config.mjs",
-	"eslint.config.cjs",
-	"eslint.config.ts",
-}
-
--- Linters that only run when the repository declares a matching config file.
-local project_configs = {
-	golangcilint = golangci_config_files,
-	stylelint = stylelint_config_files,
-	eslint_d = eslint_config_files,
-}
-
--- Linters that only run on save (golangci-lint is heavy; gopls covers edits).
-local save_only = {
-	golangcilint = true,
-}
+local vendored = require("user.vendored")
 
 lint.linters_by_ft = {
 	go = { "golangcilint" },
 	yaml = { "yamllint" },
 	dockerfile = { "hadolint" },
-	css = { "stylelint" },
-	scss = { "stylelint" },
-	less = { "stylelint" },
-	javascript = { "eslint_d" },
-	javascriptreact = { "eslint_d" },
-	typescript = { "eslint_d" },
-	typescriptreact = { "eslint_d" },
-	vue = { "eslint_d" },
-	svelte = { "eslint_d" },
+}
+for _, ft in ipairs({ "css", "scss", "less" }) do
+	lint.linters_by_ft[ft] = { "stylelint" }
+end
+for _, ft in ipairs({ "javascript", "javascriptreact", "typescript", "typescriptreact", "vue", "svelte" }) do
+	lint.linters_by_ft[ft] = { "eslint_d" }
+end
+
+-- These run only in a project that has a config file matching one of the patterns.
+local config_files = {
+	golangcilint = { "^%.golangci%." },
+	stylelint = { "^%.stylelintrc", "^stylelint%.config%." },
+	eslint_d = { "^%.eslintrc", "^eslint%.config%." },
 }
 
-local function run_linters(bufnr, is_save)
-	if not vim.api.nvim_buf_is_valid(bufnr) or vim.bo[bufnr].buftype ~= "" then
-		return
-	end
-	local ft = vim.bo[bufnr].filetype
-	local configured = lint.linters_by_ft[ft]
-	if not configured or #configured == 0 then
-		return
-	end
+-- Too slow to run while editing; gopls covers that.
+local save_only = { golangcilint = true }
 
-	local bufname = vim.api.nvim_buf_get_name(bufnr)
-	if bufname == "" then
-		return
-	end
+-- tsc reports syntax errors as you type. Drop eslint's "Parsing error" copy,
+-- which stays on screen until the next lint.
+local eslint = lint.linters.eslint_d
+local parse = eslint.parser
+eslint.parser = function(output, buf, cwd)
+	local found = parse(output, buf, cwd)
+	if #vim.lsp.get_clients({ bufnr = buf, name = "tsc" }) == 0 then return found end
+	return vim.tbl_filter(function(d) return not vim.startswith(d.message, "Parsing error") end, found)
+end
 
-	local names = {}
-	for _, name in ipairs(configured) do
-		if is_save or not save_only[name] then
-			local roots = project_configs[name]
-			if not roots or vim.fs.root(bufname, roots) ~= nil then
-				table.insert(names, name)
-			end
-		end
-	end
+local function configured(name, path)
+	local patterns = config_files[name]
+	return not patterns or vim.fs.root(path, function(file)
+		return vim.iter(patterns):any(function(pattern) return file:find(pattern) ~= nil end)
+	end) ~= nil
+end
 
-	if #names > 0 then
-		lint.try_lint(names)
+local function run(buf, saved)
+	local path = vim.api.nvim_buf_get_name(buf)
+	if path == "" or vim.bo[buf].buftype ~= "" or vendored(path) then return end
+
+	-- Nothing changed since the last run: a pause or <Esc> without an edit.
+	local tick = vim.api.nvim_buf_get_changedtick(buf)
+	if not saved and vim.b[buf].linted_tick == tick then return end
+	vim.b[buf].linted_tick = tick
+
+	local names = vim.tbl_filter(function(name)
+		return (saved or not save_only[name]) and configured(name, path)
+	end, lint.linters_by_ft[vim.bo[buf].filetype] or {})
+	if #names > 0 then lint.try_lint(names) end
+end
+
+-- Editing a line removes its linter messages straight away; the next run puts
+-- back any that still apply.
+local function forget_edited_line(buf)
+	local row = vim.fn.line(".") - 1
+	for _, name in ipairs(lint.linters_by_ft[vim.bo[buf].filetype] or {}) do
+		local ns = lint.get_namespace(name)
+		local all = vim.diagnostic.get(buf, { namespace = ns })
+		local rest = vim.tbl_filter(function(d) return row < d.lnum or row > (d.end_lnum or d.lnum) end, all)
+		if #rest < #all then vim.diagnostic.set(ns, buf, rest) end
 	end
 end
 
 local group = vim.api.nvim_create_augroup("UserLint", { clear = true })
-vim.api.nvim_create_autocmd({ "BufReadPost", "InsertLeave" }, {
-	group = group,
-	callback = function(args) run_linters(args.buf, false) end,
-})
-vim.api.nvim_create_autocmd("BufWritePost", {
-	group = group,
-	callback = function(args) run_linters(args.buf, true) end,
-})
+local function on(events, callback)
+	vim.api.nvim_create_autocmd(events, { group = group, callback = function(args) callback(args.buf) end })
+end
 
--- Loaded on VeryLazy: lint whichever file is already open in the current buffer.
-run_linters(vim.api.nvim_get_current_buf(), false)
+-- CursorHold(I) is a pause of 'updatetime' (300 ms), in normal or insert mode.
+on({ "BufReadPost", "InsertLeave", "CursorHold", "CursorHoldI" }, function(buf) run(buf, false) end)
+on("BufWritePost", function(buf) run(buf, true) end)
+on({ "TextChanged", "TextChangedI" }, forget_edited_line)
+
+-- This file loads after the first paint, so lint what is already open.
+run(vim.api.nvim_get_current_buf(), false)
