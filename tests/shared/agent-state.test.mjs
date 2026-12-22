@@ -1,5 +1,5 @@
 // agent-state.sh and the tmux.conf pieces that read it: hook transitions, tab
-// icons, the top row and its cross-session agent counts, "done" clearing once
+// icons, the status line and its cross-session agent counts, "done" clearing once
 // seen, C-a a and the C-a g picker. Every test runs its own tmux server on a private socket with
 // a temporary HOME whose ~/.config/tmux links back to this repo, so the real
 // bindings and hooks are what is exercised.
@@ -164,7 +164,7 @@ test('each tab shows its most urgent agent, and nothing for a dead one', options
     assert.equal(dot(nova0), '');
 });
 
-test('the top row counts agents per state across every session', options, async t => {
+test('the status line counts agents per state across every session', options, async t => {
     // Arrange
     const { hook, tmux, panes: { nova0, nova1, vega0 } } = await server(t);
     const counts = () => tmux('display-message', '-p', '-t', 'nova', '#{E:@agent-counts}')
@@ -190,19 +190,18 @@ test('the top row counts agents per state across every session', options, async 
     assert.equal(counts(), '1 done');
 });
 
-test('the top row shows the session, its tabs and the agent counts', options, async t => {
+test('the status line shows the session, its tabs and the agent counts', options, async t => {
     // Arrange
     const { hook, attach, panes: { nova0, vega0 } } = await server(t);
     hook(vega0, 'blocked');
 
     // Act
     const client = await attach(nova0);
-    await waitUntil(() => client.screen().split('\n')[0].includes('blocked'), 'the top row to draw');
-    const [top] = client.screen().split('\n');
+    const bottom = () => client.screen().trimEnd().split('\n').at(-1);
+    await waitUntil(() => bottom().includes('blocked'), 'the status line to draw');
 
-    // Assert: on the first line, not the last, and with no pill caps left.
-    assert.match(top, /^ nova +1 claude .* 2 claude .* 1 blocked/u);
-    assert.doesNotMatch(top, /[\uE0B6\uE0B4]/);
+    // Assert
+    assert.match(bottom(), /^ nova +1 claude .* 2 claude .* 1 blocked/u);
 });
 
 test('watcher pills keep their % and palette colours when status-right expands them', options, async t => {
@@ -347,6 +346,29 @@ test('C-a g picks an agent with C-n/C-p and jumps to it on Enter', { ...options,
 
     // Assert
     assert.equal(client.at(), nova1);
+});
+
+test('the preview leaves out the pane you are in and the Claude text box', options, async t => {
+    // Arrange: panes that print a screen and wait, as the picker would find them.
+    const { tmux, panes: { nova0 } } = await server(t);
+    const rule = '─'.repeat(40);
+    const show = async (...lines) => {
+        const pane = tmux('new-window', '-d', '-P', '-F', '#{pane_id}', '-t', 'nova', `printf '%s\\n' ${lines.map(l => `'${l}'`).join(' ')}; cat`);
+        await waitUntil(() => tmux('capture-pane', '-p', '-t', pane).includes(lines.at(-1)), 'the pane to print');
+        return pane;
+    };
+    const preview = (pane, here) => tmux('run-shell', `${script} preview '${pane}' '${here}'`).replace(/\x1b\[[0-9;]*m/g, '');
+    const idle = await show('Tests pass.', '', rule, '❯ half a prompt', rule, '  Opus 5 · 12%');
+    const asking = await show('Update(a.txt)', rule, 'Do you want to proceed?', '❯ 1. Yes', '  2. No');
+
+    // Act + Assert: neither the box nor the blank lines around it.
+    assert.equal(preview(idle, nova0), 'Tests pass.');
+
+    // Act + Assert: a permission prompt is the point of looking.
+    assert.match(preview(asking, nova0), /Do you want to proceed\?\n❯ 1\. Yes\n {2}2\. No$/);
+
+    // Act + Assert
+    assert.equal(preview(idle, idle).trim(), 'You are in this one.');
 });
 
 test('C-a g finds a project with no agent by name and jumps to it', { ...options, skip: skip || noFzf }, async t => {

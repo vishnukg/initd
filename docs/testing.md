@@ -44,7 +44,7 @@ The individual files are organized as follows:
 | `shared/enterprise-quota.test.mjs` | Claude quota window selection |
 | `shared/status-publisher.test.mjs` | Rendering, publication and Git caching |
 | `shared/tmux-names.test.mjs` | `names.sh`: window emojis and space-themed session names, including the real tmux.conf hooks |
-| `shared/agent-state.test.mjs` | Agent hook transitions, tab dots, the top row and its cross-session agent counts, done-until-seen, `C-a a` and the `C-a g` picker, driven through real tmux clients |
+| `shared/agent-state.test.mjs` | Agent hook transitions, tab dots, the status line and its cross-session agent counts, the picker preview, done-until-seen, `C-a a` and the `C-a g` picker, driven through real tmux clients |
 | `shared/watcher-lifecycle.test.mjs` | Locks and real watcher takeover |
 | `linux/audio-ports.test.mjs` | Audio parsing and command-line behavior |
 | `macos/brewinstall.test.mjs` | Argument validation, Brewfile updates and failure handling |

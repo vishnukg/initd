@@ -6,6 +6,7 @@
 #   agent-state.sh next <client> <pane>         C-a a: oldest blocked agent
 #   agent-state.sh list                         table for the C-a g picker
 #   agent-state.sh pick                         C-a g: fzf over that table
+#   agent-state.sh preview <pane> <here>        what the picker shows of a pane
 #
 # State is two pane options, @agent-state and @agent-since (epoch seconds of the
 # last transition). Every reader also requires #{pane_current_command} to be
@@ -120,11 +121,38 @@ case "${1:-}" in
                         paint(muted, sprintf("%-6s", ago)), paint(fg, $5), paint(text, $6), paint(purple, $7), paint(muted, model)
                 }'
         ;;
+    preview)
+        # Not the pane you opened the picker from: that is already on screen.
+        if [ "$2" = "$3" ]; then
+            palette
+            printf '\033[38;2;%sm  You are in this one.\033[0m\n' "$(rgb "$c_muted")"
+            exit 0
+        fi
+        # The end of the pane, less Claude's text box: a rule, a ❯ line, another
+        # rule, and the status under it. A permission prompt has no such pair of
+        # rules, so a blocked agent still shows its question.
+        tmux capture-pane -ep -t "$2" | awk '
+            {
+                line[NR] = plain = $0
+                gsub(/\033\[[0-9;:]*m/, "", plain)
+                rule = index(plain, "──────────") == 1
+                if (after_rule && index(plain, "❯") == 1) { box = NR - 1; closed = 0 }
+                else if (rule && box) closed = 1
+                after_rule = rule
+                text[NR] = plain ~ /[^ ]/
+            }
+            END {
+                last = box && closed ? box - 1 : NR
+                while (last && !text[last]) last--
+                for (i = 1; i <= last; i++) print line[i]
+            }' | tail -n "${FZF_PREVIEW_LINES:-40}"
+        ;;
     pick)
         # No client argument: display-popup does not expand formats in its
         # command, so #{client_name} would arrive literally. Without -c,
         # switch-client picks the most recently active client - the one that
         # just pressed C-a g.
+        here=$(tmux display-message -p '#{pane_id}')
         palette
         # Selection is green on green-bg like the message bar, lines are the pane
         # border colour. tmux draws the outer border, so fzf draws none.
@@ -133,7 +161,7 @@ case "${1:-}" in
             --color="fg:$c_text,bg:-1,hl:$c_purple,fg+:$c_green,bg+:$c_green_bg,hl+:$c_purple,gutter:-1" \
             --color="query:$c_fg,prompt:$c_green,pointer:$c_green,info:$c_muted,spinner:$c_green" \
             --color="border:$c_border,separator:$c_border,preview-border:$c_border,label:$c_muted" \
-            --preview='tmux capture-pane -ep -t {1} | tail -n "$FZF_PREVIEW_LINES"' \
+            --preview="'$0' preview {1} '$here'" \
             --preview-window=down,65%,border-top | cut -f1)
         [ -n "$target" ] && tmux switch-client -t "$target"
         ;;

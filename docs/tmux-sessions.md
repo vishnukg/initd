@@ -19,7 +19,7 @@ tmux server (one per machine, invisible)
 - **Window** — a tab inside a session.
 - **Pane** — a split inside a window.
 
-The status line is the top row of the screen, in plain coloured text:
+The status line is the bottom row of the screen, in plain coloured text:
 
 ```
  initd   󰔟 1 claude 🚀   2 nvim 🔭      1 blocked   1 working   󰘬 main   󰚩 Opus 5.6 · 42% · 2h10m   󰁹 87%
@@ -131,7 +131,7 @@ Claude Code hooks (merged into `~/.claude/settings.json` by `shared/lib/claude-s
 | amber hourglass (`nf-md-timer_sand`) | **working** | prompt submitted, any tool finishing |
 | green check (`nf-md-check_bold`) | **done**: finished, not yet looked at | `Stop`, or ~60s idle after an Esc interrupt |
 
-"Done" means *unseen*: an agent that finishes in the pane you are looking at goes straight back to idle, and a check elsewhere clears as soon as you arrive at that pane (a `pane-focus-in` hook). The tabs only cover the current session, so the right of the top row counts agents in **every** session per state - e.g. `1 blocked   2 working   1 done` - in the same colours. States at zero are left out.
+"Done" means *unseen*: an agent that finishes in the pane you are looking at goes straight back to idle, and a check elsewhere clears as soon as you arrive at that pane (a `pane-focus-in` hook). The tabs only cover the current session, so the right of the status line counts agents in **every** session per state - e.g. `1 blocked   2 working   1 done` - in the same colours. States at zero are left out.
 
 | What | Keys |
 |---|---|
@@ -149,6 +149,8 @@ The picker is one table:
 ```
 
 Agents come first: blocked, working, done, idle, and within each the one that has been in that state longest. Antigravity has no hooks to report a state, so it shows `-`. Sessions with no agent follow, so any project is one `C-a g` away. Typing filters on every column, branch included.
+
+The preview shows the end of the selected pane, without Claude's text box, so what the agent last said or is asking is what you see. The pane you are already in is not previewed.
 
 ---
 
@@ -252,16 +254,16 @@ tmux copy mode lets you scroll and copy from the terminal buffer — works every
 
 ## Practice exercises
 
-1. Open a new terminal → Fish attaches to a detached session or creates one with a space-themed name. Note its name at the left of the top row.
+1. Open a new terminal → Fish attaches to a detached session or creates one with a space-themed name. Note its name at the left of the status line.
 2. Create a second session: `tmux new-session -s scratch`
 3. Open the picker: `C-a s` — you should see both sessions. Switch between them.
-4. Rename: `C-a $`, type `work`, Enter. Watch the top row update.
+4. Rename: `C-a $`, type `work`, Enter. Watch the status line update.
 5. Detach: `C-a d`. Open a new terminal — Fish reattaches to the most recently used detached session.
 6. Clean up: `tmux kill-session -t work`.
 
 ## Agent status
 
-The right of the top row shows the model and quota of the agent in the focused pane.
+The right of the status line shows the model and quota of the agent in the focused pane.
 The agent's status-line hook leaves them on its own pane as a tmux option
 (`@initd-agent-data`), with the agent's process id. The watcher reads those
 options once a second along with the pane list, works out the time left, and sets

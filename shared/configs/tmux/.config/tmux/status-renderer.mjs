@@ -17,7 +17,7 @@ function clean(value) {
     return String(value).replace(/[\x00-\x1f\x7f#]/g, '').slice(0, 140);
 }
 
-// One item of the top row: an icon in its colour, then the value. The leading
+// One item of the status line: an icon in its colour, then the value. The leading
 // spaces are the gap to the item before. status-right expands the pills (#{E:...}) so the palette references resolve,
 // and that expansion also runs strftime: a bare '%' is consumed ("89%" renders
 // "89"), so it is doubled here - not in clean(), which also feeds Claude's own
