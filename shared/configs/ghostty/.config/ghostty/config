@@ -1,100 +1,54 @@
-# --- Core Settings ---
-# Bytes, not lines (10MB; allocated lazily, ~tens of thousands of lines). The
-# old value of 10000 was only ~10KB. 1.4 renamed this from scrollback-limit and
-# raised the default to 50MB; 10MB stays because every dev box window runs the
-# box's tmux, which keeps its own history, so Ghostty's barely fills.
-scrollback-limit-bytes = 10000000
+# Ghostty: the dev box terminal on personal machines (dev-box.conf, included at
+# the end), and a spare local one elsewhere. Looks the same as kitty; change
+# fonts and colours in both. Background: docs/terminals.md.
+#
+# No split or tab shortcuts: tmux does that, and its panes outlive the terminal.
+
+# --- Windows ---
+confirm-close-surface = false
 window-padding-x = 0
 window-padding-y = 0
-confirm-close-surface = false
+window-colorspace = display-p3
+resize-overlay = never
+# tmux keeps the real history. In bytes.
+scrollback-limit-bytes = 10000000
+# A fixed title also ignores the ones programs set.
+title = "👻"
+macos-option-as-alt = true
+gtk-titlebar = false
+# One process per window: a shared one never gives back a closed window's memory.
+gtk-single-instance = false
+
+# --- Cursor and bell ---
 shell-integration = fish
 shell-integration-features = no-cursor
-
-bell-features = no-system,no-audio,no-attention,no-title,no-border
-cursor-style = block
 cursor-style-blink = false
 cursor-color = #ffffff
 cursor-text = #141414
-# No cursor trail (kitty, local, has one). Ghostty is the dev box terminal:
-# every keystroke is echoed from Sydney (~19 ms, measured 2026-11-20), and a
-# trail animating the cursor to its new cell on top of that made it visibly
-# arrive late. Linux dropped it first (2026-11-09): a custom shader redraws
-# every frame, which at 4K saturated that laptop's iGPU. The shader is still
-# in shaders/cursor-trail.glsl: `custom-shader = shaders/cursor-trail.glsl`.
+# No cursor trail: over SSH it made typing look late. shaders/cursor-trail.glsl
+# is kept; `custom-shader = shaders/cursor-trail.glsl` turns it on.
+bell-features = no-system,no-audio,no-attention,no-title,no-border
 
-macos-titlebar-style = transparent
-# Just the ghost as the title. A fixed title also makes Ghostty ignore the ones
-# programs set (tmux's "#S · #W", nvim). An emoji, not a Nerd Font glyph: the
-# titlebar draws in the system font, which has no Private Use Area icons.
-title = "👻"
-# Make Option behave as terminal Alt on every keyboard layout so Neovim's
-# Alt-arrow resize mappings and other Meta bindings match Linux.
-macos-option-as-alt = true
-# Disable GTK titlebar on Linux (macOS uses its own titlebar system)
-gtk-titlebar = false
-# Linux: one process per window. A single-instance Ghostty never hands back
-# what a closed window used - still true on 1.4 (~3.5 MB per window, 260 MB held
-# with none open) - while a process of its own frees everything on exit. The
-# default `detect` would go single-instance for launches without a tty (the
-# Hyprland keybind, scripts). This setting cannot beat the packaged desktop
-# entry's `--gtk-single-instance=true` flag or its D-Bus activation, so
-# linux/scripts/ghostty-launcher.mjs shadows that entry for rofi launches.
-gtk-single-instance = false
-window-colorspace = display-p3
-resize-overlay = never
-
-# --- Background & Opacity ---
-background = #000000
-# Opaque on both platforms, as kitty is. Linux went first
-# (2026-11-09, the blur composite behind every echoed keystroke lagged SSH
-# typing on its iGPU); macOS followed on 2026-11-20, from 0.58.
-background-opacity = 1
-background-blur = false
-
-# --- Fonts ---
-# The same face, size and ligatures as kitty (Berkeley Mono 16, see kitty.conf's
-# font block for the licensing, sync and fontconfig details). Ghostty is the dev
-# box terminal and kitty the local one; they differ in what they connect to, not
-# in how text looks. A machine without the private font falls back to the
-# platform default - run shared/lib/fonts.sh after `gh auth login`.
-#
-# Ghostty lists ONE "Berkeley Mono" family with every weight as a style,
-# obliques included (`ghostty +list-fonts`), so plain style names reach all four
-# faces on macOS - unlike kitty, which needs postscript_name= because CoreText
-# hands it the obliques as a separate family. On Linux, fontconfig merges the
-# names the same way; linux/configs/fontconfig/fonts.conf's spacing=100 rule
-# applies to Ghostty's lookups as much as kitty's. `+show-face` prints only the
-# typographic family, identical for every face, so it cannot confirm the
-# oblique was picked - check by eye: printf '\e[3mitalic \e[1mbold italic\e[0m'.
+# --- Font ---
+# Berkeley Mono is licensed: shared/lib/fonts.sh fetches it.
 font-family = "Berkeley Mono"
 font-style = Regular
 font-style-bold = Bold
 font-style-italic = Oblique
 font-style-bold-italic = Bold Oblique
 font-size = 16
-# macOS stem darkening, Ghostty's equivalent of kitty's text_composition_strategy
-# platform (macos.conf). Off, the same face drew visibly thinner than kitty's.
-# A no-op on Linux.
+# These three match kitty's weight and cell size on a Mac.
 font-thicken = true
-# kitty rounds its cell UP to whole pixels; Ghostty rounds to nearest. Same 16pt
-# glyphs, but measured through tmux's client_cell_* on a Retina Mac kitty's cell
-# was 20x39 px and Ghostty's 19x38 - tighter tracking and line spacing that
-# reads as smaller text. One pixel each way puts Ghostty on kitty's grid.
 adjust-cell-width = 1
 adjust-cell-height = 1
-# Berkeley carries no Nerd Font icons. Send the Private Use Area to Symbols Nerd
-# Font, as kitty's symbol_map does, rather than leaving it to fallback discovery
-# (which finds the same font today - this pins it). Powerline separators
-# U+E0B0-U+E0D4 are drawn by Ghostty's internal sprites either way.
+# It has no icons, so those come from Symbols Nerd Font.
 font-codepoint-map = U+E000-U+F8FF,U+F0000-U+FFFFD,U+100000-U+10FFFD=Symbols Nerd Font
-# Ligatures stay ON, as in kitty: Berkeley's GSUB holds them under calt, which
-# Ghostty enables by default, so no font-feature lines are needed.
 
-# --- Theme: VSCode Dark ---
+# --- Colours: VSCode Dark on black ---
+background = #000000
 foreground = #cccccc
 selection-foreground = #cccccc
 selection-background = #264f78
-
 palette = 0=#000000
 palette = 1=#f14c4c
 palette = 2=#23d18b
@@ -112,49 +66,17 @@ palette = 13=#bc3fbc
 palette = 14=#11a8cd
 palette = 15=#e5e5e5
 
-# --- Windows ---
-# No split or tab bindings by design. tmux owns that layer — C-a b/v to split,
-# C-a h/j/k/l to move, C-a e to resize, C-a z to zoom, C-a c and Tab for windows
-# — and tmux panes survive the terminal dying, which terminal-native splits do
-# not. Kept in sync with shared/configs/kitty/.config/kitty/kitty.conf.
-window-inherit-working-directory = true
-
-# --- Keyboard Shortcuts ---
-# Only what tmux cannot do. Note SUPER is claimed by Hyprland on Linux, so these
-# fire on macOS (super = Cmd) and are inert on Linux.
-
-# Opacity preset
-keybind = super+shift+o=toggle_background_opacity
-
-# New window — the compositor's and macOS's job, not tmux's.
+# --- Shortcuts ---
+# On Linux, Hyprland takes the super ones first.
 keybind = super+enter=new_window
 keybind = ctrl+enter=unbind
-
-# Closing a window is deliberate-only; tmux holds the session either way.
 keybind = super+w=ignore
-
-# Home/End escape sequences, not ^A/^E: ^A is the tmux prefix, which would
-# swallow the keypress instead of moving the cursor.
+# Home and End. Not ctrl+a and ctrl+e: ctrl+a is the tmux prefix.
 keybind = super+arrow_left=text:\x1b[H
 keybind = super+arrow_right=text:\x1b[F
 
-# --- Linux-only Overrides ---
-# `?` marks the include optional, so this is a no-op on macOS, where nothing
-# creates the file. On Linux, linux/setup.sh symlinks linux/configs/ghostty/
-# linux.conf into place beside this file; it resets adjust-cell-width.
-#
-# Ghostty has no equivalent of kitty's `include ${KITTY_OS}.conf` — config-file
-# does no variable expansion — so the platform script places the file rather
-# than this line selecting it. Most OS-specific settings need none of that:
-# macos-* and gtk-* options are silently inert on the wrong platform and live
-# above. Only a value that differs per platform has to be split out.
-#
-# The path is relative to this file, and this must stay LAST because later
-# values win. Gitignored — see .gitignore.
+# --- Last, so these override anything above. `?` skips a missing file. ---
+# Linked by linux/setup.sh, on Linux only.
 config-file = ?linux.conf
-
-# Personal machines: Ghostty is the dev box terminal (ssh dev in a reconnect
-# loop, see dev-box.conf). The file is linked there alone; the `?` makes it a
-# no-op everywhere else. It sits outside ~/.config/ghostty so the link never
-# lands inside this repo dir.
+# Linked on personal machines only: every window is the dev box.
 config-file = ?~/.config/ghostty-dev-box.conf

@@ -45,6 +45,11 @@ personal laptops. Work machines are deliberately left out.
   run the same font (Berkeley Mono 16); the blue tmux pill marks the box. A
   connection dropped across sleep reconnects in place; a clean detach or
   last-window exit closes the window while the box's tmux keeps the session.
+  The wait doubles from 1 s to 30 s, because `ssh` also gives up this way when
+  you are offline or dismiss 1Password, and a retry every second would keep
+  asking. Before each retry the loop turns off mouse tracking and similar modes
+  that the dropped tmux left on; otherwise moving the mouse prints junk like
+  `^[[<35;40;12M`. `C-c` during the wait closes the window.
 - **One tmux:** Ghostty runs `ssh dev` without starting fish, so the
   laptop's tmux never starts in it. Typing `ssh dev`
   inside the local tmux nests two tmuxes on the same `C-a` prefix instead.

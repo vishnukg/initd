@@ -225,26 +225,10 @@ hl.bind("Print",                hl.dsp.exec_cmd("~/.config/screenshot.mjs full")
 hl.bind(mod .. " + SHIFT + s",  hl.dsp.exec_cmd("~/.config/screenshot.mjs region"))
 
 -- ── Apps ──────────────────────────────────────────────────────────────────────
--- kitty is the default, local terminal; Ghostty (SUPER+t below) is the dev box
--- terminal on personal machines. kitty as the default is a memory decision,
--- not a taste one: Ghostty 1.3.1 leaks on window *lifecycle* (upstream #9433 /
--- #9786 / #10244 / #10269) — 69 → 204 MB across ~5 open/close cycles, held with zero
--- windows open, ~1 GB over a day of real use. kitty's fresh window peaked at
--- 162 MB on the same payload and gave all of it back on exit. Cold start
--- agrees: kitty ~223ms against Ghostty's ~680ms, which no Ghostty config knob
--- moves.
---
--- NEITHER is launched single-instance (`kitty --single-instance` /
--- `ghostty --gtk-single-instance`), and no Ghostty server is enabled. One
--- process owning every window is exactly what turns that leak into a
--- session-wide problem; separate processes hand the memory back on close.
---
--- No opacity flags on either: both terminals are opaque in their shared
--- configs, and anything Linux-only lives in a tracked per-OS config file
--- (kitty's linux.conf via `include ${KITTY_OS}.conf`; Ghostty's via the
--- linux.conf link linux/setup.sh places next to the shared config), so every
--- launcher agrees — these binds, rofi, .desktop entries, docker-menu.mjs. A
--- flag would only reach windows opened by that one keybind.
+-- kitty is the local terminal, Ghostty the dev box one. No flags on either:
+-- a flag reaches only the windows opened by its own bind, and sharing one
+-- process between windows makes Ghostty's memory leak permanent. Details and
+-- measurements: docs/terminals.md.
 hl.bind(mod .. " + Return", hl.dsp.exec_cmd("kitty"))
 hl.bind(mod .. " + t", hl.dsp.exec_cmd("ghostty"))
 -- The browser follows the system default (xdg-settings, set to Firefox by

@@ -87,6 +87,7 @@ async function server(t) {
                     }
                 },
                 at: () => tmux('list-clients', '-F', '#{pane_id}'),
+                screen: () => execFileSync('tmux', ['-S', outer, 'capture-pane', '-p'], { encoding: 'utf8', env }),
             };
         },
     };
@@ -288,7 +289,7 @@ test('C-a g picks an agent with C-n/C-p and jumps to it on Enter', { ...options,
 
     // Act: rows are blocked, working, done; C-n C-n C-p lands on working.
     await client.type('C-a', 'g');
-    await delay(800);
+    await waitUntil(() => client.screen().includes('❯'), 'the picker to open');
     await client.type('C-n', 'C-n', 'C-p', 'Enter');
     await waitUntil(() => client.at() !== shell, 'the jump out of the picker');
 
@@ -297,7 +298,7 @@ test('C-a g picks an agent with C-n/C-p and jumps to it on Enter', { ...options,
 
     // Act: from the top, Enter takes the longest-blocked agent.
     await client.type('C-a', 'g');
-    await delay(800);
+    await waitUntil(() => client.screen().includes('❯'), 'the picker to open');
     await client.type('Enter');
     await waitUntil(() => client.at() === nova1, 'the jump to the blocked agent');
 

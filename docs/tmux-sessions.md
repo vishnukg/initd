@@ -274,3 +274,40 @@ The watcher exits when its source or renderer changes so tmux starts the
 updated version using the same status-job command.
 
 For an implementation tour, see [JavaScript in initd](javascript.md).
+
+---
+
+## Why tmux.conf is set up this way
+
+- **`status-interval 1`**: tab names show the running program, which tmux reads
+  again only when it redraws the status line.
+- **`sync` in `terminal-features`**: kitty and Ghostty can draw a frame whole but
+  do not say so in terminfo. Without it, full-screen programs such as Claude
+  Code tear and flicker.
+- **Numbered `terminal-features[100]` entries**: appending with `-a` would add a
+  duplicate on every reload.
+- **`window-status-current-style default`**: tmux 3.8 underlines the current tab
+  otherwise.
+- **`popup-style` black**: tmux 3.8 draws popups dark grey otherwise.
+- **`C-a g`** replaces tmux 3.8's "move floating pane" keys.
+- **The cloud on the dev box** is decided by host name (`*.exe.xyz`), because
+  exe.dev's SSH proxy does not set `SSH_CONNECTION`.
+- **`WheelUpPane`** is tmux's default, written out. A custom version once left out
+  the check for full-screen programs, and scrolling in `less` opened copy mode.
+- **Styles in the agent formats are one per `#[]`**, because a comma inside
+  `#{?...}` ends the branch.
+
+### The watcher
+
+The last item in `status-right` starts `tmux.mjs watch`. It prints nothing; it
+sets the `@initd-*` options that the pills read.
+
+- tmux starts one per attached terminal. They pick one to do the work through a
+  lock file, and the others wait to take over.
+- It restarts itself when its code changes.
+- `refresh-client -S` must not be added. It reruns every job in the status line,
+  so the watcher was replaced each second and lost its caches.
+- `--max-semi-space-size=1` caps memory that Node would otherwise keep: 70 MB
+  instead of 165 MB.
+- Its `PATH` names mise's shims, because node comes only from mise and kitty
+  starts tmux without a login shell. Without it the pills silently vanish.
