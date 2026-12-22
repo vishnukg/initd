@@ -201,7 +201,7 @@ test('the status line shows the session, its tabs and the agent counts', options
     await waitUntil(() => bottom().includes('blocked'), 'the status line to draw');
 
     // Assert
-    assert.match(bottom(), /^ nova +1 claude .* 2 claude .* 1 blocked/u);
+    assert.match(bottom(), /^ nova .*1:claude:\S+ .*2:claude:\S+ .* 1 blocked/u);
 });
 
 test('watcher pills keep their % and palette colours when status-right expands them', options, async t => {

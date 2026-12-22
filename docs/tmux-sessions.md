@@ -22,7 +22,7 @@ tmux server (one per machine, invisible)
 The status line is the bottom row of the screen, in plain coloured text:
 
 ```
- initd   󰔟 1 claude 🚀   2 nvim 🔭      1 blocked   1 working   󰘬 main   󰚩 Opus 5.6 · 42% · 2h10m   󰁹 87%
+ initd    󰔟 1:claude:initd:🚀    2:nvim:initd:🔭       1 blocked   1 working   󰘬 main   󰚩 Opus 5.6 · 42% · 2h10m   󰁹 87%
 ```
 
 On the left, the session name in purple (blue with the host name on the dev box)
@@ -30,8 +30,8 @@ and the window tabs. On the right, how many agents are blocked, working and done
 the active pane's git branch (only inside a repository), the active agent's model
 and quota, and the battery.
 
-Window tabs show the index, command (or custom window name) and a randomly
-assigned emoji. Directories are in the `C-a g` picker. The current 20-icon pool is:
+Window tabs show the index, command (or custom window name), directory basename,
+and a randomly assigned emoji. The current 20-icon pool is:
 
 - Science: 🧬 🧪 ⚗️ 🔬 🔭
 - Maths and puzzles: 📐 🧩 ♾️ 🎲
