@@ -1,6 +1,10 @@
 local lint = require("lint")
 local vendored = require("user.vendored")
 
+-- eslint_d exits with this Neovim, or after 15 idle minutes.
+vim.env.ESLINT_D_PPID = vim.fn.getpid()
+vim.env.ESLINT_D_IDLE = 15
+
 lint.linters_by_ft = {
 	go = { "golangcilint" },
 	yaml = { "yamllint" },
