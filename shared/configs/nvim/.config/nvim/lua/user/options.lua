@@ -66,6 +66,24 @@ vim.api.nvim_create_autocmd("FileChangedShellPost", {
 	end,
 })
 
+vim.api.nvim_create_autocmd({ "TextYankPost", "TextPutPost" }, {
+	group = vim.api.nvim_create_augroup("YankPutFlash", { clear = true }),
+	callback = function() vim.hl.hl_op({ higroup = "Visual" }) end,
+})
+
+vim.api.nvim_create_autocmd("VimLeavePre", {
+	group = vim.api.nvim_create_augroup("ShadaRetry", { clear = true }),
+	callback = function()
+		if vim.o.shadafile == "NONE" then return end
+		for _ = 1, 5 do
+			if pcall(vim.cmd.wshada) then
+				vim.o.shadafile = "NONE"
+				return
+			end
+		end
+	end,
+})
+
 for k, v in pairs(options) do
 	vim.opt[k] = v
 end

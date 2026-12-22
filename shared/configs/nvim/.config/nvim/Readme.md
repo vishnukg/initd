@@ -27,12 +27,17 @@ A personal Neovim configuration built on [lazy.nvim](https://github.com/folke/la
 ~/.config/nvim/
 ├── init.lua                  # Entry point — loads bootstrap then user config
 ├── after/lsp/                # Per-server LSP overrides (merged over nvim-lspconfig)
+│   ├── lua_ls.lua
+│   ├── terraformls.lua
+│   └── ...
+├── snippets/                 # Local snippets, loaded by blink.cmp
+├── syntax/bru.vim            # Highlighting for .bru files (no Treesitter parser)
 └── lua/
     ├── bootstrap.lua         # Pre-plugin globals (leader keys, providers, netrw)
     │                         # ⚠️  Must load before lazy.nvim initialises
     └── user/
         ├── init.lua          # Loads all modules in order
-        ├── options.lua       # Neovim options (tabstop, scrolloff, etc.)
+        ├── options.lua       # Neovim options, auto-reload, yank/put flash, ShaDa retry
         ├── keymaps.lua       # Global keymaps
         ├── plugins.lua       # lazy.nvim plugin specs
         ├── colorscheme.lua   # Theme setup
@@ -54,9 +59,6 @@ A personal Neovim configuration built on [lazy.nvim](https://github.com/folke/la
             ├── init.lua      # Wires up handlers and servers
             ├── servers.lua   # vim.lsp.config("*", …) + vim.lsp.enable
             └── handlers.lua  # LspAttach, diagnostics, LSP keymaps
-                ├── lua_ls.lua
-                ├── terraformls.lua
-                └── ...
 ```
 
 **Load order in `init.lua`:**
@@ -81,7 +83,7 @@ This Neovim config is managed by the `initd` repo and linked into `~/.config/nvi
 
 | Tool | Purpose | Provisioned by |
 |------|---------|----------------|
-| [Neovim](https://neovim.io/) v0.12+ | The editor | `mise/config.toml` |
+| [Neovim](https://neovim.io/) v0.13+ | The editor | `mise/config.toml` |
 | [tree-sitter CLI](https://github.com/tree-sitter/tree-sitter) v0.26.1+ | Compiles syntax parsers | `mise/config.toml` |
 | [ripgrep](https://github.com/BurntSushi/ripgrep) | fzf-lua live grep | `mise/config.toml` |
 | [fd](https://github.com/sharkdp/fd) | Fast file search for fzf-lua | `mise/config.toml` |
@@ -128,12 +130,12 @@ Four separate systems collaborate to give you IDE features. Each one has a disti
         │               │                  │
         ▼               ▼                  ▼
 ┌───────────────┐ ┌──────────────┐ ┌──────────────────┐
-│  Treesitter   │ │     LSP      │ │     None-ls      │
-│               │ │              │ │                  │
-│ Syntax        │ │ Diagnostics  │ │ Formatting       │
-│ highlighting  │ │ Completions  │ │ Extra linting    │
-│ Code folding  │ │ Go-to-def    │ │ (runs external   │
-│ Indentation   │ │ Rename       │ │                  │
+│  Treesitter   │ │     LSP      │ │ conform.nvim +   │
+│               │ │              │ │ nvim-lint        │
+│ Syntax        │ │ Diagnostics  │ │                  │
+│ highlighting  │ │ Completions  │ │ Formatting       │
+│ Code folding  │ │ Go-to-def    │ │ Extra linting    │
+│ Indentation   │ │ Rename       │ │ (external CLIs)  │
 └───────────────┘ └──────┬───────┘ └────────┬─────────┘
                          │                  │
                          └────────┬─────────┘
@@ -160,6 +162,8 @@ Treesitter **parses your code into a syntax tree**. This is fundamentally differ
 - Indentation (for most languages)
 
 Treesitter parsers are compiled native libraries. The `tree-sitter-cli` binary is required to build them. A parser is auto-installed the first time its supported filetype is opened; bundled Neovim parsers are reused directly.
+
+For the file given on the command line, the text is drawn first and Treesitter attaches right after. Compiling a language's highlight queries takes up to ~90 ms (TSX, C#, TypeScript), and used to hold up the first paint; Neovim's built-in syntax colours the text until Treesitter takes over. Files over 512 KiB keep the built-in syntax and skip Treesitter.
 
 The current nvim-treesitter main branch is loaded eagerly (`lazy = false`), as required by the plugin. Test runners, coverage, and Go helpers remain command/module-loaded and do not add work when an ordinary code file opens.
 
@@ -223,6 +227,8 @@ The Language Server Protocol (LSP) is a standard that allows editors to talk to 
 `lua/user/lsp/servers.lua` sets shared capabilities with `vim.lsp.config("*", ...)` and enables the server list via `vim.lsp.enable(lsp_servers)`. Per-server overrides in `after/lsp/<server>.lua` merge automatically on top of `nvim-lspconfig`'s base definitions. Server binaries are resolved from `PATH`. Fish adds mise shims for every shell and activates mise before the first interactive command, placing selected tool binaries ahead of the shims.
 
 **What LSP provides:** completions, diagnostics, go-to-definition, hover docs, find references, rename, code actions, inlay hints.
+
+**How diagnostics are shown:** a short message at the end of each affected line, and the full text underneath the line the cursor is on, wrapped to the window (`virtual_lines` with `overflow = "wrap"`). `gl` opens the same text in a float.
 
 ---
 
@@ -388,6 +394,8 @@ LSP servers, formatters, and linters are installed/updated outside Neovim:
 | `<A-Arrow>` | Resize the current window |
 | `<leader>sp` | Search and replace with grug-far |
 | `<leader>sw` | Search and replace the word under the cursor |
+
+Yanked and put text flashes briefly in the selection colour, so you can see what `y` or `p` covered.
 
 ### Git
 

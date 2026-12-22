@@ -169,6 +169,7 @@ M.setup = function()
 		},
 		virtual_lines = {
 			current_line = true,
+			overflow = "wrap",
 		},
 		signs = {
 			text = {

@@ -81,6 +81,14 @@ vim.api.nvim_create_autocmd("FileType", {
 		local language = vim.treesitter.language.get_lang(filetype)
 		if not language then return end
 
+		if vim.v.vim_did_enter == 0 then
+			vim.schedule(function()
+				try_attach(buf, language)
+				vim.cmd.redraw()
+			end)
+			return
+		end
+
 		try_attach(buf, language)
 	end,
 })
