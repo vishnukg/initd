@@ -89,14 +89,14 @@ return require("lazy").setup({
 
 	-- ── Terminal ──────────────────────────────────────────────────────────────
 	{
-		"akinsho/toggleterm.nvim",
+		"folke/snacks.nvim",
 		keys = {
-			{ [[<c-\>]], desc = "Toggle floating terminal" },
-			{ "<leader>tv", desc = "Toggle vertical terminal" },
-			{ "<leader>th", desc = "Toggle horizontal terminal" },
-			{ "<leader>gt", desc = "Toggle lazygit" },
+			{ [[<c-\>]], function() require("user.terminal").float() end, mode = { "n", "i" }, desc = "Toggle floating terminal" },
+			{ "<leader>tv", function() require("user.terminal").vertical() end, desc = "Toggle vertical terminal" },
+			{ "<leader>th", function() require("user.terminal").horizontal() end, desc = "Toggle horizontal terminal" },
+			{ "<leader>gt", function() require("user.terminal").lazygit() end, desc = "Toggle lazygit" },
 		},
-		config = function() require("user.toggleterm") end,
+		config = function() require("user.terminal") end,
 	},
 
 	-- ── Git ───────────────────────────────────────────────────────────────────
@@ -229,20 +229,6 @@ return require("lazy").setup({
 			"Coverage", "CoverageLoad", "CoverageLoadLcov", "CoverageShow",
 			"CoverageHide", "CoverageToggle", "CoverageClear", "CoverageSummary",
 		},
-	},
-
-	-- Go: struct tags, if-err, impl
-	{
-		"olexsmir/gopher.nvim",
-		cmd = {
-			"GopherLog", "GoIfErr", "GoCmt", "GoImpl", "GoInstallDeps",
-			"GoInstallDepsSync", "GoTagAdd", "GoTagRm", "GoTagClear",
-			"GoJson", "GoTestAdd", "GoTestsAll", "GoTestsExp", "GoMod",
-			"GoGet", "GoWork", "GoGenerate",
-		},
-		-- Its helper binaries (gomodifytags, impl, iferr, gotests, json2go) are
-		-- mise tools, like every other nvim dependency — no :GoInstallDeps build step.
-		config = function() require("user.gopher") end,
 	},
 
 	-- Surround — manipulate surrounding characters (ys, cs, ds)

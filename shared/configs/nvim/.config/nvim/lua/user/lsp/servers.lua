@@ -11,7 +11,7 @@ local lsp_servers = {
 	"jsonls",
 	"gopls",
 	"yamlls",
-	"emmet_ls",
+	"emmet_language_server",
 	"taplo",
 	"terraformls",
 	"roslyn_ls",

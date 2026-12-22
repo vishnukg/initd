@@ -126,21 +126,6 @@ map("n", "<leader>cvs", "<cmd>CoverageSummary<CR>", d("Coverage: summary"))
 map("n", "<leader>hcv", "<cmd>CoverageHide<CR>",    d("Coverage: hide"))
 map("n", "<leader>ccv", "<cmd>CoverageClear<CR>",   d("Coverage: clear"))
 
--- ── Go (gopher.nvim) ──────────────────────────────────────────────────────────
-map("n", "<leader>gaj", "<cmd>GoTagAdd json<CR>", d("Go: add json tag"))
-map("n", "<leader>gay", "<cmd>GoTagAdd yaml<CR>", d("Go: add yaml tag"))
-map("n", "<leader>gax", "<cmd>GoTagAdd xml<CR>",  d("Go: add xml tag"))
-map("n", "<leader>gae", "<cmd>GoTagAdd env<CR>",  d("Go: add env tag"))
-map("n", "<leader>gad", "<cmd>GoTagAdd db<CR>",   d("Go: add db tag"))
-map("n", "<leader>grj", "<cmd>GoTagRm json<CR>",  d("Go: remove json tag"))
-map("n", "<leader>gry", "<cmd>GoTagRm yaml<CR>",  d("Go: remove yaml tag"))
-map("n", "<leader>grx", "<cmd>GoTagRm xml<CR>",   d("Go: remove xml tag"))
-map("n", "<leader>gre", "<cmd>GoTagRm env<CR>",   d("Go: remove env tag"))
-map("n", "<leader>grd", "<cmd>GoTagRm db<CR>",    d("Go: remove db tag"))
--- Code generation
-map("n", "<leader>gie", "<cmd>GoIfErr<CR>",  d("Go: add if-err block"))
-map("n", "<leader>gim", "<cmd>GoImpl<CR>",   d("Go: implement interface"))
-
 -- ── Folding ───────────────────────────────────────────────────────────────────
 -- z prefix (mirrors vim's native z* fold commands); lowercase = at cursor,
 -- uppercase = all / recursive. Keeps <leader>f* free for find/format.

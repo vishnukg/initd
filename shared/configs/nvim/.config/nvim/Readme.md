@@ -48,13 +48,12 @@ A personal Neovim configuration built on [lazy.nvim](https://github.com/folke/la
         ├── fzf.lua           # fzf-lua setup
         ├── gitsigns.lua      # Git decorations
         ├── fidget.lua        # LSP progress notifications
-        ├── toggleterm.lua    # Integrated terminal
+        ├── terminal.lua      # Terminals and lazygit (snacks.nvim)
         ├── autopairs.lua     # Automatic bracket/quote pairs
         ├── conform.lua       # Formatting (conform.nvim + LSP fallback)
         ├── lint.lua          # Linting (nvim-lint)
         ├── neotest.lua       # Test runner adapters
         ├── coverage.lua      # Coverage overlays
-        ├── gopher.lua        # Go struct/code-generation helpers
         └── lsp/
             ├── init.lua      # Wires up handlers and servers
             ├── servers.lua   # vim.lsp.config("*", …) + vim.lsp.enable
@@ -295,8 +294,8 @@ All listed LSPs, formatters, and linters are installed by `mise install` during 
 | **Go** | gopls | goimports | gopls staticcheck + golangci-lint⁵ | neotest-golang |
 | **TypeScript / JavaScript** | tsc (TS7 built-in LSP) | prettierd⁴ or tsc fallback | eslint_d¹ | neotest-jest / neotest-vitest² |
 | **JSON** | jsonls | prettierd⁴ or jsonls fallback | — | — |
-| **HTML** | html + emmet_ls | prettierd⁴ or html fallback | — | — |
-| **CSS / SCSS** | emmet_ls | prettierd⁴ | stylelint¹ | — |
+| **HTML** | html + emmet_language_server | prettierd⁴ or html fallback | — | — |
+| **CSS / SCSS** | emmet_language_server | prettierd⁴ | stylelint¹ | — |
 | **YAML** | yamlls | yamlfmt | yamllint | — |
 | **Bash** | bashls | — | — | — |
 | **TOML** | taplo | taplo | — | — |
@@ -437,22 +436,30 @@ Neotest and all adapters load only when one of these mappings is first used.
 
 | Key | Action |
 |-----|--------|
-| `<C-\>` | Toggle the floating terminal |
+| `<C-\>` | Toggle the floating terminal; also hides lazygit and the split terminals |
 | `<leader>tv` / `<leader>th` | Toggle a vertical / horizontal terminal |
 | `<leader>gt` | Toggle lazygit |
-| `<Esc>` or `jk` | Leave terminal-input mode |
+| `<Esc>` or `jk` | Leave terminal-input mode (in lazygit both go to lazygit) |
 
-### Coverage and Go helpers
+### Coverage
 
 | Key | Action |
 |-----|--------|
 | `gcv` | Load and display coverage |
 | `<leader>cvs` / `<leader>hcv` / `<leader>ccv` | Summarize / hide / clear coverage |
-| `<leader>ga{j,y,x,e,d}` | Add JSON/YAML/XML/env/db Go struct tags |
-| `<leader>gr{j,y,x,e,d}` | Remove those Go struct tags |
-| `<leader>gie` / `<leader>gim` | Add an if-error block / implement an interface |
 
-Coverage and Gopher are command-loaded on first use. Gopher's helper binaries are installed by `mise` (`mise/config.toml`), not while opening a Go file.
+Coverage is command-loaded on first use.
+
+### Go code generation
+
+These come from gopls code actions, so they need no plugin or helper tools.
+
+| Key | Action |
+|-----|--------|
+| `gra` on a struct | Add or remove JSON struct tags |
+| `gra` on a missing-method error | Declare the missing interface methods |
+| `gra` on a function | Add a test for it |
+| `ifen` + completion | Insert an `if err != nil` block (snippet) |
 
 ---
 

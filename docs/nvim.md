@@ -425,7 +425,7 @@ end, { noremap = true, silent = true, desc = "FZF: find files" })
 
 -- Lua function
 vim.keymap.set("n", "<leader>gt", function()
-    require("user.toggleterm").toggle_lazygit()
+    require("user.terminal").lazygit()
 end, { desc = "Toggle lazygit" })
 
 -- Buffer-local (only active in one buffer)
@@ -561,12 +561,11 @@ nvim/.config/nvim/
         ├── nvimtree.lua    ← file explorer
         ├── lualine.lua     ← status line
         ├── gitsigns.lua    ← git gutter signs
-        ├── toggleterm.lua  ← floating terminal + lazygit
+        ├── terminal.lua    ← terminals + lazygit (snacks.nvim)
         ├── fzf.lua         ← fuzzy finder
         ├── fidget.lua      ← LSP progress notifications
         ├── neotest.lua     ← test runner adapters
         ├── coverage.lua    ← test coverage overlays
-        ├── gopher.lua      ← Go struct/code-generation helpers
         └── autopairs.lua   ← auto-close brackets/quotes
 ```
 
@@ -724,7 +723,7 @@ Why each event:
 | `FocusGained` | Neovim window regains OS focus | Instant reload the moment you switch from the Claude pane back to Vim |
 | `BufEnter` | Entering a buffer (e.g. switching with `:b`) | Catches changes when you cycle between open buffers |
 | `CursorHold` | Cursor idle for `updatetime` ms in normal mode | Polls while you're watching; no keypress needed |
-| `TermClose` / `TermLeave` | Leaving a Neovim terminal or its process exits | Picks up edits made from toggleterm or another terminal command |
+| `TermClose` / `TermLeave` | Leaving a Neovim terminal or its process exits | Picks up edits made from a terminal inside Neovim |
 
 The `mode() ~= "c"` guard skips `checktime` while you're typing a `:` command — calling it mid-command could interrupt the command line.
 
