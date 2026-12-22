@@ -24,7 +24,7 @@ bottom-right shows the active pane's git branch (only inside a repository),
 battery, and the active agent's model/usage pill.
 
 Window tabs show the index, command (or custom window name), directory basename,
-and a randomly assigned emoji. The current 21-icon pool is:
+and a randomly assigned emoji. The current 20-icon pool is:
 
 - Science: 🧬 🧪 ⚗️ 🔬 🔭
 - Maths and puzzles: 📐 🧩 ♾️ 🎲
