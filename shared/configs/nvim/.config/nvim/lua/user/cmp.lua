@@ -17,7 +17,9 @@ require("blink.cmp").setup({
 		menu = {
 			draw = {
 				columns = {
-					{ "label", "label_description", gap = 1 },
+					-- Size the menu to its widest row, not to the longest name plus the
+					-- longest import path. Undocumented in blink: without it, only the gap returns.
+					{ "label", "label_description", gap = 1, overlap_components = true },
 					{ "kind_icon", "kind", gap = 1 },
 					{ "source_name" },
 				},
