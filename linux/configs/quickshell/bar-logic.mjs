@@ -75,20 +75,19 @@ export function weatherCelsius(temperature) {
     return /F/i.test(temperature) ? (value - 32) * 5 / 9 : value;
 }
 
-// Mild weather says nothing, so it stays flat: colour only appears once the
-// reading is cold enough or hot enough to be worth noticing, deepening as
-// it gets further from comfortable.
+// Mild weather stays crisp white; cool and warm readings shift through
+// pastel blue and amber/coral only when temperatures move away from comfort.
 export function weatherColor(celsius) {
     if (isNaN(celsius))
-        return "#e8eaf0";
+        return "#f0f2f7";
     if (celsius <= 0)
         return "#6fa8e0";
     if (celsius < 6)
-        return "#8fb7e8";
+        return "#8cc8f2";
     if (celsius < 12)
         return "#8fd8e8";
     if (celsius <= 25)
-        return "#e8eaf0";
+        return "#f0f2f7";
     if (celsius < 30)
         return "#e8b87a";
     if (celsius < 35)
@@ -99,12 +98,12 @@ export function weatherColor(celsius) {
 export function loadColor(reading) {
     const percent = parseInt(reading, 10);
     if (isNaN(percent))
-        return "#e8eaf0";
+        return "#f0f2f7";
     if (percent >= 90)
         return "#e0788a";
     if (percent >= 70)
         return "#e8b87a";
-    return "#e8eaf0";
+    return "#f0f2f7";
 }
 
 // HDMI and USB endpoints are ALSA devices too, so they must be matched before
@@ -348,14 +347,15 @@ export function trackTime(seconds) {
 // anything but a #rrggbb / #aarrggbb colour, keeps its default -- so a
 // half-written or corrupt file degrades to the old look, never to black.
 export const THEME_DEFAULTS = {
-    accent: '#8fb7e8',
+    accent: '#8cc8f2',
+    accentAlt: '#8fd6b8',
     onAccent: '#0b0c10',
-    text: '#e8eaf0',
+    text: '#f0f2f7',
     textMuted: '#aeb4c3',
-    textDim: '#656a78',
+    textDim: '#6c7282',
     textDisabled: '#52566a',
-    bar: '#660b0c10',
-    menu: '#f20d0e12',
+    bar: '#720b0c10',
+    menu: '#ed12141a',
     good: '#8fd6b8',
     warn: '#e8b87a',
     bad: '#e0788a',

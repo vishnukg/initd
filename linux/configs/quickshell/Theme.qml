@@ -26,6 +26,7 @@ Singleton {
     property var raw: BarLogic.THEME_DEFAULTS
 
     readonly property color accent: raw.accent
+    readonly property color accentAlt: raw.accentAlt
     readonly property color onAccent: raw.onAccent
     readonly property color text: raw.text
     readonly property color textMuted: raw.textMuted

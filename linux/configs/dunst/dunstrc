@@ -17,7 +17,7 @@
     padding           = 12
     horizontal_padding = 14
     frame_width       = 2
-    frame_color       = "#303442"
+    frame_color       = "#2c303d"
     gap_size          = 6
     separator_color   = frame
     sort              = yes
@@ -47,19 +47,19 @@
     mouse_right_click = close_all
 
 [urgency_low]
-    background  = "#151720"
-    foreground  = "#ececf1"
-    frame_color = "#303442"
+    background  = "#13151b"
+    foreground  = "#f0f2f7"
+    frame_color = "#2c303d"
     timeout     = 4
 
 [urgency_normal]
-    background  = "#151720"
-    foreground  = "#ececf1"
-    frame_color = "#9bcda7"
+    background  = "#13151b"
+    foreground  = "#f0f2f7"
+    frame_color = "#8cc8f2"
     timeout     = 6
 
 [urgency_critical]
-    background  = "#151720"
-    foreground  = "#ff6b7a"
-    frame_color = "#ff6b7a"
+    background  = "#13151b"
+    foreground  = "#e0788a"
+    frame_color = "#e0788a"
     timeout     = 0

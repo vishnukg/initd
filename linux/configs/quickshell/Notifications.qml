@@ -82,7 +82,7 @@ Scope {
             margins {
                 // Under the bar (4 + 39) and aligned with its right edge.
                 top: 52 + root.topOffset
-                right: 14
+                right: 10
             }
 
             WlrLayershell.namespace: "quickshell-notifications"

@@ -29,17 +29,19 @@ import { realpathSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 
 // Same roles and values as THEME_DEFAULTS in the bar's bar-logic.mjs, plus the
-// solid surface the launcher and lock screen use.
+// solid surface the launcher and lock screen use (black, white, pastel blue
+// dominant, and pastel green secondary).
 export const DEFAULT_THEME = {
-    accent: '#8fb7e8',
+    accent: '#8cc8f2',
+    accentAlt: '#8fd6b8',
     onAccent: '#0b0c10',
-    text: '#e8eaf0',
+    text: '#f0f2f7',
     textMuted: '#aeb4c3',
-    textDim: '#656a78',
+    textDim: '#6c7282',
     textDisabled: '#52566a',
-    surface: '#14161d',
-    bar: '#660b0c10',
-    menu: '#f20d0e12',
+    surface: '#13151b',
+    bar: '#720b0c10',
+    menu: '#ed12141a',
     good: '#8fd6b8',
     warn: '#e8b87a',
     bad: '#e0788a',
@@ -84,6 +86,7 @@ export function themeFromScheme(scheme) {
     const deep = take('surface_container_lowest', take('surface', DEFAULT_THEME.surface));
     return {
         accent: take('primary', DEFAULT_THEME.accent),
+        accentAlt: take('tertiary', take('secondary', DEFAULT_THEME.accentAlt)),
         onAccent: take('on_primary', DEFAULT_THEME.onAccent),
         text: take('on_surface', DEFAULT_THEME.text),
         textMuted: take('on_surface_variant', DEFAULT_THEME.textMuted),

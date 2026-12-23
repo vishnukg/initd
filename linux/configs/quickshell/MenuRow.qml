@@ -20,15 +20,15 @@ Item {
         anchors.fill: parent
         radius: 11
         color: root.checked
-            ? (rowHover.hovered ? "#2bffffff" : "#20ffffff")
+            ? (rowHover.hovered ? "#2c8cc8f2" : "#208cc8f2")
             : (rowHover.hovered ? "#16ffffff" : "#0bffffff")
         border.width: 1
         border.color: root.checked
-            ? "#42ffffff"
-            : (rowHover.hovered ? "#1effffff" : "#10ffffff")
+            ? "#508cc8f2"
+            : (rowHover.hovered ? "#22ffffff" : "#10ffffff")
 
         Behavior on color {
-            ColorAnimation { duration: 100 }
+            ColorAnimation { duration: 80 }
         }
     }
 
@@ -44,7 +44,7 @@ Item {
             Layout.preferredWidth: 22
             horizontalAlignment: Text.AlignHCenter
             text: root.icon
-            color: root.checked ? Theme.text : Theme.textMuted
+            color: root.checked ? Theme.accent : Theme.textMuted
             font.family: "FiraCode Nerd Font"
             font.pixelSize: 19
         }
@@ -64,13 +64,13 @@ Item {
             implicitWidth: tagLabel.implicitWidth + 14
             implicitHeight: 22
             radius: 11
-            color: root.checked ? "#22ffffff" : "#12ffffff"
+            color: root.checked ? "#248cc8f2" : "#12ffffff"
 
             Text {
                 id: tagLabel
                 anchors.centerIn: parent
                 text: root.tag
-                color: root.checked ? Theme.text : Theme.textDim
+                color: root.checked ? Theme.accent : Theme.textDim
                 font.family: "Inter"
                 font.pixelSize: 12
                 font.weight: Font.DemiBold
@@ -82,7 +82,7 @@ Item {
             Layout.preferredWidth: 18
             horizontalAlignment: Text.AlignHCenter
             text: "\u{f012c}"
-            color: Theme.text
+            color: Theme.accent
             font.family: "FiraCode Nerd Font"
             font.pixelSize: 17
         }

@@ -19,15 +19,16 @@ Scope {
     property var processes: []
     property string uptimeText: ""
     property bool loading: false
+    property bool opened: false
 
     function open() {
         uptimeFile.reload();
-        popup.visible = true;
+        root.opened = true;
         root.refresh();
     }
 
     function close() {
-        popup.visible = false;
+        root.opened = false;
     }
 
     function setSort(mode) {
@@ -165,22 +166,24 @@ Scope {
         }
     }
 
-    PopupWindow {
-        id: popup
+    LazyLoader {
+        active: root.opened
 
-        visible: false
-        color: "transparent"
-        grabFocus: true
-        implicitWidth: 416
-        implicitHeight: contentCol.implicitHeight + 24
+        PopupWindow {
+            id: popup
 
-        onVisibleChanged: {
-            if (visible) {
-                cardRoot.opacity = 0;
-                cardRoot.y = -4;
-                enterAnim.restart();
+            visible: true
+            color: "transparent"
+            grabFocus: true
+            implicitWidth: 416
+            implicitHeight: contentCol.implicitHeight + 24
+
+            Component.onCompleted: enterAnim.restart()
+
+            onVisibleChanged: {
+                if (!visible)
+                    root.opened = false;
             }
-        }
 
         anchor {
             window: root.barWindow
@@ -192,8 +195,8 @@ Scope {
 
         ParallelAnimation {
             id: enterAnim
-            NumberAnimation { target: cardRoot; property: "opacity"; from: 0; to: 1; duration: 120; easing.type: Easing.OutCubic }
-            NumberAnimation { target: cardRoot; property: "y"; from: -4; to: 0; duration: 130; easing.type: Easing.OutCubic }
+            NumberAnimation { target: cardRoot; property: "opacity"; from: 0; to: 1; duration: 85; easing.type: Easing.OutCubic }
+            NumberAnimation { target: cardRoot; property: "y"; from: -4; to: 0; duration: 95; easing.type: Easing.OutCubic }
         }
 
         Rectangle {
@@ -226,7 +229,7 @@ Scope {
 
                     Text {
                         text: "\u{f035b}"
-                        color: Theme.text
+                        color: Theme.accent
                         font.family: "FiraCode Nerd Font"
                         font.pixelSize: 21
                     }
@@ -360,15 +363,15 @@ Scope {
                                     implicitWidth: segLabel.implicitWidth + 14
                                     implicitHeight: 22
                                     radius: 11
-                                    color: active ? "#26ffffff" : "transparent"
+                                    color: active ? "#268cc8f2" : "transparent"
 
-                                    Behavior on color { ColorAnimation { duration: 100 } }
+                                    Behavior on color { ColorAnimation { duration: 85 } }
 
                                     Text {
                                         id: segLabel
                                         anchors.centerIn: parent
                                         text: modelData.label
-                                        color: active ? Theme.text : Theme.textDim
+                                        color: active ? Theme.accent : Theme.textDim
                                         font.family: "Inter"
                                         font.pixelSize: 12
                                         font.weight: Font.DemiBold
@@ -487,6 +490,7 @@ Scope {
                     TapHandler { onTapped: root.openBtop() }
                 }
             }
+        }
         }
     }
 }

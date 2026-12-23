@@ -86,7 +86,7 @@ for (const { name, temperature, expected } of [
     });
 }
 
-const NEUTRAL = '#e8eaf0';
+const NEUTRAL = '#f0f2f7';
 for (const { name, celsius, expected } of [
     // The mild band is flat on purpose: colour means state, not decoration.
     { name: 'the cold edge of mild is flat', celsius: 12, expected: NEUTRAL },
@@ -95,7 +95,7 @@ for (const { name, celsius, expected } of [
     { name: 'just above mild is warm', celsius: 25.1, expected: '#e8b87a' },
     { name: 'freezing is the deepest blue', celsius: 0, expected: '#6fa8e0' },
     { name: 'below freezing stays the deepest blue', celsius: -40, expected: '#6fa8e0' },
-    { name: 'cold', celsius: 5.9, expected: '#8fb7e8' },
+    { name: 'cold', celsius: 5.9, expected: '#8cc8f2' },
     { name: 'hot', celsius: 34.9, expected: '#e89a8f' },
     { name: 'the top of the ramp is red', celsius: 35, expected: '#e0788a' },
     { name: 'an unreadable temperature is flat', celsius: NaN, expected: NEUTRAL },

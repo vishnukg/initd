@@ -60,13 +60,17 @@ does not show.
 - **Windows are opaque and never blurred** (since 2026-11-09). At 0.96 opacity,
   Hyprland blurred and composited the whole frame behind every window. Only the
   bar, its panels and rofi blur now.
-- **Blur is two passes with `xray`.** Three looked the same. `xray` blurs the
+- **Blur is two passes with `xray` and no noise.** Three looked the same, and
+  dropping the noise shader avoids extra per-pixel GPU work. `xray` blurs the
   cached wallpaper instead of the live windows underneath.
 - **Tiled windows have no shadow**, since it would barely show.
+- **Window borders are soft pastel blue** (matching the active workspace pill
+  and accent across the shell) with no animation so nothing repaints at rest.
 - **Left at their defaults on purpose:** `decoration.blur.popups` (app menus
   would pull in a blur pass), `decoration.motion_blur` (an extra sample on the
-  busiest frames), and `decoration.dim_inactive` and the opacities (the border
-  is the only focus cue).
+  busiest frames), `misc.animate_manual_resizes` and
+  `misc.animate_mouse_windowdragging` (animating drags/resizes adds input lag),
+  and `decoration.dim_inactive` and the opacities (the border is the focus cue).
 - **`render.use_fp16` stays on auto.** The panel's `cm = "edid"` makes auto pick
   16-bit buffers. Forcing 8-bit on 2026-12-22 saved 48 MB of GPU memory, but GPU
   load, CPU and battery draw measured the same, and it would also hold back a

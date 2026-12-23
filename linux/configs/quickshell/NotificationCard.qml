@@ -90,7 +90,7 @@ Rectangle {
                 anchors.centerIn: parent
                 visible: card.iconSource === ""
                 text: "\u{f009a}"
-                color: Theme.text
+                color: Theme.accent
                 font.family: "FiraCode Nerd Font"
                 font.pixelSize: 20
             }
@@ -185,7 +185,7 @@ Rectangle {
                         implicitHeight: 28
                         implicitWidth: label.implicitWidth + 22
                         radius: 14
-                        color: buttonHover.hovered ? "#ffffff" : Theme.text
+                        color: buttonHover.hovered ? Qt.lighter(Theme.accent, 1.12) : Theme.accent
 
                         Text {
                             id: label

@@ -104,7 +104,7 @@ ShellRoot {
 
     Timer {
         id: switcherFocus
-        interval: 150
+        interval: 85
         onTriggered: root.focusSwitcherSelection()
     }
 
@@ -122,7 +122,10 @@ ShellRoot {
     // at startup (Quickshell lists toplevels without it until asked), then
     // as windows come and go, so the switcher's first press already knows
     // every window. Open and close are rare; one query each.
-    Component.onCompleted: Hyprland.refreshToplevels()
+    Component.onCompleted: {
+        Hyprland.refreshToplevels();
+        refreshAudioPorts();
+    }
 
     Connections {
         target: Hyprland
@@ -166,7 +169,7 @@ ShellRoot {
 
     Timer {
         id: switcherHide
-        interval: 600
+        interval: 480
         onTriggered: root.altTabCancel()
     }
 
@@ -256,18 +259,18 @@ ShellRoot {
     // Where the indicator's right edge goes: centred under the focused
     // screen's quick settings button, measured when it opens (the bar is
     // right-anchored, so the button barely moves while it is up).
-    property real osdRightMargin: 14
+    property real osdRightMargin: 10
 
     function placeOsd() {
         const screen = focusedScreen();
         const button = screen ? quickSettingsButtons[screen.name] : null;
         if (!button || !screen) {
-            osdRightMargin = 14;
+            osdRightMargin = 10;
             return;
         }
-        // The bar window starts 14px in from the screen's left edge.
-        const center = 14 + button.mapToItem(null, button.width / 2, 0).x;
-        osdRightMargin = Math.max(14, screen.width - center - 160);
+        // The bar window starts 10px in from the screen's left edge.
+        const center = 10 + button.mapToItem(null, button.width / 2, 0).x;
+        osdRightMargin = Math.max(10, screen.width - center - 160);
     }
 
     function showOsd(kind, value, muted) {
@@ -396,7 +399,7 @@ ShellRoot {
             return Theme.good;
         if (PowerProfiles.profile === PowerProfile.Performance)
             return Theme.warn;
-        return Theme.text;
+        return Theme.accent;
     }
 
     function togglePowerProfile() {
@@ -479,22 +482,44 @@ ShellRoot {
     }
 
     // Each workspace keeps its own pastel, so the active pill says which one
-    // you are on at a glance. These stay fixed rather than following the
-    // wallpaper theme: a colour per number only helps if it never changes.
+    // you are on at a glance (used by the bar and Workspace Overview).
     function workspaceColor(id) {
         const colors = [
-            "#8fb7e8", // 1 blue
-            "#8fd6b8", // 2 green
-            "#e8a0b5", // 3 pink
-            "#c4b5fd", // 4 purple
-            "#e8b87a", // 5 amber
-            "#7dd3c7", // 6 teal
-            "#e89a8f", // 7 coral
-            "#e8d78a", // 8 yellow
-            "#b9a3e3", // 9 violet
-            "#8fd8e8"  // 10 cyan
+            "#8cc8f2", // 1 sky blue
+            "#8fd6b8", // 2 mint green
+            "#f2a6b8", // 3 rose pink
+            "#f0c48a", // 4 peach
+            "#c7b2f5", // 5 lavender
+            "#80ded9", // 6 aqua
+            "#f2a08c", // 7 coral
+            "#eee093", // 8 lemon
+            "#b2e08a", // 9 sage green
+            "#96d8f5"  // 10 ice blue
         ];
         return colors[(id - 1) % colors.length];
+    }
+
+    // Shared ALSA port map for AudioMenu across every screen (one query instead
+    // of spawning audio-ports.mjs per monitor).
+    property var audioPorts: ({})
+
+    function refreshAudioPorts() {
+        start(audioPortsProcess);
+    }
+
+    Process {
+        id: audioPortsProcess
+        command: [Quickshell.env("HOME") + "/.config/audio-ports.mjs"]
+        stdout: StdioCollector {
+            onStreamFinished: {
+                try {
+                    const ports = JSON.parse(text);
+                    root.audioPorts = ports && typeof ports === "object" && !Array.isArray(ports) ? ports : {};
+                } catch (error) {
+                    root.audioPorts = {};
+                }
+            }
+        }
     }
 
     function workspaceForId(id, screen) {
@@ -715,18 +740,27 @@ ShellRoot {
         path: "/run/docker.pid"
         // Absent is the normal state (daemon asleep), not an error worth a
         // log line every 15 s.
-        __printErrors: false
+        printErrors: false
         onLoaded: root.start(dockerProcess)
         onLoadFailed: root.dockerText = "–"
     }
 
     Process {
         id: dockerProcess
-        // A stale pid file (dockerd killed hard) makes `docker ps` fail, which
-        // reads as asleep rather than as a count of 0.
-        command: ["sh", "-c", "if out=$(docker ps -q 2>/dev/null); then printf '%s\\n' \"$out\" | grep -c . ; else echo –; fi"]
+        property string lastOut: ""
+        // Run docker directly (no sh/grep forks); non-zero exit reads as asleep.
+        command: ["docker", "ps", "-q"]
         stdout: StdioCollector {
-            onStreamFinished: root.dockerText = text.trim() || "0"
+            onStreamFinished: dockerProcess.lastOut = text
+        }
+        onStarted: lastOut = ""
+        onExited: function (exitCode) {
+            if (exitCode !== 0) {
+                root.dockerText = "–";
+                return;
+            }
+            const lines = lastOut.trim() === "" ? [] : lastOut.trim().split("\n");
+            root.dockerText = String(lines.length);
         }
     }
 
@@ -811,9 +845,9 @@ ShellRoot {
     // below only covers gammastep dying on its own.
     Process {
         id: nightLightStateProcess
-        command: ["sh", "-c", "pgrep -x gammastep >/dev/null && echo on || echo off"]
-        stdout: StdioCollector {
-            onStreamFinished: root.nightLightOn = text.trim() === "on"
+        command: ["pgrep", "-x", "gammastep"]
+        onExited: function (exitCode) {
+            root.nightLightOn = exitCode === 0;
         }
     }
 
@@ -919,8 +953,8 @@ ShellRoot {
                     top: 4
                     // Must equal general.gaps_out in hyprland.lua, so the bar's
                     // edges line up with the tiled windows below it.
-                    left: 14
-                    right: 14
+                    left: 10
+                    right: 10
                 }
 
                 WlrLayershell.namespace: "quickshell-bar"
@@ -938,11 +972,10 @@ ShellRoot {
                     id: barSurface
 
                     anchors.fill: parent
-                    radius: 13
+                    radius: 12
                     color: Theme.bar
-                    // Borderless: lets the 40% frosted glass melt cleanly into
-                    // the wallpaper; popups keep a 1px rim for separation over windows.
-                    border.width: 0
+                    border.width: 1
+                    border.color: "#1cffffff"
 
                     // Centered Now Playing pill (auto-hides when nothing plays
                     // or when the bar is too narrow for it to sit cleanly).
@@ -957,9 +990,9 @@ ShellRoot {
                         radius: 15
                         color: mediaHover.hovered ? "#1effffff" : "#10ffffff"
                         border.width: 1
-                        border.color: mediaHover.hovered ? "#28ffffff" : "#16ffffff"
+                        border.color: mediaHover.hovered ? "#2cffffff" : "#18ffffff"
 
-                        Behavior on color { ColorAnimation { duration: 120 } }
+                        Behavior on color { ColorAnimation { duration: 85 } }
 
                         RowLayout {
                             id: mediaRow
@@ -1067,17 +1100,17 @@ ShellRoot {
                                         : workspaceHover.hovered ? "#1cffffff" : "transparent"
 
                                     Behavior on Layout.preferredWidth {
-                                        NumberAnimation { duration: 160; easing.type: Easing.OutCubic }
+                                        NumberAnimation { duration: 110; easing.type: Easing.OutCubic }
                                     }
 
                                     Behavior on color {
-                                        ColorAnimation { duration: 150 }
+                                        ColorAnimation { duration: 100 }
                                     }
 
                                     Text {
                                         anchors.centerIn: parent
                                         text: workspaceButton.workspaceId
-                                        color: workspaceButton.active ? "#0b0c10" : Theme.textMuted
+                                        color: workspaceButton.active ? Theme.onAccent : Theme.textMuted
                                         font.family: "Inter"
                                         font.pixelSize: 17
                                         font.weight: workspaceButton.active ? Font.Bold : Font.DemiBold
@@ -1110,7 +1143,7 @@ ShellRoot {
                             id: rightRow
                             spacing: 4
 
-                        // Outside: weather.
+                        // Outside: weather (macOS-style uni-color white menubar).
                         BarGroup {
                             BarItem {
                                 id: weatherItem
@@ -1119,7 +1152,7 @@ ShellRoot {
                                 iconSize: 26
                                 iconSpacing: 7
                                 text: root.weatherTemp
-                                foreground: root.weatherColor()
+                                foreground: Theme.text
                                 barWindow: panel
                                 tooltipTitle: "Weather"
                                 tooltipBody: root.weatherTooltip()
@@ -1143,6 +1176,7 @@ ShellRoot {
                                 icon: "󰡨"
                                 iconSize: 27
                                 text: root.dockerText
+                                foreground: Theme.text
                                 barWindow: panel
                                 tooltipTitle: "Docker"
                                 tooltipBody: (root.dockerText === "–"
@@ -1269,6 +1303,8 @@ ShellRoot {
                                     anchorItem: audioItem
                                     barWindow: panel
                                     sink: root.sink
+                                    ports: root.audioPorts
+                                    onRefreshPorts: root.refreshAudioPorts()
                                 }
                             }
                         }

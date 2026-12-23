@@ -1,7 +1,6 @@
 import QtQuick
 import QtQuick.Layouts
 import Quickshell
-import Quickshell.Io
 import Quickshell.Services.Pipewire
 import "bar-logic.mjs" as BarLogic
 
@@ -23,24 +22,23 @@ Scope {
     readonly property bool isMuted: root.hasAudio && root.sink.audio.muted
     readonly property real volume: root.hasAudio ? Math.max(0, Math.min(1, root.sink.audio.volume)) : 0
 
-    // ALSA port name -> { attached: bool, name: string }, e.g.
-    // { HDMI1: { attached: true, name: "Beyond TV" } }. Empty until
-    // portProcess has run, which is why every lookup below fails open: an
-    // endpoint the map says nothing about is shown, never hidden.
+    // ALSA port map owned by shell.qml so multi-monitor setups spawn
+    // audio-ports.mjs once instead of per screen.
     property var ports: ({})
+    property bool opened: false
+    signal refreshPorts()
 
     function open() {
         // Monitors come and go without the sink nodes changing -- all three
         // HDMI sinks exist whether or not anything is plugged into them -- so
         // there is no PipeWire signal to hang this off. Re-read on open, which
         // is the only moment the ports are actually looked at.
-        if (!portProcess.running)
-            portProcess.running = true;
-        popup.visible = true;
+        root.refreshPorts();
+        root.opened = true;
     }
 
     function close() {
-        popup.visible = false;
+        root.opened = false;
     }
 
     // Pipewire.nodes carries everything the graph knows about: per-application
@@ -147,41 +145,24 @@ Scope {
         root.sink.audio.volume = Math.max(0, Math.min(1, fraction));
     }
 
-    Process {
-        id: portProcess
+    LazyLoader {
+        active: root.opened
 
-        command: [Quickshell.env("HOME") + "/.config/audio-ports.mjs"]
+        PopupWindow {
+            id: popup
 
-        stdout: StdioCollector {
-            onStreamFinished: {
-                try {
-                    const ports = JSON.parse(text);
-                    root.ports = ports && typeof ports === "object" && !Array.isArray(ports) ? ports : {};
-                } catch (error) {
-                    root.ports = {};
-                }
+            visible: true
+            color: "transparent"
+            grabFocus: true
+            implicitWidth: 396
+            implicitHeight: Math.min(menuColumn.implicitHeight + 24, 640)
+
+            Component.onCompleted: enterAnim.restart()
+
+            onVisibleChanged: {
+                if (!visible)
+                    root.opened = false;
             }
-        }
-    }
-
-    Component.onCompleted: portProcess.running = true
-
-    PopupWindow {
-        id: popup
-
-        visible: false
-        color: "transparent"
-        grabFocus: true
-        implicitWidth: 396
-        implicitHeight: Math.min(menuColumn.implicitHeight + 24, 640)
-
-        onVisibleChanged: {
-            if (visible) {
-                cardRoot.opacity = 0;
-                cardRoot.y = -4;
-                enterAnim.restart();
-            }
-        }
 
         anchor {
             window: root.barWindow
@@ -193,8 +174,8 @@ Scope {
 
         ParallelAnimation {
             id: enterAnim
-            NumberAnimation { target: cardRoot; property: "opacity"; from: 0; to: 1; duration: 120; easing.type: Easing.OutCubic }
-            NumberAnimation { target: cardRoot; property: "y"; from: -4; to: 0; duration: 130; easing.type: Easing.OutCubic }
+            NumberAnimation { target: cardRoot; property: "opacity"; from: 0; to: 1; duration: 85; easing.type: Easing.OutCubic }
+            NumberAnimation { target: cardRoot; property: "y"; from: -4; to: 0; duration: 95; easing.type: Easing.OutCubic }
         }
 
         Rectangle {
@@ -229,7 +210,7 @@ Scope {
 
                         Text {
                             text: root.isMuted ? "\u{f075f}" : "\u{f057e}"
-                            color: root.isMuted ? Theme.textDisabled : Theme.text
+                            color: root.isMuted ? Theme.textDisabled : Theme.accent
                             font.family: "FiraCode Nerd Font"
                             font.pixelSize: 22
                         }
@@ -254,9 +235,9 @@ Scope {
                             radius: 14
                             color: root.isMuted
                                 ? (muteHover.hovered ? "#30e0788a" : "#20e0788a")
-                                : (muteHover.hovered ? "#2affffff" : "#1cffffff")
+                                : (muteHover.hovered ? "#2e8cc8f2" : "#208cc8f2")
                             border.width: 1
-                            border.color: root.isMuted ? "#44e0788a" : "#30ffffff"
+                            border.color: root.isMuted ? "#44e0788a" : "#448cc8f2"
 
                             Behavior on color {
                                 ColorAnimation { duration: 100 }
@@ -329,7 +310,7 @@ Scope {
                                     height: parent.height
                                     radius: height / 2
                                     width: Math.max(height, parent.width * root.volume)
-                                    color: root.isMuted ? Theme.textDisabled : Theme.text
+                                    color: root.isMuted ? Theme.textDisabled : Theme.accent
                                     Behavior on width { NumberAnimation { duration: 60; easing.type: Easing.OutCubic } }
                                 }
                             }
@@ -469,6 +450,7 @@ Scope {
                     }
                 }
             }
+        }
         }
     }
 }

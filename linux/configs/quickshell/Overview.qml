@@ -81,7 +81,7 @@ PanelWindow {
                     radius: 16
                     color: Theme.menu
                     border.width: workspaceView.current ? 2 : 1
-                    border.color: workspaceView.current ? "#c8ffffff" : "#24ffffff"
+                    border.color: workspaceView.current ? overview.shell.workspaceColor(workspaceView.modelData.id) : "#24ffffff"
                     clip: true
 
                     MouseArea {
@@ -112,7 +112,7 @@ PanelWindow {
                             radius: 8
                             color: "#1affffff"
                             border.width: winHover.hovered ? 2 : 0
-                            border.color: "#c8ffffff"
+                            border.color: Theme.accent
                             clip: true
 
                             ScreencopyView {
@@ -143,7 +143,7 @@ PanelWindow {
                     anchors.horizontalCenter: parent.horizontalCenter
                     text: "Workspace " + workspaceView.modelData.id
                         + (workspaceView.modelData.toplevels.values.length === 0 ? "  ·  empty" : "")
-                    color: workspaceView.current ? Theme.text : Theme.textMuted
+                    color: workspaceView.current ? overview.shell.workspaceColor(workspaceView.modelData.id) : Theme.textMuted
                     font.family: "Inter"
                     font.pixelSize: 14
                     font.weight: Font.DemiBold

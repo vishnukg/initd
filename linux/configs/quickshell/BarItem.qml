@@ -1,17 +1,13 @@
 import QtQuick
-import QtQuick.Effects
 
 Rectangle {
     id: root
 
     property string text: ""
     property string icon: ""
-    // An icon-theme SVG instead of a font glyph, for the few items whose
-    // Nerd Font glyph reads too thin beside the tray's theme icons. It is
-    // tinted with `foreground` like a glyph would be, so colour still carries
-    // state; the source should be a light, single-colour symbol.
-    property url iconSource: ""
     property color foreground: Theme.text
+    // Optional distinct icon tint (defaults to foreground).
+    property color iconColor: foreground
     property color background: "transparent"
     property bool clickable: false
     property bool secondaryClickable: false
@@ -34,35 +30,13 @@ Rectangle {
     color: hover.hovered ? "#1affffff" : background
 
     Behavior on color {
-        ColorAnimation { duration: 140 }
+        ColorAnimation { duration: 80 }
     }
 
     Row {
         id: content
         anchors.centerIn: parent
-        spacing: root.icon !== "" || root.iconSource != "" ? root.iconSpacing : 0
-
-        Item {
-            visible: root.iconSource != ""
-            width: visible ? root.iconSize : 0
-            height: root.iconSize
-            anchors.verticalCenter: parent.verticalCenter
-
-            Image {
-                id: iconImage
-                anchors.fill: parent
-                source: root.iconSource
-                sourceSize: Qt.size(width, height)
-                visible: false
-            }
-
-            MultiEffect {
-                anchors.fill: iconImage
-                source: iconImage
-                colorization: 1.0
-                colorizationColor: root.foreground
-            }
-        }
+        spacing: root.icon !== "" ? root.iconSpacing : 0
 
         Text {
             visible: root.icon !== ""
@@ -72,7 +46,7 @@ Rectangle {
             horizontalAlignment: Text.AlignHCenter
             verticalAlignment: Text.AlignVCenter
             text: root.icon
-            color: root.foreground
+            color: root.iconColor
             font.family: "FiraCode Nerd Font"
             font.pixelSize: root.iconSize
             font.weight: Font.Medium

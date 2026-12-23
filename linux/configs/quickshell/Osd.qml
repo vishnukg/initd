@@ -14,7 +14,13 @@ PanelWindow {
     property string kind: "volume"
     property real value: 0
     property bool muted: false
-    property real rightMargin: 14
+    property real rightMargin: 10
+
+    readonly property color accentColor: {
+        if (kind === "mic")
+            return muted ? Theme.bad : Theme.good;
+        return muted ? Theme.textDim : Theme.accent;
+    }
 
     readonly property string glyph: {
         if (kind === "brightness")
@@ -63,7 +69,7 @@ PanelWindow {
             Text {
                 anchors.verticalCenter: parent.verticalCenter
                 text: osd.glyph
-                color: osd.muted ? Theme.textDim : Theme.text
+                color: osd.accentColor
                 font.family: "FiraCode Nerd Font"
                 font.pixelSize: 24
             }
@@ -81,8 +87,8 @@ PanelWindow {
                     width: parent.width * Math.max(0, Math.min(1, osd.value))
                     height: parent.height
                     radius: 3
-                    color: osd.muted ? Theme.textDim : Theme.text
-                    Behavior on width { NumberAnimation { duration: 90; easing.type: Easing.OutCubic } }
+                    color: osd.accentColor
+                    Behavior on width { NumberAnimation { duration: 75; easing.type: Easing.OutCubic } }
                 }
             }
 

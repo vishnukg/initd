@@ -9,12 +9,15 @@
   display: none !important;
 }
 
-/* Toolbar text size: tabs, address bar, menus and panels all inherit it from
- * the root. 16px since 2026-12-19, down from 18px, which read as too large
- * once pages dropped from 150% to 133% zoom. History: 17px under compact
- * density read as small, and 18px crowded the compact tab, so density moved
- * to normal (user.js), which still gives 16px its taller rows. It changes
- * text only; icon sizes and spacing come from the density. */
+/* Toolbar text size: tabs, address bar, menus and panels inherit from :root.
+ * 18px gives crisp, larger UI text under normal density; #urlbar rules ensure
+ * the address bar and suggestion dropdown match. */
 :root {
-  font-size: 16px !important;
+  font-size: 18px !important;
+}
+
+#urlbar,
+#urlbar-input,
+.urlbarView {
+  font-size: 18px !important;
 }

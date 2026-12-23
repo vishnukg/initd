@@ -50,8 +50,8 @@ hl.config({
     -- linux/setup.sh mirrors the keyboard settings into GNOME.
     input = {
         kb_options = "ctrl:nocaps",
-        repeat_delay = 350,
-        repeat_rate = 30,
+        repeat_delay = 225,
+        repeat_rate = 35,
         touchpad = {
             natural_scroll = true,
         },
@@ -60,11 +60,11 @@ hl.config({
         hide_on_key_press = true,
         inactive_timeout = 5,
     },
-    -- A shorter, lighter swipe than the default, closer to macOS Spaces.
+    -- A shorter, snappier swipe than the default, closer to macOS Spaces.
     gestures = {
-        workspace_swipe_distance = 260,
-        workspace_swipe_cancel_ratio = 0.25,
-        workspace_swipe_min_speed_to_force = 15,
+        workspace_swipe_distance = 220,
+        workspace_swipe_cancel_ratio = 0.2,
+        workspace_swipe_min_speed_to_force = 12,
     },
 })
 
@@ -113,10 +113,11 @@ hl.on("hyprland.start", function()
 end)
 
 -- ── Media / hardware keys ─────────────────────────────────────────────────────
-hl.bind("XF86AudioRaiseVolume",  hl.dsp.exec_cmd("pactl set-sink-volume @DEFAULT_SINK@ +5%"),   { locked = true, repeating = true })
-hl.bind("XF86AudioLowerVolume",  hl.dsp.exec_cmd("pactl set-sink-volume @DEFAULT_SINK@ -5%"),   { locked = true, repeating = true })
-hl.bind("XF86AudioMute",         hl.dsp.exec_cmd("pactl set-sink-mute @DEFAULT_SINK@ toggle"),  { locked = true })
-hl.bind("XF86AudioMicMute",      hl.dsp.exec_cmd("pactl set-source-mute @DEFAULT_SOURCE@ toggle"), { locked = true })
+-- Native PipeWire control via wpctl (-l 1.0 caps volume at 100%).
+hl.bind("XF86AudioRaiseVolume",  hl.dsp.exec_cmd("wpctl set-volume -l 1.0 @DEFAULT_AUDIO_SINK@ 5%+"), { locked = true, repeating = true })
+hl.bind("XF86AudioLowerVolume",  hl.dsp.exec_cmd("wpctl set-volume @DEFAULT_AUDIO_SINK@ 5%-"),        { locked = true, repeating = true })
+hl.bind("XF86AudioMute",         hl.dsp.exec_cmd("wpctl set-mute @DEFAULT_AUDIO_SINK@ toggle"),       { locked = true })
+hl.bind("XF86AudioMicMute",      hl.dsp.exec_cmd("wpctl set-mute @DEFAULT_AUDIO_SOURCE@ toggle"),     { locked = true })
 hl.bind("XF86AudioPlay",         hl.dsp.exec_cmd("playerctl play-pause"), { locked = true })
 hl.bind("XF86AudioPause",        hl.dsp.exec_cmd("playerctl play-pause"), { locked = true })
 hl.bind("XF86AudioNext",         hl.dsp.exec_cmd("playerctl next"),       { locked = true })
@@ -226,13 +227,13 @@ end)
 -- ── Look & feel ───────────────────────────────────────────────────────────────
 hl.config({
     general = {
-        gaps_in = 6, -- per side, so 12 between windows
-        gaps_out = 14, -- shell.qml's bar margin must match
-        -- The border is the only focus cue.
+        gaps_in = 5, -- per side, so 10 between windows
+        gaps_out = 10, -- shell.qml's bar margin must match
+        -- Soft pastel blue border as the focus cue.
         border_size = 2,
         col = {
-            active_border = "rgba(ffffff5c)",
-            inactive_border = "rgba(ffffff18)",
+            active_border = "rgba(8cc8f288)",
+            inactive_border = "rgba(8cc8f21c)",
         },
         resize_on_border = true,
         snap = {
@@ -247,8 +248,8 @@ hl.config({
 
     group = {
         col = {
-            border_active = "rgba(ffffff5c)",
-            border_inactive = "rgba(ffffff18)",
+            border_active = "rgba(8cc8f288)",
+            border_inactive = "rgba(8cc8f21c)",
         },
         -- Pill-shaped tabs, matching the bar.
         groupbar = {
@@ -262,10 +263,10 @@ hl.config({
             gaps_out = 4,
             text_padding = 8,
             col = {
-                active = "rgba(a6c5e840)",
-                inactive = "rgba(1d202b99)",
+                active = "rgba(8cc8f248)",
+                inactive = "rgba(13151baa)",
             },
-            text_color = "rgb(ececf1)",
+            text_color = "rgb(f0f2f7)",
             text_color_inactive = "rgb(aeb4c3)",
         },
     },
@@ -275,18 +276,18 @@ hl.config({
         rounding_power = 3, -- a squircle; 2 is a circular corner
         -- Only the bar, its panels and rofi blur; no-blur-apps keeps windows out.
         blur = {
+            size = 6,
             passes = 2, -- three look the same and cost the iGPU more
             vibrancy = 0.16,
             vibrancy_darkness = 0.2,
-            noise = 0.01,
             brightness = 0.95,
             xray = true, -- blur the cached wallpaper, not the live windows
         },
-        dim_around = 0.22,
+        dim_around = 0.24,
         shadow = {
-            range = 22,
-            color = "rgba(00000055)",
-            color_inactive = "rgba(00000055)",
+            range = 24,
+            color = "rgba(00000066)",
+            color_inactive = "rgba(00000044)",
         },
     },
 
@@ -295,8 +296,10 @@ hl.config({
         force_default_wallpaper = 0,
         disable_hyprland_logo = true,
         disable_splash_rendering = true,
-        animate_manual_resizes = true,
-        animate_mouse_windowdragging = true,
+        -- Let apps that request activation (e.g. clicking a link) take focus at once.
+        focus_on_activate = true,
+        -- Cap background/unfocused window redraws (default 15) without affecting focused apps.
+        render_unfocused_fps = 10,
         -- Any key wakes the screen, even if hypridle has died.
         key_press_enables_dpms = true,
         -- A new hyprlock may take over when the old one died. The session
@@ -312,6 +315,7 @@ hl.config({
     render = {
         direct_scanout = true, -- fullscreen video and games skip compositing
         new_render_scheduling = true, -- a third buffer only when a frame would be late
+        async_commit = true, -- submit eligible KMS output commits asynchronously
     },
 
     -- Sharp XWayland apps under fractional scale.
@@ -438,18 +442,19 @@ hl.layer_rule({ name = "panel-slide",         match = { namespace = "^quickshell
 hl.layer_rule({ name = "osd-slide",           match = { namespace = "^quickshell-osd$" },           animation = "slide top" })
 
 -- ── Animations ────────────────────────────────────────────────────────────────
--- windowsIn and fadeIn inherit from windows and fade. Speed is in tenths of a
--- second; the spring does not bounce.
-hl.curve("easeOut", { type = "bezier", points = { { 0.22, 1 }, { 0.36, 1 } } })
-hl.curve("smoothMove", { type = "spring", mass = 1, stiffness = 240, damping = 31 })
-hl.animation({ leaf = "border",      enabled = true, speed = 2.2, bezier = "easeOut" })
-hl.animation({ leaf = "windows",     enabled = true, speed = 2.2, bezier = "easeOut", style = "popin 92%" })
-hl.animation({ leaf = "windowsMove", enabled = true, speed = 2.8, spring = "smoothMove" })
-hl.animation({ leaf = "windowsOut",  enabled = true, speed = 1.8, bezier = "easeOut", style = "popin 94%" })
-hl.animation({ leaf = "fade",        enabled = true, speed = 2.0, bezier = "easeOut" })
-hl.animation({ leaf = "layersIn",    enabled = true, speed = 2.0, bezier = "easeOut", style = "popin 96%" })
-hl.animation({ leaf = "layersOut",   enabled = true, speed = 1.6, bezier = "easeOut", style = "fade" })
-hl.animation({ leaf = "workspaces",  enabled = true, speed = 2.4, bezier = "easeOut", style = "slidefade 15%" })
+-- Tuned for 120 Hz: fast exponential launch, critically damped spring (no
+-- bounce), and short durations so focus and workspace switches feel instant.
+hl.curve("snappy", { type = "bezier", points = { { 0.16, 1 }, { 0.3, 1 } } })
+hl.curve("snappyMove", { type = "spring", mass = 1, stiffness = 420, damping = 41 })
+hl.animation({ leaf = "border",           enabled = true, speed = 1.4, bezier = "snappy" })
+hl.animation({ leaf = "windows",          enabled = true, speed = 1.6, bezier = "snappy", style = "popin 88%" })
+hl.animation({ leaf = "windowsMove",      enabled = true, speed = 1.8, spring = "snappyMove" })
+hl.animation({ leaf = "windowsOut",       enabled = true, speed = 1.2, bezier = "snappy", style = "popin 92%" })
+hl.animation({ leaf = "fade",             enabled = true, speed = 1.3, bezier = "snappy" })
+hl.animation({ leaf = "layersIn",         enabled = true, speed = 1.3, bezier = "snappy", style = "popin 95%" })
+hl.animation({ leaf = "layersOut",        enabled = true, speed = 1.0, bezier = "snappy", style = "fade" })
+hl.animation({ leaf = "workspaces",       enabled = true, speed = 1.6, bezier = "snappy", style = "slidefade 12%" })
+hl.animation({ leaf = "specialWorkspace", enabled = true, speed = 1.5, bezier = "snappy", style = "slidefadevert -8%" })
 
 -- hyprmoncfg owns the line below and rewrites it if it changes: keep it
 -- verbatim, and last. It does nothing until a profile has been applied.

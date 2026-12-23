@@ -13,6 +13,7 @@ Scope {
     property date today: new Date()
     property int shownMonth: today.getMonth()
     property int shownYear: today.getFullYear()
+    property bool opened: false
     readonly property bool viewingToday: root.shownMonth === root.today.getMonth()
         && root.shownYear === root.today.getFullYear()
 
@@ -20,11 +21,11 @@ Scope {
         today = new Date();
         shownMonth = today.getMonth();
         shownYear = today.getFullYear();
-        popup.visible = true;
+        root.opened = true;
     }
 
     function close() {
-        popup.visible = false;
+        root.opened = false;
     }
 
     function jumpToday() {
@@ -86,22 +87,24 @@ Scope {
         }
     }
 
-    PopupWindow {
-        id: popup
+    LazyLoader {
+        active: root.opened
 
-        visible: false
-        color: "transparent"
-        grabFocus: true
-        implicitWidth: 368
-        implicitHeight: contentCol.implicitHeight + 24
+        PopupWindow {
+            id: popup
 
-        onVisibleChanged: {
-            if (visible) {
-                cardRoot.opacity = 0;
-                cardRoot.y = -4;
-                enterAnim.restart();
+            visible: true
+            color: "transparent"
+            grabFocus: true
+            implicitWidth: 368
+            implicitHeight: contentCol.implicitHeight + 24
+
+            Component.onCompleted: enterAnim.restart()
+
+            onVisibleChanged: {
+                if (!visible)
+                    root.opened = false;
             }
-        }
 
         anchor {
             window: root.barWindow
@@ -113,8 +116,8 @@ Scope {
 
         ParallelAnimation {
             id: enterAnim
-            NumberAnimation { target: cardRoot; property: "opacity"; from: 0; to: 1; duration: 120; easing.type: Easing.OutCubic }
-            NumberAnimation { target: cardRoot; property: "y"; from: -4; to: 0; duration: 130; easing.type: Easing.OutCubic }
+            NumberAnimation { target: cardRoot; property: "opacity"; from: 0; to: 1; duration: 85; easing.type: Easing.OutCubic }
+            NumberAnimation { target: cardRoot; property: "y"; from: -4; to: 0; duration: 95; easing.type: Easing.OutCubic }
         }
 
         Rectangle {
@@ -147,7 +150,7 @@ Scope {
 
                     Text {
                         text: "\u{f00ed}"
-                        color: Theme.text
+                        color: Theme.accent
                         font.family: "FiraCode Nerd Font"
                         font.pixelSize: 21
                     }
@@ -166,19 +169,19 @@ Scope {
                         implicitWidth: todayPillLabel.implicitWidth + 14
                         implicitHeight: 22
                         radius: 11
-                        color: todayPillHover.hovered ? "#2cffffff" : "#1effffff"
+                        color: todayPillHover.hovered ? "#308cc8f2" : "#228cc8f2"
                         border.width: 1
-                        border.color: "#38ffffff"
+                        border.color: "#508cc8f2"
 
                         Behavior on color {
-                            ColorAnimation { duration: 100 }
+                            ColorAnimation { duration: 85 }
                         }
 
                         Text {
                             id: todayPillLabel
                             anchors.centerIn: parent
                             text: "Today"
-                            color: Theme.text
+                            color: Theme.accent
                             font.family: "Inter"
                             font.pixelSize: 11
                             font.weight: Font.DemiBold
@@ -266,11 +269,11 @@ Scope {
                                     height: 36
                                     radius: 9
                                     color: todayCell
-                                        ? Theme.text
+                                        ? Theme.accent
                                         : cellHover.hovered ? "#16ffffff" : "transparent"
 
                                     Behavior on color {
-                                        ColorAnimation { duration: 90 }
+                                        ColorAnimation { duration: 75 }
                                     }
 
                                     HoverHandler {
@@ -312,13 +315,13 @@ Scope {
                         implicitWidth: weekLabel.implicitWidth + 14
                         implicitHeight: 22
                         radius: 11
-                        color: "#12ffffff"
+                        color: "#1e8fd6b8"
 
                         Text {
                             id: weekLabel
                             anchors.centerIn: parent
                             text: "W" + BarLogic.isoWeekNumber(root.today)
-                            color: Theme.textDim
+                            color: Theme.good
                             font.family: "Inter"
                             font.pixelSize: 12
                             font.weight: Font.DemiBold
@@ -327,6 +330,7 @@ Scope {
                     }
                 }
             }
+        }
         }
     }
 }

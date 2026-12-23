@@ -329,12 +329,13 @@ mask_desktop_user_units() {
   # autostart block in hyprland.lua under Hyprland. This repo owns autostart
   # via that block, so mask the units at the user level.
   local unit
-  for unit in hypridle.service hyprpaper.service; do
+  for unit in hypridle.service hyprpaper.service at-spi-dbus-bus.service; do
     if [[ "$(systemctl --user is-enabled "${unit}" 2>/dev/null)" == "masked" ]]; then
       log_success "${unit} already masked."
     else
       systemctl --user mask "${unit}" >/dev/null 2>&1
-      log_success "Masked ${unit} (autostarted via hyprland.lua instead)."
+      systemctl --user stop "${unit}" >/dev/null 2>&1 || true
+      log_success "Masked ${unit}."
     fi
   done
 }
@@ -466,15 +467,15 @@ apply_gsettings_theme() {
 apply_gsettings_keyboard() {
   # Mirror hyprland.lua input settings in GNOME so both sessions feel the
   # same: caps lock as ctrl (kb_options = ctrl:nocaps) and key repeat
-  # (repeat_delay = 350, repeat_rate = 30/s → interval 1000/30 ≈ 33ms).
+  # (repeat_delay = 225, repeat_rate = 35/s → interval 1000/35 ≈ 28ms).
   if ! command -v gsettings >/dev/null 2>&1; then
     log_warn "gsettings not available — skipping keyboard sync."
     return
   fi
   gsettings set org.gnome.desktop.input-sources xkb-options "['ctrl:nocaps']"
-  gsettings set org.gnome.desktop.peripherals.keyboard delay 350
-  gsettings set org.gnome.desktop.peripherals.keyboard repeat-interval 33
-  log_success "gsettings keyboard synced (ctrl:nocaps, delay 350, interval 33ms)."
+  gsettings set org.gnome.desktop.peripherals.keyboard delay 225
+  gsettings set org.gnome.desktop.peripherals.keyboard repeat-interval 28
+  log_success "gsettings keyboard synced (ctrl:nocaps, delay 225, interval 28ms)."
 }
 
 configure_blueman_headless() {

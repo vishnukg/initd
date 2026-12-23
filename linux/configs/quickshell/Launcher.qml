@@ -105,13 +105,13 @@ PanelWindow {
         radius: 20
         color: Theme.menu
         border.width: 1
-        border.color: "#40ffffff"
+        border.color: "#2effffff"
         clip: true
 
         ParallelAnimation {
             id: enterAnim
-            NumberAnimation { target: card; property: "opacity"; from: 0; to: 1; duration: 150; easing.type: Easing.OutCubic }
-            NumberAnimation { target: card; property: "animOffset"; from: -10; to: 0; duration: 170; easing.type: Easing.OutCubic }
+            NumberAnimation { target: card; property: "opacity"; from: 0; to: 1; duration: 95; easing.type: Easing.OutCubic }
+            NumberAnimation { target: card; property: "animOffset"; from: -8; to: 0; duration: 105; easing.type: Easing.OutCubic }
         }
 
         // Absorb clicks inside the card so they do not reach the backdrop,
@@ -186,7 +186,7 @@ PanelWindow {
 
                     Text {
                         text: "\u{f0349}"
-                        color: searchInput.text !== "" ? Theme.text : Theme.textMuted
+                        color: Theme.accent
                         font.family: "FiraCode Nerd Font"
                         font.pixelSize: 21
                     }
@@ -210,7 +210,7 @@ PanelWindow {
                             anchors.fill: parent
                             verticalAlignment: TextInput.AlignVCenter
                             color: Theme.text
-                            selectionColor: "#408fb7e8"
+                            selectionColor: "#448cc8f2"
                             selectedTextColor: Theme.text
                             font.family: "Inter"
                             font.pixelSize: 18
@@ -265,13 +265,13 @@ PanelWindow {
                         implicitWidth: countLabel.implicitWidth + 14
                         implicitHeight: 24
                         radius: 12
-                        color: "#12ffffff"
+                        color: "#1e8cc8f2"
 
                         Text {
                             id: countLabel
                             anchors.centerIn: parent
                             text: String(launcher.results.length)
-                            color: Theme.textDim
+                            color: Theme.accent
                             font.family: "Inter"
                             font.pixelSize: 12
                             font.weight: Font.DemiBold
@@ -335,9 +335,9 @@ PanelWindow {
                         width: listView.width
                         height: 52
                         radius: 12
-                        color: selected ? "#22ffffff" : (rowArea.containsMouse ? "#12ffffff" : "transparent")
+                        color: selected ? "#248cc8f2" : (rowArea.containsMouse ? "#12ffffff" : "transparent")
                         border.width: selected ? 1 : 0
-                        border.color: "#32ffffff"
+                        border.color: "#588cc8f2"
 
                         RowLayout {
                             anchors {
@@ -411,10 +411,10 @@ PanelWindow {
                             Text {
                                 visible: row.selected
                                 text: "↵"
-                                color: Theme.textDim
+                                color: Theme.accent
                                 font.family: "Inter"
                                 font.pixelSize: 14
-                                font.weight: Font.Medium
+                                font.weight: Font.DemiBold
                             }
                         }
 

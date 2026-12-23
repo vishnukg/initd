@@ -13,6 +13,7 @@ Scope {
     property string title: ""
     property string body: ""
     property bool active: false
+    property bool shown: false
 
     // Transparent strip between the bar and the bubble. It is part of the
     // popup window rather than an anchor offset so the gap cannot land the
@@ -24,68 +25,72 @@ Scope {
             delay.restart();
         } else {
             delay.stop();
-            popup.visible = false;
+            shown = false;
         }
     }
 
     Timer {
         id: delay
-        interval: 320
-        onTriggered: popup.visible = true
+        interval: 220
+        onTriggered: root.shown = true
     }
 
-    PopupWindow {
-        id: popup
+    LazyLoader {
+        active: root.shown
 
-        visible: false
-        color: "transparent"
-        implicitWidth: bubble.implicitWidth
-        implicitHeight: bubble.implicitHeight + root.gap
+        PopupWindow {
+            id: popup
 
-        anchor {
-            window: root.barWindow
-            item: root.anchorItem
-            edges: Edges.Bottom
-            gravity: Edges.Bottom
-            adjustment: PopupAdjustment.SlideX | PopupAdjustment.FlipY
-        }
+            visible: true
+            color: "transparent"
+            implicitWidth: bubble.implicitWidth
+            implicitHeight: bubble.implicitHeight + root.gap
 
-        Rectangle {
-            id: bubble
+            anchor {
+                window: root.barWindow
+                item: root.anchorItem
+                edges: Edges.Bottom
+                gravity: Edges.Bottom
+                adjustment: PopupAdjustment.SlideX | PopupAdjustment.FlipY
+            }
 
-            y: root.gap
-            width: parent.width
-            height: parent.height - root.gap
-            implicitWidth: column.implicitWidth + 24
-            implicitHeight: column.implicitHeight + 16
-            radius: 12
-            color: Theme.menu
-            border.width: 1
-            border.color: "#24ffffff"
+            Rectangle {
+                id: bubble
 
-            Column {
-                id: column
+                y: root.gap
+                width: parent.width
+                height: parent.height - root.gap
+                implicitWidth: column.implicitWidth + 24
+                implicitHeight: column.implicitHeight + 16
+                radius: 12
+                color: Theme.menu
+                border.width: 1
+                border.color: "#24ffffff"
 
-                anchors.centerIn: parent
-                spacing: 3
+                Column {
+                    id: column
 
-                Text {
-                    visible: root.title !== ""
-                    text: root.title
-                    color: Theme.textDim
-                    font.family: "Inter"
-                    font.pixelSize: 12
-                    font.weight: Font.DemiBold
-                }
+                    anchors.centerIn: parent
+                    spacing: 3
 
-                Text {
-                    visible: root.body !== ""
-                    text: root.body
-                    color: Theme.text
-                    font.family: "Inter"
-                    font.pixelSize: 14
-                    font.weight: Font.Medium
-                    lineHeight: 1.25
+                    Text {
+                        visible: root.title !== ""
+                        text: root.title
+                        color: Theme.textDim
+                        font.family: "Inter"
+                        font.pixelSize: 12
+                        font.weight: Font.DemiBold
+                    }
+
+                    Text {
+                        visible: root.body !== ""
+                        text: root.body
+                        color: Theme.text
+                        font.family: "Inter"
+                        font.pixelSize: 14
+                        font.weight: Font.Medium
+                        lineHeight: 1.25
+                    }
                 }
             }
         }

@@ -69,9 +69,9 @@ PanelWindow {
                     width: switcher.thumbWidth
                     height: switcher.thumbHeight + 44
                     radius: 14
-                    color: selected ? "#22ffffff" : (entryHover.hovered ? "#12ffffff" : "transparent")
+                    color: selected ? "#248cc8f2" : (entryHover.hovered ? "#12ffffff" : "transparent")
                     border.width: selected ? 2 : 0
-                    border.color: "#b8ffffff"
+                    border.color: Theme.accent
 
                     Rectangle {
                         id: frame
@@ -103,7 +103,7 @@ PanelWindow {
                         Text {
                             width: parent.width
                             text: (entry.modelData.lastIpcObject || {}).title || ""
-                            color: "#e8eaf0"
+                            color: Theme.text
                             font.family: "Inter"
                             font.pixelSize: 13
                             font.weight: entry.selected ? Font.DemiBold : Font.Medium

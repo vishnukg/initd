@@ -25,3 +25,68 @@ user_pref("browser.compactmode.show", true);
 // buttons so Hyprland's border and rounding are the only window decoration,
 // and sets the toolbar's font size.
 user_pref("toolkit.legacyUserProfileCustomizations.stylesheets", true);
+
+// Pinned back to Firefox's stock Linux defaults (Fontconfig resolves generic
+// families via linux/configs/fontconfig/fonts.conf): an earlier edit wrote
+// custom font families, and dropping lines never resets prefs already saved in
+// prefs.js.
+user_pref("font.default.x-western", "serif");
+user_pref("font.name.serif.x-western", "serif");
+user_pref("font.name.sans-serif.x-western", "sans-serif");
+user_pref("font.name.monospace.x-western", "monospace");
+user_pref("font.name.serif.x-unicode", "serif");
+user_pref("font.name.sans-serif.x-unicode", "sans-serif");
+user_pref("font.name.monospace.x-unicode", "monospace");
+
+// ── GPU / Wayland / Intel VA-API (120 Hz compositing) ────────────────────────
+// Keep WebRender and zero-copy DMA-BUF active on Wayland, cache compiled GPU
+// shaders on disk, and route video decode through Intel's VA-API driver.
+user_pref("gfx.webrender.all", true);
+user_pref("gfx.webrender.precache-shaders", true);
+user_pref("widget.dmabuf.force-enabled", true);
+user_pref("media.ffmpeg.vaapi.enabled", true);
+user_pref("media.rdd-ffmpeg.enabled", true);
+user_pref("gfx.canvas.accelerated.cache-items", 4096);
+user_pref("gfx.canvas.accelerated.cache-size", 512);
+user_pref("gfx.content.skia-font-cache-size", 20);
+
+// ── Faster page rendering, networking & memory cache ─────────────────────────
+// Paint immediately as bytes arrive instead of waiting 250 ms, allow more
+// concurrent connections per host, keep a generous RAM cache for instant
+// back/forward and tab switches, and write session restore less frequently.
+user_pref("nglayout.initialpaint.delay", 0);
+user_pref("nglayout.initialpaint.delay_in_oopif", 0);
+user_pref("content.notify.interval", 100000);
+user_pref("network.http.max-connections", 1800);
+user_pref("network.http.max-persistent-connections-per-server", 10);
+user_pref("network.http.max-urgent-start-excessive-connections-per-host", 5);
+user_pref("network.http.pacing.requests.enabled", false);
+user_pref("network.dnsCacheEntries", 1000);
+user_pref("network.dnsCacheExpiration", 3600);
+user_pref("network.ssl_tokens_cache_capacity", 10240);
+user_pref("network.http.speculative-parallel-limit", 6);
+user_pref("browser.cache.memory.capacity", 524288);
+user_pref("image.mem.decode_bytes_at_a_time", 32768);
+user_pref("browser.sessionstore.interval", 60000);
+
+// ── Snappy 120 Hz scrolling & zero-lag fullscreen ────────────────────────────
+// macOS-like spring physics for smooth 120 Hz scrolling; instant fullscreen
+// video with no fade-to-black delay or overlay banner.
+user_pref("general.smoothScroll.msdPhysics.enabled", true);
+user_pref("general.smoothScroll.msdPhysics.continuousMotionMaxDeltaMS", 12);
+user_pref("general.smoothScroll.msdPhysics.motionBeginSpringConstant", 600);
+user_pref("general.smoothScroll.msdPhysics.regularSpringConstant", 650);
+user_pref("general.smoothScroll.msdPhysics.slowdownMinDeltaMS", 25);
+user_pref("general.smoothScroll.msdPhysics.slowdownSpringConstant", 250);
+user_pref("full-screen-api.transition-duration.enter", "0 0");
+user_pref("full-screen-api.transition-duration.leave", "0 0");
+user_pref("full-screen-api.warning.timeout", 0);
+
+// ── Trim background bloat (Pocket, telemetry) ────────────────────────────────
+user_pref("extensions.pocket.enabled", false);
+user_pref("browser.newtabpage.activity-stream.feeds.section.topstories", false);
+user_pref("browser.newtabpage.activity-stream.feeds.telemetry", false);
+user_pref("browser.newtabpage.activity-stream.telemetry", false);
+user_pref("toolkit.telemetry.unified", false);
+user_pref("toolkit.telemetry.enabled", false);
+user_pref("datareporting.healthreport.uploadEnabled", false);

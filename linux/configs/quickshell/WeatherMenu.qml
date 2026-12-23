@@ -17,17 +17,18 @@ Scope {
     property bool loading: false
     property string errorText: ""
     property real fetchedAt: 0
+    property bool opened: false
 
     function open() {
         root.errorText = "";
-        popup.visible = true;
+        root.opened = true;
         // Re-use a fresh fetch within 5 minutes so clicking repeatedly is instant.
         if (!root.details || Date.now() - root.fetchedAt > 300000)
             root.refresh();
     }
 
     function close() {
-        popup.visible = false;
+        root.opened = false;
     }
 
     function refresh() {
@@ -131,22 +132,24 @@ Scope {
         }
     }
 
-    PopupWindow {
-        id: popup
+    LazyLoader {
+        active: root.opened
 
-        visible: false
-        color: "transparent"
-        grabFocus: true
-        implicitWidth: 376
-        implicitHeight: contentCol.implicitHeight + 24
+        PopupWindow {
+            id: popup
 
-        onVisibleChanged: {
-            if (visible) {
-                cardRoot.opacity = 0;
-                cardRoot.y = -4;
-                enterAnim.restart();
+            visible: true
+            color: "transparent"
+            grabFocus: true
+            implicitWidth: 376
+            implicitHeight: contentCol.implicitHeight + 24
+
+            Component.onCompleted: enterAnim.restart()
+
+            onVisibleChanged: {
+                if (!visible)
+                    root.opened = false;
             }
-        }
 
         anchor {
             window: root.barWindow
@@ -158,8 +161,8 @@ Scope {
 
         ParallelAnimation {
             id: enterAnim
-            NumberAnimation { target: cardRoot; property: "opacity"; from: 0; to: 1; duration: 120; easing.type: Easing.OutCubic }
-            NumberAnimation { target: cardRoot; property: "y"; from: -4; to: 0; duration: 130; easing.type: Easing.OutCubic }
+            NumberAnimation { target: cardRoot; property: "opacity"; from: 0; to: 1; duration: 85; easing.type: Easing.OutCubic }
+            NumberAnimation { target: cardRoot; property: "y"; from: -4; to: 0; duration: 95; easing.type: Easing.OutCubic }
         }
 
         Rectangle {
@@ -383,6 +386,7 @@ Scope {
                     }
                 }
             }
+        }
         }
     }
 }

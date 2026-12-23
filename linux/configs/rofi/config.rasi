@@ -36,13 +36,13 @@ configuration {
 }
 
 * {
-    accent:     #8fb7e8;
+    accent:     #8cc8f2;
     on-accent:  #0b0c10;
-    surface:    #14161de0;
-    field:      #ffffff14;
-    text:       #e8eaf0;
+    surface:    #13151be0;
+    field:      #ffffff12;
+    text:       #f0f2f7;
     text-muted: #aeb4c3;
-    text-dim:   #656a78;
+    text-dim:   #6c7282;
     urgent:     #e0788a;
 
     background-color: transparent;
@@ -71,7 +71,7 @@ mainbox {
 inputbar {
     background-color: #ffffff0e;
     border:           1px;
-    border-color:     #ffffff18;
+    border-color:     #ffffff1c;
     border-radius:    12px;
     padding:          11px 14px;
     spacing:          12px;
@@ -81,7 +81,7 @@ inputbar {
 /* The magnifier (a Nerd Font glyph via display-drun & co). */
 prompt {
     font:       "Symbols Nerd Font 16";
-    text-color: @text;
+    text-color: @accent;
 }
 
 entry {
@@ -132,10 +132,10 @@ element-text {
 
 element normal.normal,
 element alternate.normal { background-color: transparent; text-color: @text-muted; }
-element selected.normal  { background-color: #ffffff22;   border-color: #ffffff48; text-color: @text; }
+element selected.normal  { background-color: #8cc8f226;   border-color: #8cc8f266; text-color: @text; }
 element normal.urgent,
 element alternate.urgent { background-color: transparent; text-color: @urgent; }
 element selected.urgent  { background-color: #e0788a30;   border-color: #e0788a66; text-color: @text; }
 element normal.active,
 element alternate.active { background-color: transparent; text-color: @text; }
-element selected.active  { background-color: #ffffff22;   border-color: #ffffff48; text-color: @text; }
+element selected.active  { background-color: #8cc8f226;   border-color: #8cc8f266; text-color: @text; }

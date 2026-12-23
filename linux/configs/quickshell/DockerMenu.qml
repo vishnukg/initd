@@ -24,12 +24,13 @@ Scope {
     property string busyLabel: ""
     property bool stoppingAll: false
     property bool armedStopAll: false
+    property bool opened: false
 
     function open() {
         root.errorText = "";
         root.armedStopAll = false;
         disarmTimer.stop();
-        popup.visible = true;
+        root.opened = true;
         if (!root.daemonAsleep)
             root.refresh();
         else
@@ -37,7 +38,7 @@ Scope {
     }
 
     function close() {
-        popup.visible = false;
+        root.opened = false;
     }
 
     function refresh() {
@@ -171,7 +172,7 @@ Scope {
                 root.notify(root.errorText);
             }
             root.shell.refreshDocker();
-            if (popup.visible)
+            if (root.opened)
                 root.refresh();
         }
     }
@@ -223,25 +224,27 @@ Scope {
         }
     }
 
-    PopupWindow {
-        id: popup
+    LazyLoader {
+        active: root.opened
 
-        visible: false
-        color: "transparent"
-        grabFocus: true
-        implicitWidth: 416
-        implicitHeight: Math.min(contentCol.implicitHeight + 24, 560)
+        PopupWindow {
+            id: popup
 
-        onVisibleChanged: {
-            if (visible) {
-                cardRoot.opacity = 0;
-                cardRoot.y = -4;
-                enterAnim.restart();
-            } else {
-                root.armedStopAll = false;
-                disarmTimer.stop();
+            visible: true
+            color: "transparent"
+            grabFocus: true
+            implicitWidth: 416
+            implicitHeight: Math.min(contentCol.implicitHeight + 24, 560)
+
+            Component.onCompleted: enterAnim.restart()
+
+            onVisibleChanged: {
+                if (!visible) {
+                    root.opened = false;
+                    root.armedStopAll = false;
+                    disarmTimer.stop();
+                }
             }
-        }
 
         anchor {
             window: root.barWindow
@@ -253,8 +256,8 @@ Scope {
 
         ParallelAnimation {
             id: enterAnim
-            NumberAnimation { target: cardRoot; property: "opacity"; from: 0; to: 1; duration: 120; easing.type: Easing.OutCubic }
-            NumberAnimation { target: cardRoot; property: "y"; from: -4; to: 0; duration: 130; easing.type: Easing.OutCubic }
+            NumberAnimation { target: cardRoot; property: "opacity"; from: 0; to: 1; duration: 85; easing.type: Easing.OutCubic }
+            NumberAnimation { target: cardRoot; property: "y"; from: -4; to: 0; duration: 95; easing.type: Easing.OutCubic }
         }
 
         Rectangle {
@@ -690,6 +693,7 @@ Scope {
                     }
                 }
             }
+        }
         }
     }
 }

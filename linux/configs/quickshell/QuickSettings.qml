@@ -123,7 +123,7 @@ PanelWindow {
 
     margins {
         top: 52
-        right: 14
+        right: 10
     }
 
     WlrLayershell.namespace: "quickshell-panel"
@@ -324,6 +324,7 @@ PanelWindow {
                         title: "Wi-Fi"
                         detail: !Networking.wifiEnabled ? "Off" : sheet.shell.wifiConnected ? "Connected" : "Not connected"
                         on: Networking.wifiEnabled
+                        accentColor: Theme.accent
                         expandable: true
                         onClicked: Networking.wifiEnabled = !Networking.wifiEnabled
                         onExpanded: sheet.page = "wifi"
@@ -334,6 +335,7 @@ PanelWindow {
                         title: "Bluetooth"
                         detail: !sheet.adapter ? "Unavailable" : sheet.adapter.enabled ? "On" : "Off"
                         on: !!sheet.adapter && sheet.adapter.enabled
+                        accentColor: Theme.accent
                         expandable: true
                         onClicked: if (sheet.adapter) sheet.adapter.enabled = !sheet.adapter.enabled
                         onExpanded: sheet.page = "bluetooth"
@@ -344,6 +346,7 @@ PanelWindow {
                         title: "Night light"
                         detail: sheet.shell.nightLightOn ? "Warm · 4500K" : "Off"
                         on: sheet.shell.nightLightOn
+                        accentColor: Theme.accent
                         onClicked: sheet.shell.toggleNightLight()
                     }
 
@@ -352,6 +355,7 @@ PanelWindow {
                         title: "Do Not Disturb"
                         detail: sheet.center.doNotDisturb ? "Silenced" : "Off"
                         on: sheet.center.doNotDisturb
+                        accentColor: Theme.accent
                         onClicked: sheet.center.doNotDisturb = !sheet.center.doNotDisturb
                     }
 
@@ -360,6 +364,7 @@ PanelWindow {
                         title: "Power mode"
                         detail: sheet.shell.powerProfileName()
                         on: true
+                        accentColor: sheet.shell.powerProfileColor()
                         onClicked: sheet.shell.togglePowerProfile()
                     }
 
@@ -368,6 +373,7 @@ PanelWindow {
                         title: "Keep awake"
                         detail: sheet.shell.keepAwake ? "No auto-lock" : "Off"
                         on: sheet.shell.keepAwake
+                        accentColor: Theme.good
                         onClicked: sheet.shell.keepAwake = !sheet.shell.keepAwake
                     }
                 }
@@ -515,12 +521,12 @@ PanelWindow {
                                 implicitHeight: 30
                                 radius: 15
                                 color: rotateFile.on
-                                    ? (rotHover.hovered ? "#30ffffff" : "#24ffffff")
+                                    ? (rotHover.hovered ? "#308cc8f2" : "#228cc8f2")
                                     : (rotHover.hovered ? "#1cffffff" : "#0effffff")
                                 border.width: 1
-                                border.color: rotateFile.on ? "#48ffffff" : "#18ffffff"
+                                border.color: rotateFile.on ? "#508cc8f2" : "#18ffffff"
 
-                                Behavior on color { ColorAnimation { duration: 100 } }
+                                Behavior on color { ColorAnimation { duration: 85 } }
 
                                 Row {
                                     id: rotPillRow
@@ -530,7 +536,7 @@ PanelWindow {
                                     Text {
                                         anchors.verticalCenter: parent.verticalCenter
                                         text: "\u{f0456}"
-                                        color: rotateFile.on ? Theme.text : Theme.textMuted
+                                        color: rotateFile.on ? Theme.accent : Theme.textMuted
                                         font.family: "FiraCode Nerd Font"
                                         font.pixelSize: 14
                                     }
@@ -538,7 +544,7 @@ PanelWindow {
                                     Text {
                                         anchors.verticalCenter: parent.verticalCenter
                                         text: rotateFile.on ? "Hourly" : "Rotate"
-                                        color: rotateFile.on ? Theme.text : Theme.textMuted
+                                        color: rotateFile.on ? Theme.accent : Theme.textMuted
                                         font.family: "Inter"
                                         font.pixelSize: 12
                                         font.weight: Font.DemiBold
@@ -579,6 +585,7 @@ PanelWindow {
                             glyph: sheet.shell.audioIcon()
                             value: sheet.sink && sheet.sink.audio ? sheet.sink.audio.volume : 0
                             muted: !sheet.sink || !sheet.sink.audio || sheet.sink.audio.muted
+                            accentColor: Theme.accent
                             onGlyphClicked: if (sheet.sink && sheet.sink.audio) sheet.sink.audio.muted = !sheet.sink.audio.muted
                             onMoved: v => {
                                 if (sheet.sink && sheet.sink.audio) {
@@ -593,6 +600,7 @@ PanelWindow {
                             glyph: "\u{f00df}"
                             value: sheet.shell.backlightValue
                             minimum: 0.02
+                            accentColor: Theme.accent
                             onMoved: v => sheet.shell.setBrightness(v)
                         }
                     }
@@ -1016,18 +1024,18 @@ PanelWindow {
         implicitHeight: size
         radius: size / 2
         color: accentFill
-            ? (hbtnHover.hovered ? "#ffffff" : Theme.text)
+            ? (hbtnHover.hovered ? Qt.lighter(Theme.accent, 1.1) : Theme.accent)
             : active
-                ? (destructive ? "#2be0788a" : "#26ffffff")
+                ? (destructive ? "#2be0788a" : "#268cc8f2")
                 : hbtnHover.hovered
                     ? (destructive ? "#20e0788a" : "#1effffff")
                     : "#0effffff"
         border.width: accentFill ? 0 : 1
         border.color: active
-            ? (destructive ? "#50e0788a" : "#48ffffff")
-            : (hbtnHover.hovered ? "#22ffffff" : "#14ffffff")
+            ? (destructive ? "#50e0788a" : "#488cc8f2")
+            : (hbtnHover.hovered ? "#24ffffff" : "#14ffffff")
 
-        Behavior on color { ColorAnimation { duration: 100 } }
+        Behavior on color { ColorAnimation { duration: 85 } }
 
         Text {
             anchors.centerIn: parent
@@ -1049,8 +1057,8 @@ PanelWindow {
         }
     }
 
-    // Monochrome frosted-glass Control Center tile: circular white icon badge
-    // and luminous frosted glass fill when active; dark recessed glass when off.
+    // Omarchy-inspired tinted glass Control Center tile: glowing per-category
+    // circular icon badge and subtle accent-tinted glass fill when active.
     component Tile: Rectangle {
         id: tile
         property string glyph: ""
@@ -1058,6 +1066,7 @@ PanelWindow {
         property string detail: ""
         property bool on: false
         property bool expandable: false
+        property color accentColor: Theme.accent
         signal clicked()
         signal expanded()
 
@@ -1065,14 +1074,14 @@ PanelWindow {
         implicitHeight: 62
         radius: 14
         color: on
-            ? (tileHover.hovered ? "#2bffffff" : "#20ffffff")
+            ? Qt.rgba(accentColor.r, accentColor.g, accentColor.b, tileHover.hovered ? 0.22 : 0.15)
             : (tileHover.hovered ? "#15ffffff" : "#0affffff")
         border.width: 1
         border.color: on
-            ? (tileHover.hovered ? "#58ffffff" : "#3effffff")
-            : (tileHover.hovered ? "#1effffff" : "#12ffffff")
+            ? Qt.rgba(accentColor.r, accentColor.g, accentColor.b, tileHover.hovered ? 0.52 : 0.34)
+            : (tileHover.hovered ? "#22ffffff" : "#12ffffff")
 
-        Behavior on color { ColorAnimation { duration: 110 } }
+        Behavior on color { ColorAnimation { duration: 85 } }
 
         RowLayout {
             anchors { fill: parent; leftMargin: 11; rightMargin: tile.expandable ? 36 : 11 }
@@ -1083,9 +1092,9 @@ PanelWindow {
                 Layout.preferredWidth: 36
                 Layout.preferredHeight: 36
                 radius: 18
-                color: tile.on ? Theme.text : "#14ffffff"
+                color: tile.on ? tile.accentColor : "#14ffffff"
 
-                Behavior on color { ColorAnimation { duration: 110 } }
+                Behavior on color { ColorAnimation { duration: 85 } }
 
                 Text {
                     anchors.centerIn: parent
@@ -1188,9 +1197,9 @@ PanelWindow {
             implicitWidth: 44
             implicitHeight: 24
             radius: 12
-            color: header.on ? Theme.text : "#24ffffff"
+            color: header.on ? Theme.accent : "#24ffffff"
 
-            Behavior on color { ColorAnimation { duration: 120 } }
+            Behavior on color { ColorAnimation { duration: 95 } }
 
             Rectangle {
                 width: 18
@@ -1199,7 +1208,7 @@ PanelWindow {
                 y: 3
                 x: header.on ? parent.width - width - 3 : 3
                 color: header.on ? Theme.onAccent : Theme.textMuted
-                Behavior on x { NumberAnimation { duration: 130; easing.type: Easing.OutCubic } }
+                Behavior on x { NumberAnimation { duration: 100; easing.type: Easing.OutCubic } }
             }
 
             MouseArea {
@@ -1223,14 +1232,14 @@ PanelWindow {
         implicitHeight: tag !== "" ? 54 : 46
         radius: 11
         color: row.highlighted
-            ? (row.interactive && rowArea.containsMouse ? "#2affffff" : "#20ffffff")
+            ? (row.interactive && rowArea.containsMouse ? "#2c8cc8f2" : "#208cc8f2")
             : (row.interactive && rowArea.containsMouse ? "#16ffffff" : "#0bffffff")
         border.width: 1
         border.color: row.highlighted
-            ? "#42ffffff"
-            : (row.interactive && rowArea.containsMouse ? "#1effffff" : "#10ffffff")
+            ? "#508cc8f2"
+            : (row.interactive && rowArea.containsMouse ? "#22ffffff" : "#10ffffff")
 
-        Behavior on color { ColorAnimation { duration: 100 } }
+        Behavior on color { ColorAnimation { duration: 85 } }
 
         RowLayout {
             anchors { fill: parent; leftMargin: 11; rightMargin: 11 }
@@ -1240,7 +1249,7 @@ PanelWindow {
                 Layout.preferredWidth: 22
                 horizontalAlignment: Text.AlignHCenter
                 text: row.glyph
-                color: row.highlighted ? Theme.text : Theme.textMuted
+                color: row.highlighted ? Theme.accent : Theme.textMuted
                 font.family: "FiraCode Nerd Font"
                 font.pixelSize: 18
             }
@@ -1305,6 +1314,7 @@ PanelWindow {
         property real value: 0
         property real minimum: 0
         property bool muted: false
+        property color accentColor: Theme.accent
         signal moved(real v)
         signal glyphClicked()
 
@@ -1316,7 +1326,7 @@ PanelWindow {
             radius: 14
             color: glyphHover.hovered ? "#1effffff" : "transparent"
 
-            Behavior on color { ColorAnimation { duration: 100 } }
+            Behavior on color { ColorAnimation { duration: 85 } }
 
             Text {
                 anchors.centerIn: parent
@@ -1350,8 +1360,8 @@ PanelWindow {
                     height: parent.height
                     radius: 5
                     width: Math.max(height, parent.width * Math.max(0, Math.min(1, slider.value)))
-                    color: slider.muted ? Theme.textDisabled : Theme.text
-                    Behavior on width { NumberAnimation { duration: 60; easing.type: Easing.OutCubic } }
+                    color: slider.muted ? Theme.textDisabled : slider.accentColor
+                    Behavior on width { NumberAnimation { duration: 55; easing.type: Easing.OutCubic } }
                 }
             }
 
