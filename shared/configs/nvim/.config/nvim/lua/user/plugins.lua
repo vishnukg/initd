@@ -151,6 +151,10 @@ require("lazy").setup({
 		opts = {
 			latex = { enabled = false }, -- nothing here can render it
 			completions = { lsp = { enabled = true } },
+			sign = { enabled = false },
+			heading = { icons = {}, backgrounds = {} },
+			code = { disable_background = true, highlight_border = false, border = "none", language_icon = false }, -- no grey panel
+			pipe_table = { style = "normal" },
 		},
 	},
 }, {
