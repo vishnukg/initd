@@ -179,11 +179,9 @@ ShellRoot {
         panelOpen = !panelOpen;
     }
 
-    // The tile flips at once; the switch itself takes up to ~4 s (gammastep
-    // fades the gamma back before it exits, and systemd waits for it), and
-    // the toggle script's refreshNightLight ping then confirms the real
-    // state, or puts the tile back if the switch failed. A click while the
-    // switch is still running is ignored rather than queued.
+    // The tile flips at once; the toggle script's refreshNightLight ping then
+    // confirms the real state, or puts the tile back if the switch failed. A
+    // click while the switch is still running is ignored rather than queued.
     function toggleNightLight() {
         if (nightLightToggleProcess.running)
             return;
@@ -836,16 +834,16 @@ ShellRoot {
         brightnessFromKeys = false;
     }
 
-    // Night light state is the gammastep process itself, run as the
+    // Night light state is the hyprsunset process itself, run as the
     // night-light.service user unit (see linux/scripts/night-light-toggle.mjs):
-    // on Wayland the gamma table resets when the client exits, so "warm" means
-    // "gammastep is running". The toggle script pings `qs ipc call bar
-    // refreshNightLight` after every switch — keybind, bulb click or the
+    // on Wayland the CTM resets when hyprsunset exits, so "warm" means
+    // "hyprsunset is running". The toggle script pings `qs ipc call bar
+    // refreshNightLight` after every switch — keybind, tile click or the
     // 07:00/19:00 schedule timer — so the item never lags; the 5-minute timer
-    // below only covers gammastep dying on its own.
+    // below only covers hyprsunset dying on its own.
     Process {
         id: nightLightStateProcess
-        command: ["pgrep", "-x", "gammastep"]
+        command: ["pgrep", "-x", "hyprsunset"]
         onExited: function (exitCode) {
             root.nightLightOn = exitCode === 0;
         }

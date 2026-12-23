@@ -315,7 +315,6 @@ hl.config({
     render = {
         direct_scanout = true, -- fullscreen video and games skip compositing
         new_render_scheduling = true, -- a third buffer only when a frame would be late
-        async_commit = true, -- submit eligible KMS output commits asynchronously
     },
 
     -- Sharp XWayland apps under fractional scale.

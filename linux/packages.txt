@@ -44,7 +44,7 @@ ddcutil
 grim
 slurp
 wl-clipboard
-gammastep
+hyprsunset
 ghostty
 kitty
 

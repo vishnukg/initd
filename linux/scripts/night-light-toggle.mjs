@@ -12,8 +12,8 @@ export function scheduledState(hour) {
     return hour >= 19 || hour < 7 ? 'on' : 'off';
 }
 
-// The service is the state. Wait for stray gammastep processes to exit before
-// starting it: two gamma controllers can leave Hyprland unable to change gamma.
+// The service is the state. Wait for stray hyprsunset processes to exit before
+// starting it so two CTM controllers never fight over the output.
 export async function nightLight(args = [], {
     run = spawnSync, wait = sleep,
     hour = Number(process.env.NIGHT_LIGHT_HOUR || new Date().getHours()),
@@ -26,19 +26,19 @@ export async function nightLight(args = [], {
         return result.status;
     };
     const active = () => command('systemctl', ['--user', 'is-active', '--quiet', unit], [0, 3, 4]) === 0;
-    const stray = () => command('pgrep', ['-x', 'gammastep'], [0, 1]) === 0;
+    const stray = () => command('pgrep', ['-x', 'hyprsunset'], [0, 1]) === 0;
     const on = () => active() || stray();
     const bestEffort = (name, values) => {
         try { command(name, values); } catch { /* Optional bar IPC tool. */ }
     };
     const stopStrays = async () => {
         if (active() || !stray()) return;
-        command('pkill', ['-x', 'gammastep'], [0, 1]);
+        command('pkill', ['-x', 'hyprsunset'], [0, 1]);
         for (let attempt = 0; attempt < 80; attempt++) {
             if (!stray()) return;
             await wait(100);
         }
-        if (stray()) throw new Error('gammastep did not stop; refusing to start a second gamma controller');
+        if (stray()) throw new Error('hyprsunset did not stop; refusing to start a second controller');
     };
 
     try {
