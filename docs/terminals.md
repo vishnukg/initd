@@ -29,6 +29,10 @@ sit in the shared files.
 Put a Linux-only value in a config file, never in a launch flag. A flag reaches
 only the windows opened by that one shortcut, not rofi or `.desktop` launches.
 
+kitty does not pick up edits by itself: press `Ctrl+Shift+F5` in each open
+window. Its own watcher (`auto_reload_config`) is off because it keeps a 16 MB
+helper process running for every kitty.
+
 ## Starting tmux
 
 `start-tmux.sh` opens tmux directly instead of loading fish just to start it. It
