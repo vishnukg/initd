@@ -5,7 +5,6 @@ import os from 'node:os';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
-import { dockerMenu } from '../../linux/scripts/docker-menu.mjs';
 import { configureFirefox, findProfileDirectory, setDefaultBrowser, BROWSER } from '../../linux/scripts/firefox-profile.mjs';
 import { configureLinks } from '../../linux/scripts/config-links.mjs';
 
@@ -54,10 +53,12 @@ test('Firefox setup links user.js and userChrome.css, backing up an existing one
     assert.deepEqual(fs.readdirSync(path.join(profile, 'chrome')), ['userChrome.css']);
 });
 
-test('session links migrate the owned audio shell helper and preserve unrelated files', t => {
+test('session links migrate retired helpers and preserve unrelated files', t => {
     // Arrange
     const f = fixture(t);
     const old = path.join(f.home, '.config/audio-ports.sh');
+    const oldDocker = path.join(f.home, '.config/docker-menu.mjs');
+    const oldWeather = path.join(f.home, '.config/weather-popup.mjs');
     fs.mkdirSync(path.dirname(old));
     const checkout = path.join(f.home, 'checkout');
     fs.mkdirSync(path.join(checkout, 'shared/configs/ghostty/.config/ghostty'), { recursive: true });
@@ -66,6 +67,8 @@ test('session links migrate the owned audio shell helper and preserve unrelated 
     fs.symlinkSync(path.join(root, 'linux/scripts'), path.join(checkout, 'linux/scripts'));
     const options = { root: checkout, home: f.home, backupRoot: path.join(f.home, 'backup'), log() {} };
     fs.symlinkSync(path.join(checkout, 'linux/scripts/audio-ports.sh'), old);
+    fs.symlinkSync(path.join(checkout, 'linux/scripts/docker-menu.mjs'), oldDocker);
+    fs.symlinkSync(path.join(checkout, 'linux/scripts/weather-popup.mjs'), oldWeather);
 
     // Act
     configureLinks(options);
@@ -73,7 +76,11 @@ test('session links migrate the owned audio shell helper and preserve unrelated 
 
     // Assert
     assert.equal(fs.existsSync(old), false);
+    assert.equal(fs.existsSync(oldDocker), false);
+    assert.equal(fs.existsSync(oldWeather), false);
     assert.equal(fs.readlinkSync(path.join(f.home, 'backup/.config/audio-ports.sh')), path.join(checkout, 'linux/scripts/audio-ports.sh'));
+    assert.equal(fs.readlinkSync(path.join(f.home, 'backup/.config/docker-menu.mjs')), path.join(checkout, 'linux/scripts/docker-menu.mjs'));
+    assert.equal(fs.readlinkSync(path.join(f.home, 'backup/.config/weather-popup.mjs')), path.join(checkout, 'linux/scripts/weather-popup.mjs'));
     assert.equal(fs.realpathSync(path.join(f.home, '.config/audio-ports.mjs')), path.join(root, 'linux/scripts/audio-ports.mjs'));
     assert.equal(fs.realpathSync(path.join(f.home, '.config/theme.mjs')), path.join(root, 'linux/scripts/theme.mjs'));
     assert.equal(fs.realpathSync(path.join(f.home, '.config/wallpaper.mjs')), path.join(root, 'linux/scripts/wallpaper.mjs'));
@@ -82,12 +89,14 @@ test('session links migrate the owned audio shell helper and preserve unrelated 
 
     // Arrange
     fs.writeFileSync(old, 'user helper');
+    fs.writeFileSync(oldDocker, 'user docker helper');
 
     // Act
     configureLinks(options);
 
     // Assert
     assert.equal(fs.readFileSync(old, 'utf8'), 'user helper');
+    assert.equal(fs.readFileSync(oldDocker, 'utf8'), 'user docker helper');
 });
 
 test('fresh Firefox profile lookup creates a profile and returns its resolved path', t => {
@@ -758,106 +767,157 @@ install_queued_packages
     assert.match(result.stdout, /No dnf packages to install/, 'the queue is emptied after installing');
 });
 
-test('Docker menu reports a failed stop instead of announcing success', async () => {
+test('unused daemon cleanup disables loaded Fedora Workstation units in one call', t => {
     // Arrange
-    const notices = [];
-    const choices = ['web\tUp 2 hours', 'stop'];
+    const shell = fixture(t);
+    const calls = path.join(shell.home, 'calls');
+    const script = `
+systemctl() {
+    case "$1" in
+        show)
+            case "$5" in
+                NetworkManager-wait-online.service|stratisd.service|switcheroo-control.service|mdmonitor.service|raid-check.timer|atd.service) echo loaded ;;
+                *) echo not-found ;;
+            esac ;;
+        is-enabled)
+            if [[ "$2" == packagekit.service ]]; then echo masked; else echo enabled; fi ;;
+        is-active) return 0 ;;
+    esac
+}
+sudo() { echo "$*" >> ${JSON.stringify(calls)}; }
+disable_unused_daemons
+`;
 
     // Act
-    const ok = await dockerMenu({
-        run: async (_, args) => {
-            if (args[0] === 'ps') return 'web\tUp 2 hours\n';
-            throw new Error('permission denied');
-        },
-        choose: async () => choices.shift(),
-        notify: async message => notices.push(message),
-        launch: async () => assert.fail('unexpected terminal'),
-    });
+    const result = shell.run(script);
 
     // Assert
-    assert.equal(ok, false);
-    assert.deepEqual(notices, ['Docker action failed: permission denied']);
+    assert.equal(result.status, 0, result.stderr || result.stdout);
+    const sudoCalls = fs.readFileSync(calls, 'utf8').trim().split('\n');
+    assert.deepEqual(sudoCalls, [
+        'systemctl disable --now NetworkManager-wait-online.service stratisd.service switcheroo-control.service mdmonitor.service raid-check.timer atd.service',
+    ]);
 });
 
-test('Docker menu distinguishes daemon failure from an empty container list', async () => {
+test('ZRAM config installs once, reloads systemd, and is idempotent', { skip: noGnuInstall }, t => {
     // Arrange
-    const notices = [];
-    const io = {
-        run: async () => { throw new Error('daemon unavailable'); },
-        choose: async () => assert.fail('unexpected menu'),
-        notify: async message => notices.push(message),
-    };
+    const shell = fixture(t);
+    const target = path.join(shell.home, 'systemd/zram-generator.conf');
+    const calls = path.join(shell.home, 'calls');
+    const script = `
+export ZRAM_CONF_TARGET=${JSON.stringify(target)}
+sudo() {
+    echo "$*" >> ${JSON.stringify(calls)}
+    if [[ "$1" == install ]]; then "$@"; fi
+}
+configure_zram
+configure_zram
+`;
 
     // Act
-    const onDaemonFailure = await dockerMenu(io);
+    const result = shell.run(script);
 
     // Assert
-    assert.equal(onDaemonFailure, false);
-    assert.match(notices[0], /daemon unavailable/);
-
-    // Act
-    const onEmptyContainerList = await dockerMenu({ ...io, run: async () => '' });
-
-    // Assert
-    assert.equal(onEmptyContainerList, true);
-    assert.equal(notices[1], 'No running containers');
+    assert.equal(result.status, 0, result.stderr || result.stdout);
+    const installed = fs.readFileSync(target, 'utf8');
+    assert.equal(installed, fs.readFileSync(path.join(root, 'linux/configs/zram/zram-generator.conf'), 'utf8'));
+    assert.match(installed, /^zram-size = ram$/m);
+    assert.match(installed, /^compression-algorithm = zstd$/m);
+    const sudoCalls = fs.readFileSync(calls, 'utf8').trim().split('\n');
+    assert.equal(sudoCalls.length, 2, 'the second run must not invoke sudo');
+    assert.equal(sudoCalls[1], 'systemctl daemon-reload');
 });
 
-test('Docker menu launches logs and rejects selections outside its list', async () => {
+test('sysctl and BBR module drop-ins install once, load modules, apply live, and are idempotent', { skip: noGnuInstall }, t => {
     // Arrange
-    const launched = [];
-    const choices = ['web\tUp', 'logs'];
-    const io = {
-        run: async () => 'web\tUp\n', choose: async () => choices.shift(),
-        notify: async () => {}, launch: async args => launched.push(args),
-    };
+    const shell = fixture(t);
+    const sysctlDir = path.join(shell.home, 'sysctl.d');
+    const modulesDir = path.join(shell.home, 'modules-load.d');
+    const calls = path.join(shell.home, 'calls');
+    const script = `
+export SYSCTL_DROPIN_DIR=${JSON.stringify(sysctlDir)} MODULES_LOAD_DIR=${JSON.stringify(modulesDir)}
+sudo() {
+    echo "$*" >> ${JSON.stringify(calls)}
+    if [[ "$1" == install ]]; then "$@"; fi
+}
+configure_sysctl
+configure_sysctl
+`;
 
     // Act
-    const afterChoosingLogs = await dockerMenu(io);
+    const result = shell.run(script);
 
     // Assert
-    assert.equal(afterChoosingLogs, true);
-    assert.deepEqual(launched, [['docker', 'logs', '-f', '--tail', '200', 'web']]);
-
-    // Act
-    const afterAnInvalidSelection = await dockerMenu({ ...io, choose: async () => '--all' });
-
-    // Assert
-    assert.equal(afterAnInvalidSelection, false);
-    assert.equal(launched.length, 1, 'an invalid selection must not launch another terminal');
+    assert.equal(result.status, 0, result.stderr || result.stdout);
+    const installedSysctl = fs.readFileSync(path.join(sysctlDir, '90-initd.conf'), 'utf8');
+    const installedModules = fs.readFileSync(path.join(modulesDir, '90-initd-bbr.conf'), 'utf8');
+    assert.equal(installedSysctl, fs.readFileSync(path.join(root, 'linux/configs/sysctl/90-initd.conf'), 'utf8'));
+    assert.equal(installedModules, fs.readFileSync(path.join(root, 'linux/configs/modules-load/90-initd-bbr.conf'), 'utf8'));
+    assert.match(installedSysctl, /^vm\.dirty_bytes = 268435456$/m);
+    assert.match(installedSysctl, /^fs\.inotify\.max_user_instances = 1024$/m);
+    assert.match(installedSysctl, /^net\.ipv4\.tcp_congestion_control = bbr$/m);
+    const sudoCalls = fs.readFileSync(calls, 'utf8').trim().split('\n');
+    assert.equal(sudoCalls.length, 5, 'the second run must not invoke sudo');
+    assert.equal(sudoCalls[2], 'modprobe sch_fq');
+    assert.equal(sudoCalls[3], 'modprobe tcp_bbr');
+    assert.equal(sudoCalls[4], `/usr/lib/systemd/systemd-sysctl ${path.join(sysctlDir, '90-initd.conf')}`);
 });
 
-test('desktop helpers handle missing executables without uncaught spawn errors', t => {
+test('journald drop-in installs once, restarts journald, vacuums, and is idempotent', { skip: noGnuInstall }, t => {
     // Arrange
-    const f = fixture(t);
-    const bin = path.join(f.home, 'bin');
-    fs.mkdirSync(bin);
-    fs.writeFileSync(path.join(bin, 'docker'), '#!/bin/sh\nprintf "web\\tUp\\n"\n', { mode: 0o755 });
-
-    // Act: 20s spawn limits are a ceiling, not a wait - a healthy run takes
-    // ~80ms, but a loaded parallel suite once pushed one past 5s.
-    const result = spawnSync(process.execPath, [path.join(root, 'linux/scripts/docker-menu.mjs')], {
-        env: { ...process.env, PATH: bin }, encoding: 'utf8', timeout: 20000,
-    });
-
-    // Assert
-    assert.ifError(result.error);
-    assert.equal(result.status, 1);
-    assert.match(result.stderr, /Docker action failed:.*rofi.*ENOENT/);
-    assert.doesNotMatch(result.stderr, /Unhandled 'error'/);
+    const shell = fixture(t);
+    const dropins = path.join(shell.home, 'journald.conf.d');
+    const calls = path.join(shell.home, 'calls');
+    const script = `
+export JOURNALD_DROPIN_DIR=${JSON.stringify(dropins)}
+sudo() {
+    echo "$*" >> ${JSON.stringify(calls)}
+    if [[ "$1" == install ]]; then "$@"; fi
+}
+configure_journald
+configure_journald
+`;
 
     // Act
-    const weather = spawnSync(process.execPath, ['--input-type=module', '-e',
-        'globalThis.fetch = async () => ({ok:true,text:async()=>"City|Clear"}); await import(process.env.INITD_WEATHER);'], {
-        env: { ...process.env, PATH: bin, INITD_WEATHER: path.join(root, 'linux/scripts/weather-popup.mjs') },
-        encoding: 'utf8', timeout: 20000,
-    });
+    const result = shell.run(script);
 
     // Assert
-    assert.ifError(weather.error);
-    assert.equal(weather.status, 0);
-    assert.match(weather.stderr, /notify-send:.*ENOENT/);
-    assert.doesNotMatch(weather.stderr, /Unhandled 'error'/);
+    assert.equal(result.status, 0, result.stderr || result.stdout);
+    const installed = fs.readFileSync(path.join(dropins, '90-initd.conf'), 'utf8');
+    assert.equal(installed, fs.readFileSync(path.join(root, 'linux/configs/journald/90-initd.conf'), 'utf8'));
+    assert.match(installed, /^SystemMaxUse=250M$/m);
+    assert.match(installed, /^MaxRetentionSec=2week$/m);
+    const sudoCalls = fs.readFileSync(calls, 'utf8').trim().split('\n');
+    assert.equal(sudoCalls.length, 3, 'the second run must not invoke sudo');
+    assert.equal(sudoCalls[1], 'systemctl restart systemd-journald.service');
+    assert.equal(sudoCalls[2], 'journalctl --vacuum-size=250M --vacuum-time=2weeks');
+});
+
+test('DNF5 drop-in installs once and is idempotent', { skip: noGnuInstall }, t => {
+    // Arrange
+    const shell = fixture(t);
+    const dropins = path.join(shell.home, 'libdnf5.conf.d');
+    const calls = path.join(shell.home, 'calls');
+    const script = `
+export DNF_DROPIN_DIR=${JSON.stringify(dropins)}
+sudo() {
+    echo "$*" >> ${JSON.stringify(calls)}
+    if [[ "$1" == install ]]; then "$@"; fi
+}
+configure_dnf
+configure_dnf
+`;
+
+    // Act
+    const result = shell.run(script);
+
+    // Assert
+    assert.equal(result.status, 0, result.stderr || result.stdout);
+    const installed = fs.readFileSync(path.join(dropins, '90-initd.conf'), 'utf8');
+    assert.equal(installed, fs.readFileSync(path.join(root, 'linux/configs/dnf/90-initd.conf'), 'utf8'));
+    assert.match(installed, /^max_parallel_downloads=10$/m);
+    const sudoCalls = fs.readFileSync(calls, 'utf8').trim().split('\n');
+    assert.equal(sudoCalls.length, 1, 'the second run must not invoke sudo');
 });
 
 test('fisher is not left waiting on a scripted bootstrap stdin that never closes', t => {

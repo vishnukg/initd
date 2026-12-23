@@ -17,8 +17,8 @@ Read the small config helpers before the long-running tmux watcher:
    setting each.
 3. `linux/scripts/audio-ports.mjs` separates parsing from running a command.
    The parser is easy to exercise with an ordinary array in a test.
-4. `linux/scripts/docker-menu.mjs` shows `async`/`await`: list containers,
-   wait for a selection, then perform the chosen action.
+4. `linux/scripts/night-light-toggle.mjs` shows `async`/`await`: check service
+   state, stop stray processes cleanly, then notify the bar.
 5. The tmux files combine those patterns with caches and a repeating loop.
 
 ## File map
@@ -37,8 +37,6 @@ Read the small config helpers before the long-running tmux watcher:
 | `macos/docker-config.mjs` | Configure Docker credentials and plugin search paths |
 | `macos/brewinstall`, `macos/brewinstall.mjs` | Validate a package, update Brewfile, and run Homebrew |
 | `linux/scripts/audio-ports.mjs` | Read sound-card port availability |
-| `linux/scripts/docker-menu.mjs` | Present container actions through rofi and kitty |
-| `linux/scripts/weather-popup.mjs` | Fetch weather and display a notification |
 | `linux/scripts/screenshot.mjs` | Capture the screen or a slurp region to ~/Pictures/Screenshots (region also to the clipboard) |
 | `linux/scripts/firefox-profile.mjs` | Set Firefox as default browser, discover/init a profile, link user.js, and update default zoom transactionally |
 | `linux/scripts/brave-profile.mjs` | Shadow Brave's launcher for native Wayland scaling and merge profile settings |

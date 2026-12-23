@@ -3,9 +3,10 @@ set -euo pipefail
 
 # Linux system tweaks and config glue that don't fit the standard symlink flow:
 #   - Fonts (FiraCode Nerd Font, Symbols Nerd Font)
-#   - System fixes that need sudo (unused ModemManager/abrt/rsyslog off,
-#     `video` group for the backlight keys, i2c access for DDC brightness,
-#     lid ignored on external power, firewall closed above port 1024)
+#   - System fixes that need sudo (unused daemons off, ZRAM zstd, kernel VM/IO/
+#     inotify/BBR sysctls, journald cap, DNF5 parallel downloads, `video` group
+#     for the backlight keys, i2c access for DDC brightness, lid ignored on
+#     external power, firewall closed above port 1024)
 #   - Session/user-unit state: masking the hypridle/hyprpaper units this repo
 #     autostarts from hyprland.lua instead, enabling hyprmoncfgd and the
 #     night-light schedule timer
@@ -124,18 +125,31 @@ install_morewaita_icon_theme() (
 disable_unused_daemons() {
   # Idle background daemons this machine gets nothing from. Each is checked
   # first so sudo is only invoked when something actually needs disabling.
-  #   ModemManager — no cellular modem on this hardware (mmcli -L finds none);
-  #                  it is a NetworkManager-optional plugin, safe to drop.
-  #   abrt*        — Fedora's crash reporter: abrtd plus three journal/oops
-  #                  watchers (~57 MB resident). Only useful for filing Fedora
-  #                  bug reports, which this machine does not do.
-  #   rsyslog      — duplicates the journal into /var/log/messages (~28 MB);
-  #                  journalctl is the log here.
+  #   ModemManager               — no cellular modem on this hardware; optional
+  #                                NetworkManager plugin, safe to drop.
+  #   abrt*                      — Fedora's crash reporter (~57 MB resident).
+  #   rsyslog                    — duplicates the journal into /var/log/messages
+  #                                (~28 MB); journalctl is the log here.
+  #   NetworkManager-wait-online — stalls boot waiting for Wi-Fi; nothing at
+  #                                boot needs network-online.target here.
+  #   stratisd                   — Stratis storage daemon (runs with debug logs
+  #                                on Fedora 45); this machine uses Btrfs.
+  #   switcheroo-control         — hybrid GPU switcher; single Intel iGPU here.
+  #   mdmonitor / raid-check     — mdadm software RAID; single NVMe drive.
+  #   atd                        — legacy one-shot scheduler; systemd timers
+  #                                handle scheduling here.
+  # Kept on purpose: crond (Brave installs /etc/cron.daily/brave-browser),
+  # sssd (in case of Kerberos/auth), intel_lpmd, thermald, tuned.
   local unit state to_disable=()
   for unit in ModemManager.service \
               abrtd.service abrt-journal-core.service abrt-oops.service \
               abrt-xorg.service abrt-vmcore.service \
-              rsyslog.service; do
+              rsyslog.service \
+              NetworkManager-wait-online.service \
+              stratisd.service \
+              switcheroo-control.service \
+              mdmonitor.service raid-check.timer \
+              atd.service; do
     # Absent units can print nothing to stdout; do not pass them to disable,
     # whose failure would abort the rest of setup under set -e.
     [[ "$(systemctl show -p LoadState --value "${unit}" 2>/dev/null)" == loaded ]] || continue
@@ -146,7 +160,7 @@ disable_unused_daemons() {
   done
 
   if [[ "${#to_disable[@]}" -eq 0 ]]; then
-    log_success "Unused daemons already disabled (ModemManager, abrt, rsyslog)."
+    log_success "Unused daemons already disabled."
   else
     log "Disabling unused daemons: ${to_disable[*]}"
     sudo systemctl disable --now "${to_disable[@]}" >/dev/null 2>&1
@@ -165,6 +179,79 @@ disable_unused_daemons() {
     sudo systemctl mask --now packagekit.service >/dev/null 2>&1
     log_success "Masked packagekit."
   fi
+}
+
+configure_zram() {
+  # Override Fedora's 8 GiB lzo-rle zram default with full-RAM zstd (reasons in
+  # the drop-in). Copied rather than linked, and only when it differs. Leaving
+  # a live swap device untouched avoids disrupting an active session; the new
+  # size and compressor apply on the next boot (or on manual swap restart).
+  local source="${CONFIGS_DIR}/zram/zram-generator.conf"
+  local target="${ZRAM_CONF_TARGET:-/etc/systemd/zram-generator.conf}"
+  if cmp -s "${source}" "${target}"; then
+    log_success "ZRAM already configured (zstd, full RAM)."
+    return
+  fi
+  log "Installing ZRAM config: zstd compression across full RAM..."
+  sudo install -D -m 0644 "${source}" "${target}"
+  sudo systemctl daemon-reload
+  log_success "ZRAM configured (zstd, full RAM); applies on next boot."
+}
+
+configure_sysctl() {
+  # ZRAM VM tuning, DRAM-less NVMe writeback caps, raised inotify limits,
+  # NMI watchdog off, and FQ + TCP BBR (reasons in the drop-ins). Load the
+  # modules first so systemd-sysctl can switch qdisc and congestion control
+  # immediately without waiting for a reboot.
+  local sysctl_source="${CONFIGS_DIR}/sysctl/90-initd.conf"
+  local modules_source="${CONFIGS_DIR}/modules-load/90-initd-bbr.conf"
+  local sysctl_dir="${SYSCTL_DROPIN_DIR:-/etc/sysctl.d}"
+  local modules_dir="${MODULES_LOAD_DIR:-/etc/modules-load.d}"
+  local sysctl_target="${sysctl_dir}/90-initd.conf"
+  local modules_target="${modules_dir}/90-initd-bbr.conf"
+  if cmp -s "${sysctl_source}" "${sysctl_target}" && cmp -s "${modules_source}" "${modules_target}"; then
+    log_success "Kernel sysctls already configured (ZRAM VM, NVMe writeback, inotify, BBR)."
+    return
+  fi
+  log "Installing kernel sysctl and BBR module drop-ins..."
+  sudo install -D -m 0644 "${modules_source}" "${modules_target}"
+  sudo install -D -m 0644 "${sysctl_source}" "${sysctl_target}"
+  sudo modprobe sch_fq >/dev/null 2>&1 || true
+  sudo modprobe tcp_bbr >/dev/null 2>&1 || true
+  sudo /usr/lib/systemd/systemd-sysctl "${sysctl_target}"
+  log_success "Kernel sysctls applied (ZRAM VM, NVMe writeback, inotify, BBR)."
+}
+
+configure_journald() {
+  # Cap persistent journal storage at 250 MiB / 2 weeks and vacuum existing
+  # logs once on install. Copied rather than linked, and only when it differs.
+  local source="${CONFIGS_DIR}/journald/90-initd.conf"
+  local dropin_dir="${JOURNALD_DROPIN_DIR:-/etc/systemd/journald.conf.d}"
+  local target="${dropin_dir}/90-initd.conf"
+  if cmp -s "${source}" "${target}"; then
+    log_success "journald already capped (250M, 2 weeks)."
+    return
+  fi
+  log "Installing journald drop-in: cap logs at 250M / 2 weeks..."
+  sudo install -D -m 0644 "${source}" "${target}"
+  sudo systemctl restart systemd-journald.service
+  sudo journalctl --vacuum-size=250M --vacuum-time=2weeks >/dev/null 2>&1 || true
+  log_success "journald capped at 250M / 2 weeks and vacuumed."
+}
+
+configure_dnf() {
+  # Raise DNF5 parallel downloads from 3 to 10 (copied drop-in under
+  # /etc/dnf/libdnf5.conf.d/ so Fedora's /etc/dnf/dnf.conf stays untouched).
+  local source="${CONFIGS_DIR}/dnf/90-initd.conf"
+  local dropin_dir="${DNF_DROPIN_DIR:-/etc/dnf/libdnf5.conf.d}"
+  local target="${dropin_dir}/90-initd.conf"
+  if cmp -s "${source}" "${target}"; then
+    log_success "DNF5 already configured (10 parallel downloads)."
+    return
+  fi
+  log "Installing DNF5 drop-in: 10 parallel downloads..."
+  sudo install -D -m 0644 "${source}" "${target}"
+  log_success "DNF5 configured for 10 parallel downloads."
 }
 
 configure_lid_switch() {
@@ -626,6 +713,10 @@ main() {
   install_symbols_nerd_font
   install_morewaita_icon_theme
   disable_unused_daemons
+  configure_zram
+  configure_sysctl
+  configure_journald
+  configure_dnf
   configure_lid_switch
   configure_wakeup_sources
   configure_wifi_powersave

@@ -1,5 +1,90 @@
 # initd configuration review — 2026-09-12
 
+## Linux / Fedora 45 tuning — 2026-12-24
+
+Reviewed the Hyprland/Quickshell stack and live Fedora 45 host (Intel Core 5 320
+Wildcat Lake, 16 GiB RAM, KIOXIA BG7 512 GB DRAM-less NVMe on LUKS2 + Btrfs,
+Kernel 7.3.10, Hyprland 0.57.2, Quickshell 0.2.1). Added root-owned system
+drop-ins in `linux/setup.sh` (copied via `sudo install -D`, idempotent via
+`cmp -s`) and cleaned up minor Hyprland/GTK drift:
+
+- **ZRAM (`linux/configs/zram/zram-generator.conf` → `/etc/systemd/zram-generator.conf`):**
+  Overrides Fedora's 8 GiB `lzo-rle` default with `zram-size = ram` and
+  `compression-algorithm = zstd` for ~25–40% tighter compression on 16 GiB RAM
+  (shared with the Intel iGPU pool). Applies on the next reboot.
+- **Kernel VM, NVMe, dev & network sysctls (`linux/configs/sysctl/90-initd.conf`
+  → `/etc/sysctl.d/90-initd.conf` and `linux/configs/modules-load/90-initd-bbr.conf`
+  → `/etc/modules-load.d/90-initd-bbr.conf`):**
+  - ZRAM reclaim: `vm.page-cluster = 0`, `vm.swappiness = 100`,
+    `vm.watermark_boost_factor = 0`, `vm.watermark_scale_factor = 125`.
+  - Writeback caps for the DRAM-less NVMe: `vm.dirty_background_bytes = 67108864`
+    (64 MiB), `vm.dirty_bytes = 268435456` (256 MiB).
+  - Developer watchers: `fs.inotify.max_user_instances = 1024` (up from 128),
+    `fs.inotify.max_user_watches = 524288`.
+  - Battery / PMU: `-kernel.nmi_watchdog = 0`.
+  - Network: `sch_fq` + `tcp_bbr` modules loaded at boot,
+    `-net.core.default_qdisc = fq`, `net.ipv4.tcp_congestion_control = bbr`.
+- **Journald cap (`linux/configs/journald/90-initd.conf` →
+  `/etc/systemd/journald.conf.d/90-initd.conf`):** `SystemMaxUse=250M`,
+  `MaxRetentionSec=2week`, plus a one-time vacuum on install (`/var/log/journal`
+  dropped from 1.1 GiB to 40 MiB).
+- **DNF5 parallelism (`linux/configs/dnf/90-initd.conf` →
+  `/etc/dnf/libdnf5.conf.d/90-initd.conf`):** `max_parallel_downloads=10` (up
+  from 3), leaving `/etc/dnf/dnf.conf` untouched.
+- **Unused Fedora 45 daemons (`disable_unused_daemons` in `linux/setup.sh`):**
+  Added `NetworkManager-wait-online.service`, `stratisd.service`,
+  `switcheroo-control.service`, `mdmonitor.service`, `raid-check.timer`, and
+  `atd.service` (each guarded by `LoadState == loaded`). Deliberately kept
+  `crond` (Brave's `/etc/cron.daily/brave-browser`), `sssd`, `intel_lpmd`
+  (ships `F6_M213` config for Wildcat Lake), `thermald`, `tuned`, `avahi-daemon`,
+  and `firewalld`.
+- **Hyprland / GTK / script cleanups:**
+  - Synced `linux/configs/gtk-3.0/settings.ini` and `linux/configs/gtkrc-2.0`
+    from `Adwaita` to `breeze_cursors` to match `hyprland.lua` and `gsettings`.
+  - Removed dead `linux/scripts/docker-menu.mjs` and
+    `linux/scripts/weather-popup.mjs` (replaced by `DockerMenu.qml` and
+    `WeatherMenu.qml`) and retired their `~/.config/` symlinks in
+    `linux/scripts/config-links.mjs`.
+  - Updated stale `gammastep` comments in `linux/managed-links.sh` and
+    `README.md`.
+
+Validation before reboot: `tests/linux/*.test.mjs` (331/331),
+`tests/shared/install.test.mjs`, `tests/macos/*.test.mjs`, and
+`tests/vm/*.test.mjs` (114/114) passed; all repo shell scripts passed `bash -n`;
+`Hyprland --verify-config --config linux/configs/hypr/hyprland.lua` returned
+`config ok`. Running `bash linux/setup.sh` on the host installed all five
+drop-ins, activated all sysctls and `tcp_bbr`/`sch_fq`, shrank `/var/log/journal`
+from 1.1 GiB to 40 MiB, raised DNF5 `max_parallel_downloads` to 10, and disabled
+all six newly added unused units.
+
+**Post-reboot verification checklist** (confirms ZRAM resized to full-RAM `zstd`
+and all boot-time units/modules/sysctls persisted):
+
+```sh
+# 1. ZRAM should show zstd and ~15G (full RAM); under load DATA is ~2.5-3.5x COMPR
+zramctl
+
+# 2. Boot-time modules and sysctls (including default_qdisc = fq + BBR)
+sysctl vm.swappiness vm.page-cluster vm.watermark_boost_factor vm.watermark_scale_factor \
+  vm.dirty_background_bytes vm.dirty_bytes fs.inotify.max_user_instances \
+  fs.inotify.max_user_watches kernel.nmi_watchdog net.core.default_qdisc \
+  net.ipv4.tcp_congestion_control
+
+# 3. Boot chain (no NetworkManager-wait-online stall), journal cap, DNF5, disabled units
+systemd-analyze && systemd-analyze critical-chain
+du -sh /var/log/journal
+dnf5 --dump-main-config | grep max_parallel_downloads
+systemctl is-enabled NetworkManager-wait-online.service stratisd.service \
+  switcheroo-control.service mdmonitor.service raid-check.timer atd.service
+
+# 4. Writeback cap under heavy I/O (stays <= ~262,144 kB) & idle battery draw (~<= 3.6 W)
+grep -E '^(Dirty|Writeback):' /proc/meminfo
+awk '{printf "%.2f W\n", $1/1e6}' /sys/class/power_supply/BAT0/power_now
+
+# 5. Idempotency check (should succeed with no sudo prompt)
+bash linux/setup.sh
+```
+
 ## macOS bootstrap follow-up — 2026-09-19
 
 Reviewed the fresh-machine path and repeat runs on an existing Apple Silicon

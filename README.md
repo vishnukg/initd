@@ -133,7 +133,7 @@ Runtime paths in `$HOME` are symlinks back into this repo. Editing happens **ins
 | `~/.config/gtk-4.0` | `linux/configs/gtk-4.0` |
 | `~/.config/systemd/user/initd-hyprland-session.service` | `linux/configs/systemd/user/initd-hyprland-session.service` |
 | `~/.config/systemd/user/hyprmoncfgd.service.d` | `linux/configs/systemd/user/hyprmoncfgd.service.d` (Hyprland-only condition for the packaged daemon) |
-| `~/.config/systemd/user/night-light.service`, `night-light-schedule.service`, `night-light-schedule.timer` | `linux/configs/systemd/user/` (gammastep as a unit; warm 19:00–07:00) |
+| `~/.config/systemd/user/night-light.service`, `night-light-schedule.service`, `night-light-schedule.timer` | `linux/configs/systemd/user/` (hyprsunset as a unit; warm 19:00–07:00) |
 | `~/.gtkrc-2.0`, `~/.icons/default/index.theme`, Firefox `user.js` and `chrome/userChrome.css` | linked individually by `linux/setup.sh` (paths are dynamic or outside `~/.config/`) |
 
 ## Machine-local secrets
@@ -186,7 +186,7 @@ Docker comes via Colima (no Docker Desktop): the `colima`, `docker`, `docker-bui
 Intel video decoding is configured by `ensure_video_codecs()` in `linux/bootstrap.sh`. It enables RPM Fusion free/nonfree repositories, replaces Fedora's restricted Intel VA-API driver with `intel-media-driver`, and installs `ffmpeg-free`, `libavcodec-freeworld`, and `libva-utils` for H.264/HEVC support. To apply just this step to an existing Fedora install, run `bash -c 'source linux/bootstrap.sh; ensure_fedora; ensure_video_codecs; install_queued_packages'` from the repo (bootstrap's package steps only queue what is missing, so the install needs that last call). Restart Firefox afterward, then check `vainfo` and the codec table in `about:support`; package installation alone does not prove that a playing video uses hardware decoding.
 
 `linux/setup.sh` handles things that don't fit the symlink flow:
-- system fixes requiring sudo (`video` group membership for backlight keys, i2c access for external monitor DDC brightness, lid-close clamshell policy, USB wakeup, Wi-Fi power-save AC/battery toggle, Bluetooth in initramfs, the firewall closed above port 1024 except mDNS and AirPlay, and disabling idle daemons this machine doesn't use: `ModemManager`, Fedora's `abrt` crash reporter, `rsyslog`, `packagekit`)
+- system fixes requiring sudo (`video` group membership for backlight keys, i2c access for external monitor DDC brightness, full-RAM `zstd` ZRAM, VM/NVMe/inotify/BBR sysctls, 250 MiB/2-week `journald` cap, DNF5 10 parallel downloads, lid-close clamshell policy, USB wakeup, Wi-Fi power-save AC/battery toggle, Bluetooth in initramfs, the firewall closed above port 1024 except mDNS and AirPlay, and disabling idle daemons this machine doesn't use: `ModemManager`, Fedora's `abrt` crash reporter, `rsyslog`, `packagekit`, `NetworkManager-wait-online`, `stratisd`, `switcheroo-control`, `mdmonitor`/`raid-check`, `atd`)
 - GTK theme + font/cursor gsettings (Inter from `rsms-inter-fonts`, `adw-gtk3-dark`, and `breeze_cursors` from `breeze-cursor-theme` falling back to `Adwaita`), plus matching keyboard gsettings so GNOME gets the same `ctrl:nocaps` and repeat rate as Hyprland
 - session scripts symlinked to absolute `~/.config/` paths that hyprland.lua/Quickshell invoke directly
 - user services (`hyprmoncfgd`, `initd-quickshell`, `night-light-schedule`, `initd-wallpaper-rotate`) and masking upstream `hypridle`/`hyprpaper` units

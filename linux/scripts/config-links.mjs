@@ -13,10 +13,10 @@ export function configureLinks({
     const options = { home, backupRoot, log };
     const scripts = path.join(root, 'linux/scripts');
     const configs = path.join(root, 'linux/configs');
-    // The .sh launchers these replaced are gone; links still pointing at them dangle.
-    for (const name of ['night-light-toggle', 'weather-popup', 'docker-menu', 'audio-ports']) {
-        const old = path.join(home, `.config/${name}.sh`);
-        if (pointsTo(old, path.join(scripts, `${name}.sh`))) backupPath(old, options);
+    // The .sh launchers and rofi/popup helpers these replaced are gone; links still pointing at them dangle.
+    for (const name of ['night-light-toggle.sh', 'weather-popup.sh', 'docker-menu.sh', 'audio-ports.sh', 'weather-popup.mjs', 'docker-menu.mjs']) {
+        const old = path.join(home, '.config', name);
+        if (pointsTo(old, path.join(scripts, name))) backupPath(old, options);
     }
 
     const links = [
@@ -24,7 +24,7 @@ export function configureLinks({
         [path.join(home, '.gtkrc-2.0'), path.join(configs, 'gtkrc-2.0')],
         [path.join(home, '.icons/default/index.theme'), path.join(configs, 'icons-default/index.theme')],
     ];
-    for (const name of ['night-light-toggle.mjs', 'weather-popup.mjs', 'docker-menu.mjs', 'audio-ports.mjs', 'screenshot.mjs', 'theme.mjs', 'wallpaper.mjs', 'idle.sh', 'brightness.sh']) {
+    for (const name of ['night-light-toggle.mjs', 'audio-ports.mjs', 'screenshot.mjs', 'theme.mjs', 'wallpaper.mjs', 'idle.sh', 'brightness.sh']) {
         links.push([path.join(home, '.config', name), path.join(scripts, name)]);
     }
     for (const [file, source] of links) installLink(file, source, options);
