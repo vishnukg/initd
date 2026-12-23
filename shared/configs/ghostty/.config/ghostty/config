@@ -67,9 +67,29 @@ palette = 14=#11a8cd
 palette = 15=#e5e5e5
 
 # --- Shortcuts ---
-# On Linux, Hyprland takes the super ones first.
+# Only these, the same as kitty's; Ghostty's own defaults are cleared. On Linux,
+# Hyprland takes the super ones first.
+keybind = clear
+keybind = ctrl+shift+c=copy_to_clipboard
+keybind = super+c=copy_to_clipboard
+keybind = ctrl+shift+v=paste_from_clipboard
+keybind = super+v=paste_from_clipboard
+keybind = shift+insert=paste_from_selection
+keybind = ctrl+shift+equal=increase_font_size:2
+keybind = super+equal=increase_font_size:2
+keybind = ctrl+shift+minus=decrease_font_size:2
+keybind = super+minus=decrease_font_size:2
+keybind = ctrl+shift+backspace=reset_font_size
+keybind = super+0=reset_font_size
+keybind = ctrl+shift+arrow_up=scroll_page_lines:-1
+keybind = ctrl+shift+arrow_down=scroll_page_lines:1
+keybind = ctrl+shift+page_up=scroll_page_up
+keybind = ctrl+shift+page_down=scroll_page_down
+keybind = ctrl+shift+f5=reload_config
+keybind = super+q=quit
+keybind = super+n=new_window
+keybind = ctrl+shift+n=new_window
 keybind = super+enter=new_window
-keybind = ctrl+enter=unbind
 keybind = super+w=ignore
 # Home and End. Not ctrl+a and ctrl+e: ctrl+a is the tmux prefix.
 keybind = super+arrow_left=text:\x1b[H

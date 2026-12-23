@@ -40,7 +40,7 @@ personal laptops. Work machines are deliberately left out.
   bootstrap) also removes any initd-owned personal links without touching user
   files.
 - **Ghostty is the dev box terminal, kitty stays local.** On personal machines
-  every Ghostty window and tab runs `ssh dev` in a reconnect loop instead of a
+  every Ghostty window runs `ssh dev` in a reconnect loop instead of a
   shell, so `cmd+tab` moves between local (kitty) and remote (Ghostty). Both
   run the same font (Berkeley Mono 16); the blue host name in tmux's status line
   marks the box. A connection dropped across sleep reconnects in place; a clean
