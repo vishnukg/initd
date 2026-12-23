@@ -1,11 +1,17 @@
-local treesitter = require("nvim-treesitter")
-
 -- These only appear inside other languages, so no FileType event installs them.
-local missing = vim.tbl_filter(
-	function(lang) return not vim.treesitter.language.add(lang) end,
-	{ "markdown_inline", "luadoc", "jsdoc", "regex" }
-)
-if #missing > 0 then treesitter.install(missing) end
+-- Deferred to VeryLazy so startup does not dlopen four parser libraries up front.
+vim.api.nvim_create_autocmd("User", {
+	group = vim.api.nvim_create_augroup("TreesitterEnsureInjected", { clear = true }),
+	pattern = "VeryLazy",
+	once = true,
+	callback = function()
+		local missing = vim.tbl_filter(
+			function(lang) return not vim.treesitter.language.add(lang) end,
+			{ "markdown_inline", "luadoc", "jsdoc", "regex" }
+		)
+		if #missing > 0 then require("nvim-treesitter").install(missing) end
+	end,
+})
 
 local indent_disabled = { yaml = true, html = true, cs = true } -- treesitter indents these badly
 local max_filesize = 512 * 1024 -- bundles and lockfiles above this stay plain, so opening them never stalls
@@ -19,6 +25,7 @@ local function attach(buf, language, retried)
 	if stat and stat.size > max_filesize then return end
 
 	if not vim.treesitter.language.add(language) then
+		local treesitter = require("nvim-treesitter")
 		if not retried and vim.tbl_contains(treesitter.get_available(), language) then
 			treesitter.install(language, { force = true }):await(function() attach(buf, language, true) end)
 		end

@@ -21,6 +21,7 @@ local options = {
 	-- Display
 	cursorline = true,
 	guicursor = "",
+	laststatus = 3, -- reserve the global statusline row before lualine loads on VeryLazy
 	number = true,
 	relativenumber = true,
 	scrolloff = 8,
@@ -28,6 +29,7 @@ local options = {
 	showmode = false,
 	signcolumn = "yes",
 	smoothscroll = true,
+	statusline = " ",
 	termguicolors = true,
 	winborder = "rounded",
 	wrap = false,

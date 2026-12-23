@@ -23,7 +23,7 @@ require("lazy").setup({
 	{
 		"nvim-lualine/lualine.nvim",
 		dependencies = { "nvim-tree/nvim-web-devicons" },
-		event = "UIEnter",
+		event = "VeryLazy",
 		config = function() require("user.lualine") end,
 	},
 	{
@@ -154,13 +154,15 @@ require("lazy").setup({
 		},
 	},
 }, {
+	change_detection = { enabled = false }, -- restart nvim after editing plugins.lua; skips startup file watchers
 	performance = {
 		rtp = {
 			disabled_plugins = {
-				"gzip", "netrwPlugin", "rplugin", "spellfile",
-				"tarPlugin", "tohtml", "tutor", "zipPlugin",
+				"dir", "gzip", "net", "netrwPlugin", "rplugin", "spellfile",
+				"tarPlugin", "tohtml", "tutor", "zip", "zipPlugin",
 			},
 		},
 	},
+	pkg = { enabled = false }, -- every plugin and dependency is declared explicitly above
 	rocks = { enabled = false }, -- no plugin needs luarocks
 })

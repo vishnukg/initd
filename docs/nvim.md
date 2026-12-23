@@ -602,7 +602,7 @@ Common lazy-load triggers:
 | Field | Meaning |
 |-------|---------|
 | `event = "InsertEnter"` | Load when entering insert mode — used by nvim-autopairs |
-| `event = "VeryLazy"` | Load just after the first paint — used by the LSP group, blink.cmp, gitsigns and indent-blankline |
+| `event = "VeryLazy"` | Load just after the first paint — used by lualine, the LSP group, blink.cmp, gitsigns and indent-blankline |
 | `event = { "BufReadPre *.md", "BufNewFile *.md" }` | Load before reading a matching file — used by render-markdown |
 | `ft = "go"` | Load only for Go files |
 | `cmd = "NvimTreeToggle"` | Load when this command is first run |
@@ -690,7 +690,7 @@ Any perceived delay after opening a file comes primarily from the language serve
 
 The current nvim-treesitter main branch does not support lazy-loading, so its plugin spec uses `lazy = false`. It starts with Neovim and registers the attach autocmd before any initial filetype event can be missed.
 
-1. **Startup config runs** — `treesitter.lua` installs the parsers that only appear inside other languages, and registers a `FileType` autocmd.
+1. **Startup config runs** — `treesitter.lua` registers a `FileType` autocmd, and schedules the check for parsers that only appear inside other languages (`markdown_inline`, `luadoc`, `jsdoc`, `regex`) onto `VeryLazy` so startup does not `dlopen` them up front.
 2. **`FileType` fires** after detection — the autocmd resolves the parser language and calls `attach(buf, language)`. While Neovim is still starting, that call is scheduled for after the first paint, because compiling a language's highlight queries takes up to ~90 ms (TSX, C#, TypeScript). Neovim's built-in syntax colours the text until then.
 3. Three cases from there:
    - **File over 512 KiB**: Treesitter is skipped and the built-in syntax stays.
@@ -705,7 +705,7 @@ The one addition is the `AutoReloadNotice` autocmd in `options.lua`, which shows
 
 ### Why plugins load when they do
 
-- **`VeryLazy` (gitsigns, the LSP group, nvim-lint, indent guides)**: just after the first paint. Their results arrive later anyway, so loading them earlier only delays the file. They also pick up buffers that are already open.
+- **`VeryLazy` (lualine, gitsigns, the LSP group, nvim-lint, indent guides)**: just after the first paint. Their results arrive later anyway, so loading them earlier only delays the file (`options.lua` sets `laststatus = 3` and `statusline = " "` so the statusline row is already reserved before lualine paints). They also pick up buffers that are already open.
 - **render-markdown** loads on `BufReadPre *.md` instead of `ft = "markdown"`. A load on `ft` fires `FileType` twice, and the second pass loads Neovim's old Markdown, HTML, CSS and JavaScript syntax files, which cost about 16 ms.
 - **nvim-treesitter** does not support lazy loading.
 - **grug-far, neotest and fzf-lua** load the first time their keymap calls `require()`.
