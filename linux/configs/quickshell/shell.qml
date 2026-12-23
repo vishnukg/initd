@@ -974,8 +974,9 @@ ShellRoot {
                     anchors.fill: parent
                     radius: 12
                     color: Theme.bar
-                    border.width: 1
-                    border.color: "#1cffffff"
+                    // Borderless: lets the frosted glass melt cleanly into
+                    // the wallpaper; popups keep a 1px rim for separation over windows.
+                    border.width: 0
 
                     // Centered Now Playing pill (auto-hides when nothing plays
                     // or when the bar is too narrow for it to sit cleanly).
