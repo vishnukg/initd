@@ -303,8 +303,9 @@ For an implementation tour, see [JavaScript in initd](javascript.md).
 
 ## Why tmux.conf is set up this way
 
-- **`status-interval 1`**: tab names show the running program, which tmux reads
-  again only when it redraws the status line.
+- **`status-interval 5`**: tab names show the running program, which tmux reads
+  again only when it redraws the status line. The watcher's output already
+  causes a redraw every second, so 1 here only doubled the work.
 - **`sync` in `terminal-features`**: kitty and Ghostty can draw a frame whole but
   do not say so in terminfo. Without it, full-screen programs such as Claude
   Code tear and flicker.
