@@ -126,3 +126,8 @@ github.com/settings/keys. The new run registers its own.
   shared across all VMs. A new VM does not get all of it: videv started at
   2 vCPU and was raised with `ssh exe.dev resize videv --cpu=4` (a restart).
   Check a VM's size with `ssh exe.dev resize <vm>`.
+- Typing stutter on macOS Wi-Fi: `shared/configs/ssh/.ssh/config` already turns
+  off keystroke pacing (`ObscureKeystrokeTiming no`) and pins `IPQoS af21`. If
+  typing still stutters twice a second, check Wi-Fi before SSH — on 6 GHz,
+  macOS's AWDL hops to 5 GHz every ~524 ms (~65 ms blackouts); moving to 5 GHz
+  on a channel covering AWDL's social channel (44 or 149) clears the spikes.

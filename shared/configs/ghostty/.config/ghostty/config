@@ -20,7 +20,7 @@ gtk-titlebar = false
 gtk-single-instance = false
 
 # --- Cursor and bell ---
-shell-integration = fish
+shell-integration = detect
 shell-integration-features = no-cursor
 cursor-style-blink = false
 cursor-color = #ffffff
