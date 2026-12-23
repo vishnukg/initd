@@ -16,6 +16,7 @@ shared/fonts/
 
 # Fish — files managed by fisher or fish itself, not by this repo.
 shared/configs/fish/.config/fish/fish_variables
+shared/configs/fish/.config/fish/fisher_records
 shared/configs/fish/.config/fish/local.fish
 shared/configs/fish/.config/fish/local.env.fish
 shared/configs/fish/.config/fish/conf.d/local.fish
