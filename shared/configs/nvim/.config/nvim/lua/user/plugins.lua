@@ -163,7 +163,7 @@ require("lazy").setup({
 		rtp = {
 			disabled_plugins = {
 				"dir", "gzip", "net", "netrwPlugin", "rplugin", "spellfile",
-				"tarPlugin", "tohtml", "tutor", "zip", "zipPlugin",
+				"tarPlugin", "tutor", "zip",
 			},
 		},
 	},

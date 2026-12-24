@@ -245,7 +245,10 @@ function fish_right_prompt; end
 # kitty hold the intermediate blank clear frame until the fresh Starship prompt
 # is ready, painting the cleared screen and prompt in one atomic frame.
 if functions -q fish_prompt
-    functions -c fish_prompt __initd_fish_prompt
+    if not string match -q '*__initd_fish_prompt*' -- (functions fish_prompt)
+        functions -e __initd_fish_prompt
+        functions -c fish_prompt __initd_fish_prompt
+    end
     function fish_prompt
         __initd_fish_prompt $argv
         if set -q __initd_sync_clear

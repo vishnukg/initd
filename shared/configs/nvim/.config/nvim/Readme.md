@@ -477,7 +477,7 @@ Adding a language usually touches two layers: install the tool in `mise/.config/
    | (none)  | Core registry (Go, Rust, prebuilt binaries) | `"gopls" = "latest"` |
    | `npm:`  | Node-based tools                            | `"npm:bash-language-server" = "latest"` |
    | `pipx:` | Python CLIs (executed with uvx in this config) | `"pipx:yamllint" = "latest"` |
-   | `go:`   | Tools built from a Go module path           | `"go:github.com/mgechev/revive" = "latest"` |
+   | `go:`   | Tools built from a Go module path           | `"go:github.com/google/yamlfmt/cmd/yamlfmt" = "latest"` |
    | `dotnet:` | .NET global tools                          | `"dotnet:csharpier" = "latest"` |
 
    Run `mise install` after editing.
