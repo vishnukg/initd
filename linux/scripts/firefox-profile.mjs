@@ -11,7 +11,7 @@ import { DatabaseSync } from 'node:sqlite';
 import { fileURLToPath } from 'node:url';
 import { defaultBackupRoot, installLink, pathStat } from '../../shared/lib/fs.mjs';
 
-const usage = 'Usage: firefox-profile.mjs setup | path <profiles.ini> | zoom <content-prefs.sqlite>';
+const usage = 'Usage: firefox-profile.mjs setup';
 const repo = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
 
 // profiles.ini is flat INI: [Section] headers plus key=value lines. Parsed here
@@ -171,20 +171,10 @@ export function configureFirefox({
     return profile;
 }
 
-function main([verb, file, ...extra]) {
-    if (verb === 'setup' && !file) {
-        setDefaultBrowser();
-        return configureFirefox();
-    }
-    if (!file || extra.length || !['path', 'zoom'].includes(verb)) throw new Error(usage);
-    if (verb === 'path') {
-        const found = profilePath(fs.readFileSync(file, 'utf8'));
-        // No active profile is a normal outcome, not an error: the caller treats
-        // empty output as "nothing to link yet" and retries on its next run.
-        if (found) process.stdout.write(`${found}\n`);
-        return;
-    }
-    setDefaultZoom(file);
+function main(args) {
+    if (args.length !== 1 || args[0] !== 'setup') throw new Error(usage);
+    setDefaultBrowser();
+    return configureFirefox();
 }
 
 const filename = fileURLToPath(import.meta.url);

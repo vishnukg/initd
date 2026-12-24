@@ -1,10 +1,19 @@
 #!/usr/bin/env bash
 
-# Linux-only managed symlinks. Appended to the shared MANAGED_LINKS array.
-# Wayland/Hyprland stack only.
+# Linux managed symlinks: cross-platform desktop configs plus Wayland/Hyprland
+# entries appended to the shared MANAGED_LINKS array.
 
 : "${ROOT_DIR:?ROOT_DIR must be set before sourcing linux/managed-links.sh}"
 : "${MANAGED_LINKS:?MANAGED_LINKS must be initialised by shared/managed-links.sh first}"
+
+# shellcheck disable=SC1091
+source "${ROOT_DIR}/shared/desktop-managed-links.sh"
+
+# Colima is macOS-only; earlier runs linked it via shared/managed-links.sh.
+# Retire the symlink on existing Linux machines without touching user files.
+INACTIVE_MANAGED_LINKS+=(
+  "${HOME}/.colima/_templates/default.yaml:${ROOT_DIR}/shared/configs/colima/.colima/_templates/default.yaml"
+)
 
 MANAGED_LINKS+=(
   "${HOME}/.config/hypr:${ROOT_DIR}/linux/configs/hypr"

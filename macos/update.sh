@@ -3,29 +3,35 @@ set -euo pipefail
 
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 
+# shellcheck disable=SC1091
 source "${ROOT_DIR}/shared/lib/logging.sh"
+# shellcheck disable=SC1091
+source "${ROOT_DIR}/shared/lib/bootstrap.sh"
+# shellcheck disable=SC1091
 source "${ROOT_DIR}/macos/brewfile.sh"
 BREWFILE="${ROOT_DIR}/macos/Brewfile"
 brewfile_tmp=""
 
 usage() {
   cat <<EOF
-Usage: ${0##*/}
+Usage: ${0##*/} [--from-bootstrap]
 
-Update machine-managed tools outside the bootstrap path.
+Update machine-managed tools and converge initd links/hooks outside bootstrap.
 
 Runs:
   brew update
-  brew bundle --file macos/Brewfile
-  brew upgrade
-  brew cleanup
-  mise -C "${ROOT_DIR}" upgrade --yes
+  brew bundle --no-upgrade --file macos/Brewfile
+  brew upgrade && brew cleanup
+  shared/lib/link.sh macos
+  mise -C "${ROOT_DIR}" trust / install --yes / upgrade --yes
   node shared/lib/dotnet-prune.mjs   (removes .NET runtimes no SDK uses)
+  node shared/lib/claude-statusline.mjs & agy-statusline.mjs
   fisher update (when fish and fisher are installed)
   brew bundle cleanup (report only — lists installs the Brewfile doesn't own)
 
 Options:
-  -h, --help     Show this help.
+  --from-bootstrap  Skip steps macos/bootstrap.sh just ran.
+  -h, --help        Show this help.
 EOF
 }
 
@@ -35,13 +41,22 @@ ensure_homebrew_env() {
     exit 1
   fi
 
-  eval "$(/opt/homebrew/bin/brew shellenv)"
+  eval "$(/opt/homebrew/bin/brew shellenv bash)"
 }
 
 main() {
+  local from_bootstrap=0
   if [[ "$#" -gt 0 ]]; then
     case "$1" in
       -h|--help) usage; return ;;
+      --from-bootstrap)
+        if [[ "$#" -ne 1 ]]; then
+          log_error "--from-bootstrap does not accept additional arguments."
+          usage >&2
+          exit 1
+        fi
+        from_bootstrap=1
+        ;;
       *) log_error "Unknown argument: $1"; usage >&2; exit 1 ;;
     esac
   fi
@@ -51,13 +66,15 @@ main() {
   log "Updating Homebrew metadata..."
   brew update
 
-  brewfile_tmp="$(mktemp)"
-  trap 'rm -f "${brewfile_tmp}" "${brewfile_tmp}.tmp"' EXIT
-  prepare_brewfile
+  if [[ "${from_bootstrap}" -eq 0 ]]; then
+    brewfile_tmp="$(mktemp)"
+    trap 'rm -f "${brewfile_tmp}" "${brewfile_tmp}.tmp"' EXIT
+    prepare_brewfile
 
-  log "Installing any new Brewfile entries..."
-  # --no-upgrade: the brew upgrade below already upgrades everything once.
-  brew bundle --no-upgrade --file "${brewfile_tmp}"
+    log "Installing any new Brewfile entries..."
+    # --no-upgrade: the brew upgrade below already upgrades everything once.
+    brew bundle --no-upgrade --file "${brewfile_tmp}"
+  fi
 
   log "Upgrading Homebrew formulae and casks..."
   brew upgrade
@@ -65,23 +82,10 @@ main() {
   log "Cleaning old Homebrew versions..."
   brew cleanup
 
-  require_command mise "to upgrade mise-managed tools"
-  log "Upgrading mise-managed tools..."
-  mise -C "${ROOT_DIR}" upgrade --yes
-
-  log "Pruning .NET runtimes the installed SDKs no longer use..."
-  # mise removes an old SDK but not the runtimes, packs and templates it shared
-  # the dotnet root with; see shared/lib/dotnet-prune.mjs. Not fatal.
-  mise -C "${ROOT_DIR}" exec node@lts -- node "${ROOT_DIR}/shared/lib/dotnet-prune.mjs" \
-    || log_warn ".NET prune failed; run shared/lib/dotnet-prune.mjs --dry-run to see why."
-
-  if command -v fish >/dev/null 2>&1 && fish -c "type -q fisher" 2>/dev/null; then
-    log "Updating fish plugins..."
-    # fisher reads plugin names from a non-tty stdin; /dev/null keeps it from
-    # waiting. The token lifts GitHub's 60-an-hour anonymous API limit. Not
-    # fatal: a failed plugin fetch must not skip the steps after it.
-    GITHUB_TOKEN="$(gh auth token --hostname github.com 2>/dev/null || true)" fish -c "fisher update" </dev/null \
-      || log_warn "fisher update failed; re-run macos/update.sh or 'fisher update' later."
+  if [[ "${from_bootstrap}" -eq 1 ]]; then
+    update_shared_tools macos --from-bootstrap
+  else
+    update_shared_tools macos
   fi
 
   # Report only: surfaces packages installed outside the Brewfile so the machine

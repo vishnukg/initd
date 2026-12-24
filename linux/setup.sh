@@ -32,6 +32,12 @@ export BACKUP_ROOT="${BACKUP_ROOT:-${HOME}/.config/initd-backups/$(date +%Y%m%d%
 
 # shellcheck disable=SC1091
 source "${ROOT_DIR}/shared/lib/logging.sh"
+# shellcheck disable=SC1091
+source "${ROOT_DIR}/shared/lib/bootstrap.sh"
+
+# Standalone runs (e.g. `linux/setup.sh --firefox-only`) from bash or SSH may
+# not have ~/.local/bin on PATH yet; prepend it so mise is found.
+prepend_local_bin
 
 # ── Fonts ─────────────────────────────────────────────────────────────────────
 install_firacode_nerd_font() (
@@ -140,7 +146,7 @@ disable_unused_daemons() {
   #                                handle scheduling here.
   # Kept on purpose: crond (Brave installs /etc/cron.daily/brave-browser),
   # sssd (in case of Kerberos/auth), intel_lpmd, thermald, tuned.
-  local unit state to_disable=()
+  local unit state to_disable=() to_mask=()
   for unit in ModemManager.service \
               abrtd.service abrt-journal-core.service abrt-oops.service \
               abrt-xorg.service abrt-vmcore.service \
@@ -154,17 +160,28 @@ disable_unused_daemons() {
     # whose failure would abort the rest of setup under set -e.
     [[ "$(systemctl show -p LoadState --value "${unit}" 2>/dev/null)" == loaded ]] || continue
     state="$(systemctl is-enabled "${unit}" 2>/dev/null || true)"
-    if [[ ! "${state}" =~ ^(disabled|masked)$ ]] || systemctl is-active --quiet "${unit}"; then
+    if [[ "${state}" == static ]]; then
+      # Static units have no [Install] section: `disable` is a no-op and leaves
+      # them `static`, which would re-prompt sudo on every re-run. Mask them.
+      to_mask+=("${unit}")
+    elif [[ ! "${state}" =~ ^(disabled|masked)$ ]] || systemctl is-active --quiet "${unit}"; then
       to_disable+=("${unit}")
     fi
   done
 
-  if [[ "${#to_disable[@]}" -eq 0 ]]; then
+  if [[ "${#to_disable[@]}" -eq 0 && "${#to_mask[@]}" -eq 0 ]]; then
     log_success "Unused daemons already disabled."
   else
-    log "Disabling unused daemons: ${to_disable[*]}"
-    sudo systemctl disable --now "${to_disable[@]}" >/dev/null 2>&1
-    log_success "Disabled ${#to_disable[@]} unused daemon(s)."
+    if [[ "${#to_disable[@]}" -gt 0 ]]; then
+      log "Disabling unused daemons: ${to_disable[*]}"
+      sudo systemctl disable --now "${to_disable[@]}" >/dev/null 2>&1
+      log_success "Disabled ${#to_disable[@]} unused daemon(s)."
+    fi
+    if [[ "${#to_mask[@]}" -gt 0 ]]; then
+      log "Masking static unused daemons: ${to_mask[*]}"
+      sudo systemctl mask --now "${to_mask[@]}" >/dev/null 2>&1
+      log_success "Masked ${#to_mask[@]} static unused daemon(s)."
+    fi
   fi
 
   # packagekit — D-Bus system-activated (static unit, no [Install] section, so
@@ -484,15 +501,6 @@ enable_night_light_schedule() {
   log_success "Night-light schedule enabled (warm 19:00-07:00)."
 }
 
-# Filesystem work runs through mise even before Node is on PATH. node@lts is
-# named explicitly, as in shared/lib/link.sh: a bare `mise exec --` installs
-# every missing tool in the global config first, so on a fresh machine this
-# step would silently run the whole toolchain install (and abort setup if any
-# one tool failed) long before bootstrap's own `mise install`.
-run_node() {
-  mise -C "${ROOT_DIR}" exec node@lts -- node "$@"
-}
-
 configure_links() {
   run_node "${SCRIPTS_DIR}/config-links.mjs"
 }
@@ -519,35 +527,38 @@ apply_gsettings_theme() {
     log_warn "gsettings not available — skipping theme sync."
     return
   fi
-  gsettings set org.gnome.desktop.interface gtk-theme "adw-gtk3-dark"
+  local icon_theme="Adwaita" cursor_theme="Adwaita"
   if [[ -f "${HOME}/.local/share/icons/MoreWaita/index.theme" || -f /usr/share/icons/MoreWaita/index.theme ]]; then
-    gsettings set org.gnome.desktop.interface icon-theme "MoreWaita"
-  else
-    gsettings set org.gnome.desktop.interface icon-theme "Adwaita"
+    icon_theme="MoreWaita"
   fi
-  gsettings set org.gnome.desktop.interface color-scheme "prefer-dark"
   # Breeze (breeze-cursor-theme, packages.txt) when installed, else Adwaita,
   # which is always present -- the same choice hyprland.lua makes for
   # XCURSOR_THEME, so GTK apps and Hyprland draw the same cursor.
   if [[ -f /usr/share/icons/breeze_cursors/index.theme ]]; then
-    gsettings set org.gnome.desktop.interface cursor-theme "breeze_cursors"
-  else
-    gsettings set org.gnome.desktop.interface cursor-theme "Adwaita"
+    cursor_theme="breeze_cursors"
   fi
   # 24 is the standard crisp logical cursor size on a 1920x1200 workspace.
   # hyprland.lua's hl.env("XCURSOR_SIZE", ...) controls the Hyprland cursor
   # (this gsetting only affects GTK apps) — keep the two in sync.
-  gsettings set org.gnome.desktop.interface cursor-size 24
-  # rsms-inter-fonts is installed by linux/bootstrap.sh. Keep GTK3, GTK4, and
-  # the fontconfig generic sans-serif alias on the same high-quality UI font.
-  gsettings set org.gnome.desktop.interface font-name "Inter 11"
-  gsettings set org.gnome.desktop.interface document-font-name "Inter 12"
-  gsettings set org.gnome.desktop.interface monospace-font-name "FiraCode Nerd Font 11"
-  # Grayscale AA with no hinting is closest to macOS CoreText on a 224 PPI panel
-  # and stays stable across Wayland fractional scales.
-  gsettings set org.gnome.desktop.interface font-antialiasing "grayscale"
-  gsettings set org.gnome.desktop.interface font-hinting "none"
-  gsettings set org.gnome.desktop.interface font-rgba-order "rgb"
+  # rsms-inter-fonts is installed by linux/bootstrap.sh. Grayscale AA with no
+  # hinting is closest to macOS CoreText on a 224 PPI panel and stays stable
+  # across Wayland fractional scales.
+  if ! {
+    gsettings set org.gnome.desktop.interface gtk-theme "adw-gtk3-dark" \
+      && gsettings set org.gnome.desktop.interface icon-theme "${icon_theme}" \
+      && gsettings set org.gnome.desktop.interface color-scheme "prefer-dark" \
+      && gsettings set org.gnome.desktop.interface cursor-theme "${cursor_theme}" \
+      && gsettings set org.gnome.desktop.interface cursor-size 24 \
+      && gsettings set org.gnome.desktop.interface font-name "Inter 11" \
+      && gsettings set org.gnome.desktop.interface document-font-name "Inter 12" \
+      && gsettings set org.gnome.desktop.interface monospace-font-name "FiraCode Nerd Font 11" \
+      && gsettings set org.gnome.desktop.interface font-antialiasing "grayscale" \
+      && gsettings set org.gnome.desktop.interface font-hinting "none" \
+      && gsettings set org.gnome.desktop.interface font-rgba-order "rgb"
+  } 2>/dev/null; then
+    log_warn "gsettings could not write theme settings (no D-Bus session?) — skipping; re-run linux/setup.sh inside a desktop session."
+    return
+  fi
   log_success "gsettings theme and fonts synced (MoreWaita/Adwaita, grayscale AA, unhinted)."
 }
 
@@ -559,9 +570,14 @@ apply_gsettings_keyboard() {
     log_warn "gsettings not available — skipping keyboard sync."
     return
   fi
-  gsettings set org.gnome.desktop.input-sources xkb-options "['ctrl:nocaps']"
-  gsettings set org.gnome.desktop.peripherals.keyboard delay 225
-  gsettings set org.gnome.desktop.peripherals.keyboard repeat-interval 28
+  if ! {
+    gsettings set org.gnome.desktop.input-sources xkb-options "['ctrl:nocaps']" \
+      && gsettings set org.gnome.desktop.peripherals.keyboard delay 225 \
+      && gsettings set org.gnome.desktop.peripherals.keyboard repeat-interval 28
+  } 2>/dev/null; then
+    log_warn "gsettings could not write keyboard settings (no D-Bus session?) — skipping; re-run linux/setup.sh inside a desktop session."
+    return
+  fi
   log_success "gsettings keyboard synced (ctrl:nocaps, delay 225, interval 28ms)."
 }
 
@@ -583,7 +599,10 @@ configure_blueman_headless() {
     return
   fi
   local plugins plugin missing=()
-  plugins="$(gsettings get org.blueman.general plugin-list)"
+  plugins="$(gsettings get org.blueman.general plugin-list 2>/dev/null)" || {
+    log_warn "Could not read blueman gsettings — skipping tray icon disable."
+    return
+  }
   for plugin in StatusIcon ShowConnected StatusNotifierItem; do
     [[ "${plugins}" == *"'!${plugin}'"* ]] || missing+=("'!${plugin}'")
   done
@@ -600,7 +619,10 @@ configure_blueman_headless() {
   else
     plugins="${plugins%]}, ${joined}]"
   fi
-  gsettings set org.blueman.general plugin-list "${plugins}"
+  if ! gsettings set org.blueman.general plugin-list "${plugins}" 2>/dev/null; then
+    log_warn "gsettings could not update blueman settings (no D-Bus session?) — skipping; re-run linux/setup.sh inside a desktop session."
+    return
+  fi
   # blueman-applet unloads the plugins live, but the tray process it already
   # launched outlives that -- and the unload itself fires blueman's
   # plugins-changed handler, which relaunches blueman-tray one last time

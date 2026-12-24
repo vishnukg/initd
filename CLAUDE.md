@@ -33,9 +33,9 @@ INITD_TEST_TMUX=1 node --test tests/shared/fish-config.test.mjs
 # that first script, never opened at all, so a multi-arg call silently
 # "passes" without checking anything past the first file.
 for f in bootstrap.sh \
-  shared/lib/logging.sh \
+  shared/lib/logging.sh shared/lib/bootstrap.sh \
   shared/lib/link.sh shared/lib/fonts.sh shared/lib/ssh-keys.sh shared/lib/profile.sh \
-  shared/managed-links.sh \
+  shared/managed-links.sh shared/desktop-managed-links.sh \
   shared/configs/tmux/.config/tmux/agent-state.sh \
   shared/configs/tmux/.config/tmux/names.sh \
   shared/configs/kitty/.config/kitty/start-tmux.sh \
@@ -99,11 +99,12 @@ initd/
 ├── bootstrap.sh              # dispatcher: [macos|linux|vm] → <platform>/bootstrap.sh; no arg = uname -s → macos|linux
 ├── tests/                    # behavior tests and isolated integration tests
 ├── docs/                     # configuration guides and testing conventions
-├── shared/                   # cross-platform — sourced by both bootstraps
-│   ├── lib/                  # Bash bootstrap helpers plus cleanup.mjs, git-profile.mjs,
-│   │                         #   claude-statusline.mjs, agy-statusline.mjs, json-file.mjs and
-│   │                         #   dotnet-prune.mjs (update.sh: drops .NET runtimes no SDK uses)
-│   ├── managed-links.sh      # MANAGED_LINKS for shared configs + git helpers
+├── shared/                   # cross-platform — sourced by all bootstraps
+│   ├── lib/                  # Bash bootstrap helpers (bootstrap.sh, logging.sh, profile.sh, …) plus
+│   │                         #   cleanup.mjs, git-profile.mjs, claude-statusline.mjs, agy-statusline.mjs,
+│   │                         #   json-file.mjs and dotnet-prune.mjs (update.sh: drops .NET runtimes no SDK uses)
+│   ├── managed-links.sh      # MANAGED_LINKS for universal CLI configs (all platforms)
+│   ├── desktop-managed-links.sh # cross-platform desktop links (sourced by macos/ and linux/ only)
 │   ├── configs/              # colima, fish, git, ghostty, kitty, mise, nvim, starship, tmux
 │   └── fonts/                # gitignored clone of the PRIVATE vishnukg/fonts repo (Berkeley Mono)
 ├── macos/                    # self-contained — `rm -rf macos/` and Linux still works
@@ -112,13 +113,13 @@ initd/
 │   ├── brewinstall            # JavaScript CLI entry; implementation in brewinstall.mjs
 │   ├── defaults.sh           # macOS defaults write …
 │   ├── docker-config.mjs     # credsStore + brew cli-plugins dir → ~/.docker/config.json
-│   ├── managed-links.sh      # appends macOS-only links to MANAGED_LINKS
+│   ├── managed-links.sh      # sources desktop-managed-links.sh + appends Colima and signing links
 │   └── update.sh
 ├── linux/                    # self-contained — `rm -rf linux/` and macOS still works
 │   ├── bootstrap.sh          # targets Fedora Workstation 44+ (dnf5); some packages come from COPR
 │   ├── packages.txt          # dnf package list (one per line) — Wayland/Hyprland stack
 │   ├── setup.sh              # system fixes (fonts, theme/config glue)
-│   ├── managed-links.sh      # appends the Linux-only links to MANAGED_LINKS
+│   ├── managed-links.sh      # sources desktop-managed-links.sh + appends Linux-only links
 │   ├── update.sh
 │   ├── scripts/              # session scripts invoked by Hyprland/Quickshell, plus
 │   │                         #   firefox-profile.mjs (a setup.sh helper)
@@ -127,7 +128,7 @@ initd/
 └── vm/                       # self-contained headless dev box (Ubuntu 24.04+, apt) — no desktop
     ├── bootstrap.sh          # bash bootstrap.sh vm (with no platform, all Linux goes to linux/)
     ├── packages.txt          # apt list: CLI tools + mise build deps
-    ├── managed-links.sh      # FILTERS the shared list (drops terminals, Colima)
+    ├── managed-links.sh      # marks desktop/Colima links inactive; never sources desktop-managed-links.sh
     ├── scripts/              # tmux-install.sh: tmux's own release build → ~/.local/bin (apt has 3.4)
     └── update.sh
 ```
@@ -159,7 +160,7 @@ macos/bootstrap.sh
   ├─ macos/defaults.sh
   ├─ ensure_docker_config                 # runs macos/docker-config.mjs: merges credsStore=osxkeychain + brew cliPluginsExtraDirs into ~/.docker/config.json, drops Docker Desktop's leftover CLI hooks
   ├─ ensure_colima_service                # brew services start colima (login autostart)
-  └─ macos/update.sh                      # every run: brew + mise upgrade (not fatal)
+  └─ macos/update.sh --from-bootstrap     # upgrades brew + mise without repeating bootstrap steps (not fatal)
 
 linux/bootstrap.sh
   ├─ ensure_user_context, ensure_fedora
@@ -174,36 +175,35 @@ linux/bootstrap.sh
   ├─ ensure_hyprmoncfg                        # linux/scripts/hyprmoncfg-install.sh: upstream release rpm,
   │                                               checksum-verified; the paolino COPR stalled at 1.17.0
   ├─ ensure_docker                            # docker.socket + docker group, after the install
-  ├─ ensure_mise (curl mise.run)
+  ├─ ensure_mise_local (curl mise.run)
   ├─ ensure_gh_auth                           # before the fonts sync, so a fresh machine gets fonts in one run
   ├─ shared/lib/fonts.sh                      # clone/pull private fonts repo → shared/fonts/
   ├─ setup_git_profile                        # before linking: ~/.ssh/config links on a personal profile only
   ├─ shared/lib/link.sh linux                 # symlinks (incl. shared/fonts/berkeley-mono → ~/.local/share/fonts)
   ├─ linux/scripts/wallpapers.sh             # clone/pull public vishnukg/wallpapers → ~/.local/share/wallpapers (replaces the old link)
   ├─ shared/lib/ssh-keys.sh                # personal only: copies the exe.dev and GitHub public keys out of 1Password's agent
-  ├─ shared/lib/claude-statusline.mjs         # merges ~/.claude/settings.json's statusLine key → tmux Claude pill
-  ├─ shared/lib/agy-statusline.mjs            # merges ~/.gemini/antigravity-cli/settings.json's statusLine key → tmux agy pill
+  ├─ ensure_mise_tools                        # mise trust + mise install --yes right after linking (matches macOS)
+  ├─ configure_agent_statuslines              # merges Claude & agy statusLine hooks for the tmux pills
   ├─ linux/setup.sh                           # fonts/theme + config glue
-  ├─ ensure_fish (usermod -s)
-  ├─ mise trust + mise install
-  └─ linux/update.sh                         # every run: dnf + firmware + mise upgrade (not fatal)
+  ├─ ensure_fish (usermod -s + fisher)
+  └─ linux/update.sh --from-bootstrap         # upgrades dnf + firmware + mise without repeating bootstrap steps (not fatal)
 
 vm/bootstrap.sh                               # bash bootstrap.sh vm — never picked by uname alone
   ├─ ensure_user_context, ensure_ubuntu
   ├─ install_packages (vm/packages.txt via apt)
   ├─ ensure_trust_store                       # --only-upgrade ca-certificates (images ship it, so install_packages skips it), then fails if a DISTRUSTED_ROOTS entry (emSign ECC G3 and Comodo AAA, the eMudhra compromise and its Sectigo cross-signs) is still in /etc/ssl/certs
-  ├─ ensure_security_updates                  # exe.dev's image masks the apt timers and unattended-upgrades; unmasks them and writes /etc/apt/apt.conf.d/zz-initd-security-updates (sorts after the image's docker-disable-periodic-update), so security pockets install daily and everything else waits for vm/update.sh
-  ├─ ensure_fish_ppa (fish 4 — Ubuntu 24.04 ships 3.7)
-  ├─ ensure_docker (skipped when present, as on exeuntu), ensure_gh (official apt repo), ensure_mise
+  ├─ ensure_security_updates                  # exe.dev's image masks the apt timers and unattended-upgrades; unmasks them and writes /etc/apt/apt.conf.d/zz-initd-security-updates (sorts after the image's docker-disable-periodic-update), idempotent on re-runs
+  ├─ ensure_fish_ppa (fish 4 — Ubuntu 24.04 ships 3.7; uses add-apt-repository -n to avoid unlocked apt race)
+  ├─ ensure_docker (skipped when present, as on exeuntu), ensure_gh (official apt repo), ensure_mise_local
   ├─ ensure_gh_auth                           # before mise install: credential_command is `gh auth token --hostname github.com`
-  ├─ ensure_github_ssh                        # per-box key (verified github.com host key), gh ssh-key add, origin → SSH, then drop_key_scope hands back gh's admin:public_key (the token is plain text on the box; kept, it would let an intruder add keys to the account)
+  ├─ ensure_github_ssh                        # per-box key (verified github.com host key, IdentitiesOnly=yes), gh ssh-key add, origin → SSH, then drop_key_scope always hands back gh's admin:public_key
   ├─ setup_git_profile                        # before linking and before mise install: every prompt comes first
   ├─ shared/lib/link.sh vm
-  ├─ shared/lib/claude-statusline.mjs
-  ├─ shared/lib/agy-statusline.mjs
+  ├─ ensure_mise_tools                        # mise trust + mise install --yes right after linking (matches macOS)
+  ├─ configure_agent_statuslines
+  ├─ ensure_tmux                              # vm/scripts/tmux-install.sh directly in bootstrap so a failing apt upgrade cannot leave tmux 3.4
   ├─ ensure_fish (chsh + fisher)
-  ├─ mise trust + mise install
-  └─ vm/update.sh                            # every run: full apt + mise upgrade (not fatal), and vm/scripts/tmux-install.sh: the tmux project's static release build, sha256-verified, into ~/.local/bin ahead of apt's 3.4 (only 3.7+ honours an application's synchronized output, which is what stops Claude Code flickering in a pane; not through mise, whose shim costs ~34 ms a call against ~2 ms). A running server keeps its old binary until `tmux kill-server`
+  └─ vm/update.sh --from-bootstrap            # upgrades apt + mise without repeating bootstrap steps (not fatal)
 ```
 
 ### Script sourcing chain
@@ -211,28 +211,35 @@ vm/bootstrap.sh                               # bash bootstrap.sh vm — never p
 ```
 shared/lib/logging.sh           ← must be first; defines log_*, require_command, INITD_* color vars
 shared/lib/profile.sh           ← initd_profile (personal|work|unset), initd_os, log_bootstrap_summary (OS + profile, printed first by every bootstrap); requires ROOT_DIR
-shared/managed-links.sh         ← MANAGED_LINKS (shared); requires ROOT_DIR; sources profile.sh for the personal gate
-<platform>/managed-links.sh     ← appends to MANAGED_LINKS; requires ROOT_DIR + initial MANAGED_LINKS
+shared/lib/bootstrap.sh         ← OS-agnostic bootstrap/update helpers (run_node, ensure_user_context, ensure_mise_local, ensure_gh_auth, setup_git_profile, ensure_mise_tools, configure_agent_statuslines, ensure_fish_in_shells, sync_fisher_plugins, update_shared_tools); requires ROOT_DIR + logging.sh
+shared/managed-links.sh         ← MANAGED_LINKS (universal CLI); requires ROOT_DIR; sources profile.sh and sets INITD_PROFILE
+shared/desktop-managed-links.sh ← cross-platform desktop links (terminals + personal dev box); sourced by macos/ and linux/ only
+<platform>/managed-links.sh     ← appends OS-only entries to MANAGED_LINKS (and marks retired/inactive entries in INACTIVE_MANAGED_LINKS); requires ROOT_DIR + initial MANAGED_LINKS
 ```
 
 `ROOT_DIR` must be exported before sourcing `shared/managed-links.sh` because the array embeds absolute paths.
 
 ### MANAGED_LINKS — the ownership list
 
-The single array `MANAGED_LINKS` is built in two steps:
+The single array `MANAGED_LINKS` is built in three layers:
 
-1. `shared/managed-links.sh` defines the cross-platform entries (Git, Colima, fish, Ghostty, kitty, mise, Neovim, Starship and tmux — plus the dev box pair `~/.ssh/config` and `~/.config/ghostty-dev-box.conf` (`command = ssh dev`: Ghostty is the dev box terminal, kitty stays local; pulled in by an optional include Ghostty skips when missing), appended only when `local.gitconfig` holds the personal email, so a work machine gets nothing dev-box related and its SSH config is never touched).
-2. `<platform>/managed-links.sh` appends OS-only entries — except `vm/managed-links.sh`, which instead *removes* the desktop-side shared entries (ghostty, kitty, ghostty-dev-box.conf, Colima template, ~/.ssh/config) since the laptop's terminal renders the VM's tmux (on macOS, only `~/.config/git/signing.gitconfig` — commit signing through 1Password, personal machines only, the gitconfig's include of it is skipped where it is absent; hypr, hyprmoncfg, quickshell, rofi, dunst, fontconfig, gtk-3.0, gtk-4.0, the WhatsApp launcher (`~/.local/share/applications/whatsapp.desktop`: WhatsApp Web in a Brave `--app` window, since WhatsApp has no Linux client and a wrapper such as ZapZap would run a second Chromium; its `StartupWMClass` is the app id Hyprland reports, `brave-web.whatsapp.com__-Default`), the `initd-hyprland-session.service` user unit, the `hyprmoncfgd.service.d` drop-in, the three `night-light*` user units, `initd-quickshell.service` and the `initd-wallpaper-rotate` service/timer — plus, conditionally, `shared/fonts/berkeley-mono` when present — on Linux). Fonts are deliberately NOT linked on macOS: CoreText refuses to register a font reached through a symlink, so `macos/bootstrap.sh:ensure_local_fonts` copies them instead.
+1. `shared/managed-links.sh` defines the universal CLI entries present on every machine (Git, fish, mise, Neovim, Starship and tmux) and computes `INITD_PROFILE` once.
+2. `shared/desktop-managed-links.sh` (sourced by `macos/managed-links.sh` and `linux/managed-links.sh`, never by `vm/managed-links.sh`) appends cross-platform desktop entries (Ghostty, kitty — plus the dev box pair `~/.ssh/config` and `~/.config/ghostty-dev-box.conf` (`command = ssh dev`: Ghostty is the dev box terminal, kitty stays local; pulled in by an optional include Ghostty skips when missing), active only when `INITD_PROFILE == personal` and placed in `INACTIVE_MANAGED_LINKS` otherwise).
+3. `<platform>/managed-links.sh` appends OS-only entries:
+   - `macos/managed-links.sh`: `~/.colima/_templates/default.yaml` and (when `personal`) `~/.config/git/signing.gitconfig` (commit signing through 1Password; when non-personal, both `signing.gitconfig` and `~/.1password/agent.sock` go into `INACTIVE_MANAGED_LINKS`). Fonts are deliberately NOT linked on macOS: CoreText refuses to register a font reached through a symlink, so `macos/bootstrap.sh:ensure_local_fonts` copies them instead.
+   - `linux/managed-links.sh`: hypr, hyprmoncfg, quickshell, rofi, dunst, fontconfig, gtk-3.0, gtk-4.0, the WhatsApp launcher (`~/.local/share/applications/whatsapp.desktop`: WhatsApp Web in a Brave `--app` window, since WhatsApp has no Linux client and a wrapper such as ZapZap would run a second Chromium; its `StartupWMClass` is the app id Hyprland reports, `brave-web.whatsapp.com__-Default`), the `initd-hyprland-session.service` user unit, the `hyprmoncfgd.service.d` drop-in, the three `night-light*` user units, `initd-quickshell.service` and the `initd-wallpaper-rotate` service/timer — plus, conditionally, `shared/fonts/berkeley-mono` when present — and lists `~/.colima/_templates/default.yaml` in `INACTIVE_MANAGED_LINKS` to retire it from existing Linux machines.
+   - `vm/managed-links.sh`: appends nothing to `MANAGED_LINKS` (the universal CLI links are all a VM needs) and lists the 5 desktop/Colima entries in `INACTIVE_MANAGED_LINKS` so switching a box to `vm` drops them cleanly.
 
 Entry format: `"home path:repo path"`. `shared/lib/managed-links.mjs` reads NUL-separated manifest entries and returns `{ home, source }` objects to the JavaScript installer and cleanup helper.
 
 `~/.gitconfig` is an ordinary `MANAGED_LINKS` entry pointing at the single `shared/configs/git/gitconfig`. That base config carries the name but **no email**, sets `user.useConfigOnly = true`, and `[include]`s `shared/configs/git/local.gitconfig`. Every machine, personal included, gets its email from that file: `shared/lib/git-profile.mjs personal` writes the personal address, `work` prompts for the work one. There is deliberately no fallback — a machine with no `local.gitconfig` refuses to commit (`useConfigOnly`) rather than committing as the wrong identity, and the interactive prompt has no default, so pressing Enter on a work machine picks nothing.
 
 **Adding a managed config:**
-- Cross-platform: add to `MANAGED_LINKS` in `shared/managed-links.sh` and place the source under `shared/configs/<name>/`.
+- Universal CLI (all platforms including VM): add to `MANAGED_LINKS` in `shared/managed-links.sh` and place the source under `shared/configs/<name>/`.
+- Cross-platform desktop (macOS & Linux): add to `MANAGED_LINKS` in `shared/desktop-managed-links.sh` and place the source under `shared/configs/<name>/`.
 - Platform-only: append to `MANAGED_LINKS` in `<platform>/managed-links.sh` and place the source under `<platform>/configs/<name>/`.
 
-Then add a corresponding assertion in `tests/install.test.mjs` (or rely on the generic managed-links loop, which iterates over whatever the host platform produces).
+Then add a corresponding assertion in `tests/shared/install.test.mjs` (or rely on the generic managed-links loop, which iterates over whatever the host platform produces).
 
 ### Machine-local secrets
 
@@ -329,7 +336,7 @@ The Linux desktop is **Wayland-only**: Hyprland installed alongside Fedora's sto
 
 - **Speaker audio**: nothing in bootstrap touches it. The XPS 13 DX13260 sidecar-amp quirk (`options snd_soc_sof_sdw quirk=65536`) is upstream from Linux 7.2 and its setup.sh step was removed in `4546274`; the SOF speaker DRC is left at its default (`dfbaa62`). Git history has both, plus the old codec-only filter-chain EQ. If the speakers ever want voicing, tune it by ear (EasyEffects is installed) and bake the result into a PipeWire filter chain; `AudioMenu.qml` already filters filter-chain nodes out of the picker.
 - **Brave is installed alongside Firefox** (`linux/scripts/brave-profile.mjs`, run by `linux/setup.sh` and `--brave-only`): installed from Brave's official rpm repo by `ensure_brave` (the default browser 2026-11-09 → 2026-12-19; Firefox holds it again, as it did from 2026-11-08), launcher at 120% interface scaling, and its Chromium-layout profile written with `linux/configs/brave/appearance.json` (zoom, fonts) plus `preferences.json` and `local-state.json`, which are dotted preference paths captured from a hand-configured profile (Leo/Rewards/Wallet/News UI off, full URLs, Google search in normal and private windows, P3A and metrics off; the README there lists them). Capture more by diffing a fresh profile's `Preferences` against the configured one; extensions cannot be installed this way and stay manual. Brave must be closed for the profile files to be written.
-- **Firefox is the default browser, otherwise unmanaged except for text size, density, window buttons and default zoom**: no `ensure_firefox` step and no entry in `packages.txt` — install it however you like (Fedora Workstation ships it). `firefox-profile.mjs setup` makes `org.mozilla.firefox.desktop` the default through `xdg-settings` (`~/.config/mimeapps.list`, read by Hyprland's `$mod+SHIFT+Return` bind and by GNOME) whenever that entry is installed. The profile runs Firefox's own default theme and settings: the old `user.js`/`userChrome.css`/`userContent.css` customisations (titlebar, density, compact-dark theme, fonts, VAAPI force, memory prefs) were removed on 2026-11-08. What `linux/scripts/firefox-profile.mjs setup` still does: it links `linux/configs/firefox/user.js` into the profile — normal density (`browser.uidensity = 0`; compact left the address bar cramped) and the switch that loads userChrome.css — plus `chrome/userChrome.css`, which hides Firefox's client-side minimise/maximise/close buttons so Hyprland's border and rounding are the only window decoration, as on every other window, and sets the toolbar font to 16px (`:root { font-size }`; 18px until 2026-12-19). Hiding the buttons is deliberately Firefox-only: Firefox takes them from GTK's `gtk-decoration-layout` (gsettings `org.gnome.desktop.wm.preferences button-layout`), and changing that would strip them from every GTK app and the GNOME session too. **The font size has to be CSS**: `ui.textScaleFactor` scales the toolbar's boxes and icons but barely its text (measured on Firefox 159, 100 → 160 left the address-bar text almost unchanged), `browser.display.os-zoom-behavior = 0` drops that scaling from the toolbar too, and the `ui.font.*.size` prefs do nothing. It also runs `setDefaultZoom`, 133% (one of Firefox's own zoom steps; 150% until 2026-12-19) via `content-prefs.sqlite` (the mechanism Firefox's own Zoom UI actually reads — a pref like `layout.css.devPixelsPerPx` changes rendering density but never shows up in the Zoom menu). Needs Firefox fully closed to write safely; skips with a warning otherwise and retries next run. **Dropping a pref from a `user.js` never resets it**: Firefox has already copied it into `prefs.js`, so removing a customisation means deleting its line from `prefs.js` with Firefox closed.
+- **Firefox is the default browser, otherwise unmanaged except for text size, density, window buttons and default zoom**: no `ensure_firefox` step and no entry in `packages.txt` — install it however you like (Fedora Workstation ships it). `firefox-profile.mjs setup` makes `org.mozilla.firefox.desktop` the default through `xdg-settings` (`~/.config/mimeapps.list`, read by Hyprland's `$mod+SHIFT+Return` bind and by GNOME) whenever that entry is installed. The profile runs Firefox's own default theme and settings: the old `user.js`/`userChrome.css`/`userContent.css` customisations (titlebar, density, compact-dark theme, fonts, VAAPI force, memory prefs) were removed on 2026-11-08. What `linux/scripts/firefox-profile.mjs setup` still does: it links `linux/configs/firefox/user.js` into the profile — normal density (`browser.uidensity = 0`; compact left the address bar cramped) and the switch that loads userChrome.css — plus `chrome/userChrome.css`, which hides Firefox's client-side minimise/maximise/close buttons so Hyprland's border and rounding are the only window decoration, as on every other window, and sets the toolbar font to 16px (`:root { font-size }`; 18px until 2026-12-19). Hiding the buttons is deliberately Firefox-only: Firefox takes them from GTK's `gtk-decoration-layout` (gsettings `org.gnome.desktop.wm.preferences button-layout`), and changing that would strip them from every GTK app and the GNOME session too. **The font size has to be CSS**: `ui.textScaleFactor` scales the toolbar's boxes and icons but barely its text (measured on Firefox 159, 100 → 160 left the address-bar text almost unchanged), `browser.display.os-zoom-behavior = 0` drops that scaling from the toolbar too, and the `ui.font.*.size` prefs do nothing. It also runs `setDefaultZoom`, 140% (150% until 2026-12-19) via `content-prefs.sqlite` (the mechanism Firefox's own Zoom UI actually reads — a pref like `layout.css.devPixelsPerPx` changes rendering density but never shows up in the Zoom menu). Needs Firefox fully closed to write safely; skips with a warning otherwise and retries next run. **Dropping a pref from a `user.js` never resets it**: Firefox has already copied it into `prefs.js`, so removing a customisation means deleting its line from `prefs.js` with Firefox closed.
 - **Brightness follows the focused monitor** (`linux/scripts/brightness.sh`, linked to `~/.config/brightness.sh`; `up`/`down` for the keys, `set <percent>` for the quick-settings slider, `refresh` for the bar): the laptop panel goes through brightnessctl and the bar reads its level from sysfs; an external monitor goes through DDC/CI with `ddcutil setvcp 10` over the DisplayPort AUX channel, so in clamshell mode the keys and the slider reach the Dell rather than a disabled panel. A DDC monitor has no level file to read, so the script keeps one: it asks the monitor once (`getvcp 10`, ~0.4 s), writes absolute values from then on so cache and monitor agree, and publishes `<output> <percent>` to `$XDG_RUNTIME_DIR/initd-brightness/level`, which the bar reads (`externalBrightness()` in `bar-logic.mjs`) for the slider and the OSD pill; the bar runs `refresh` on a monitor focus change and when quick settings open, and never polls DDC. The connector's i2c bus comes from `ddcutil detect --brief` (~1 s) and is cached beside it; both caches drop on a failed write. A write takes ~0.35 s and the keys repeat every 33 ms, so a key press that lands mid-write is dropped (`flock -n`) while a slider `set` waits its turn. Only the keys ping `refreshBrightness`, so only they raise the pill. The `ddcutil` package's udev rule grants the seat user the i2c devices (`uaccess`) on device add, so a fresh install would wait for the next boot; `linux/setup.sh:grant_i2c_access` re-triggers the add once when the devices are still root-only. `ddcutil getvcp D6` reads the Dell's power mode and is the first diagnostic for a monitor that stays dark after display sleep.
 - **Night light** (`linux/scripts/night-light-toggle.mjs`, units under `linux/configs/systemd/user/night-light*`): uses Hyprland's native `hyprsunset` (`hyprland-ctm-control-v1`, replacing `gammastep` whose `wlr-gamma-control` KMS LUT conflicted with `cm = "edid"` and flickered). On Wayland the CTM resets when `hyprsunset` exits, so it runs as the `night-light.service` user unit (constant 4500 K) while warm is active — nothing runs while off — and *the unit being active is the state* (no state file). The script has four modes: `toggle` (the `$mod+SHIFT+n` keybind and quick settings tile), `on`/`off`, and `auto`, which applies the schedule — warm from 19:00 to 07:00 — and is idempotent. `night-light-schedule.timer` fires `auto` at both boundaries (`Persistent=true`, so a boundary slept through fires on wake), and `night-light-schedule.service` is also `WantedBy=graphical-session.target`, so a login inside the warm window comes up warm with no hyprland.lua change; `linux/setup.sh:enable_night_light_schedule` enables both. A manual toggle between boundaries stands until the next one. `night-light.service` carries `ConditionEnvironment=XDG_CURRENT_DESKTOP=Hyprland` so GNOME sessions silently skip it. Every path ends with `qs ipc call bar refreshNightLight`, and `nightLightStateProcess` in `shell.qml` runs `pgrep -x hyprsunset` on that call and on the 5-minute fallback timer. `NIGHT_LIGHT_HOUR` overrides the clock for testing `auto`.
 - **Special-case paths**: `~/.gtkrc-2.0`, `~/.icons/default/index.theme`, and Firefox profile files (dynamic profile path) live outside `~/.config/` and are linked individually rather than via `MANAGED_LINKS`.

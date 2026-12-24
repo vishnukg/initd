@@ -24,15 +24,10 @@ export BACKUP_ROOT="${BACKUP_ROOT:-${HOME}/.config/initd-backups/$(date +%Y%m%d%
 source "${SHARED_DIR}/lib/logging.sh"
 # shellcheck disable=SC1091
 source "${SHARED_DIR}/lib/profile.sh"
+# shellcheck disable=SC1091
+source "${SHARED_DIR}/lib/bootstrap.sh"
 
 APT_UPDATED=0
-
-ensure_user_context() {
-  if [[ "${EUID}" == "0" ]]; then
-    log_error "Do not run bootstrap with sudo. It manages files and the login shell for your normal user."
-    exit 1
-  fi
-}
 
 ensure_ubuntu() {
   local id=""
@@ -70,7 +65,7 @@ install_packages() {
   # Strip comments and blank lines.
   while IFS= read -r pkg; do
     pkg="${pkg%%#*}"
-    pkg="${pkg// /}"
+    pkg="${pkg//[[:space:]]/}"
     [[ -z "${pkg}" ]] && continue
     packages+=("${pkg}")
   done < "${PACKAGES_FILE}"
@@ -130,7 +125,8 @@ SECURITY_UPDATE_UNITS=(apt-daily.timer apt-daily-upgrade.timer unattended-upgrad
 ensure_security_updates() {
   apt_installed unattended-upgrades || apt_install unattended-upgrades
 
-  sudo tee "${SECURITY_UPDATES_CONF}" >/dev/null <<'EOF'
+  local desired
+  desired=$(cat <<'EOF'
 // Written by initd vm/bootstrap.sh: install security fixes unattended, daily.
 APT::Periodic::Enable "1";
 APT::Periodic::Update-Package-Lists "1";
@@ -142,9 +138,39 @@ Unattended-Upgrade::Allowed-Origins {
   "${distro_id}ESM:${distro_codename}-infra-security";
 };
 EOF
-  sudo systemctl unmask "${SECURITY_UPDATE_UNITS[@]}"
-  sudo systemctl enable --now "${SECURITY_UPDATE_UNITS[@]}"
-  log_success "Unattended security updates enabled."
+)
+
+  local changed=0
+  if [[ ! -f "${SECURITY_UPDATES_CONF}" ]] || ! cmp -s <(printf '%s\n' "${desired}") "${SECURITY_UPDATES_CONF}"; then
+    printf '%s\n' "${desired}" | sudo tee "${SECURITY_UPDATES_CONF}" >/dev/null
+    changed=1
+  fi
+
+  local unit state to_unmask=() to_enable=()
+  for unit in "${SECURITY_UPDATE_UNITS[@]}"; do
+    state="$(systemctl is-enabled "${unit}" 2>/dev/null || true)"
+    if [[ "${state}" == masked ]]; then
+      to_unmask+=("${unit}")
+      to_enable+=("${unit}")
+    elif [[ "${state}" != enabled ]] || ! systemctl is-active --quiet "${unit}"; then
+      to_enable+=("${unit}")
+    fi
+  done
+
+  if [[ "${#to_unmask[@]}" -gt 0 ]]; then
+    sudo systemctl unmask "${to_unmask[@]}"
+    changed=1
+  fi
+  if [[ "${#to_enable[@]}" -gt 0 ]]; then
+    sudo systemctl enable --now "${to_enable[@]}"
+    changed=1
+  fi
+
+  if [[ "${changed}" -eq 1 ]]; then
+    log_success "Unattended security updates enabled."
+  else
+    log_success "Unattended security updates already enabled."
+  fi
 }
 
 ensure_fish_ppa() {
@@ -158,7 +184,9 @@ ensure_fish_ppa() {
 
   log "Installing fish 4 from the fish-shell/release-4 PPA..."
   command -v add-apt-repository >/dev/null 2>&1 || apt_install software-properties-common
-  sudo add-apt-repository -y ppa:fish-shell/release-4
+  # -n skips add-apt-repository's own unlocked apt-get update; apt_install runs
+  # our DPkg::Lock::Timeout=300 update right after so apt-daily cannot race it.
+  sudo add-apt-repository -y -n ppa:fish-shell/release-4
   APT_UPDATED=0
   apt_install fish
   log_success "fish installed."
@@ -204,35 +232,6 @@ ensure_gh() {
   log_success "gh CLI installed."
 }
 
-ensure_mise() {
-  # mise.run installs to ~/.local/bin. Put it on PATH before the check so a
-  # re-run from a shell that lacks it doesn't reinstall over the existing one.
-  export PATH="${HOME}/.local/bin:${PATH}"
-  if command -v mise >/dev/null 2>&1; then
-    log_success "mise already installed."
-    return
-  fi
-
-  require_command curl "to install mise"
-  log "Installing mise from mise.run..."
-  curl -fsSL --max-time 60 https://mise.run | sh
-  require_command mise "after mise.run install"
-}
-
-ensure_gh_auth() {
-  if gh auth token >/dev/null 2>&1; then
-    log_success "gh auth check done."
-    return
-  fi
-  if [[ ! -t 0 ]]; then
-    log_warn "gh CLI is not authenticated, and bootstrap is not running interactively."
-    log_info "Run gh auth login later, then re-run vm/bootstrap.sh."
-    return
-  fi
-  log "Authenticating gh CLI..."
-  gh auth login || log_warn "gh auth login did not complete; continuing without it (private fonts and GitHub-hosted tools may be skipped)."
-}
-
 # GitHub's published ed25519 host key fingerprint:
 # https://docs.github.com/en/authentication/keeping-your-account-and-data-secure/githubs-ssh-key-fingerprints
 GITHUB_ED25519_FINGERPRINT="SHA256:+DiY3wvvV6TuJJhbpZisF/zLDA0zPMSvHdkr4UvCOqU"
@@ -244,7 +243,7 @@ GITHUB_ED25519_FINGERPRINT="SHA256:+DiY3wvvV6TuJJhbpZisF/zLDA0zPMSvHdkr4UvCOqU"
 # flow, so a non-interactive run only warns.
 drop_key_scope() {
   gh auth status -h github.com 2>&1 | grep -q "admin:public_key" || return 0
-  if [[ ! -t 0 ]]; then
+  if ! is_interactive; then
     log_warn "gh's token still holds admin:public_key; run: gh auth refresh -h github.com -r admin:public_key"
     return 0
   fi
@@ -281,25 +280,36 @@ ensure_github_ssh() {
   fi
 
   # GitHub answers -T with exit 1 either way; only the greeting proves the key
-  # works. Captured first, not piped: under pipefail ssh's 1 would sink grep's 0.
+  # works. Pin -i and IdentitiesOnly=yes so we test THIS VM's key rather than a
+  # forwarded laptop agent. Captured first, not piped: under pipefail ssh's 1
+  # would sink grep's 0.
   local greeting
-  greeting="$(ssh -T -o BatchMode=yes git@github.com </dev/null 2>&1 || true)"
+  greeting="$(ssh -T -i "${key}" -o IdentitiesOnly=yes -o BatchMode=yes git@github.com </dev/null 2>&1 || true)"
   if [[ "${greeting}" == *'successfully authenticated'* ]]; then
     log_success "GitHub accepts this VM's SSH key."
     drop_key_scope
-  elif [[ ! -t 0 ]]; then
+  elif ! is_interactive; then
     log_warn "This VM's SSH key is not on GitHub, and bootstrap is not running interactively."
     log_info "Add ${key}.pub at github.com/settings/keys, then re-run vm/bootstrap.sh."
     return
   else
     log "Adding this VM's SSH key to GitHub (gh asks once for the admin:public_key scope)..."
-    if ! gh auth refresh -h github.com -s admin:public_key \
-      || ! gh ssh-key add "${key}.pub" --title "$(hostname) (initd vm)" --type authentication; then
+    if ! gh auth refresh -h github.com -s admin:public_key; then
+      log_warn "Could not grant admin:public_key to gh; leaving origin as it is."
+      log_info "Add ${key}.pub at github.com/settings/keys, then re-run vm/bootstrap.sh."
+      return
+    fi
+    local add_ok=1
+    if ! gh ssh-key add "${key}.pub" --title "$(hostname) (initd vm)" --type authentication; then
+      add_ok=0
+    fi
+    # Always drop admin:public_key even when ssh-key add failed (e.g. duplicate key).
+    drop_key_scope
+    if [[ "${add_ok}" -eq 0 ]]; then
       log_warn "Could not add ${key}.pub to GitHub; leaving origin as it is."
       log_info "Add it at github.com/settings/keys, then re-run vm/bootstrap.sh."
       return
     fi
-    drop_key_scope
   fi
 
   gh config set git_protocol ssh
@@ -319,12 +329,7 @@ ensure_fish() {
   fish_path="$(command -v fish)"
   local account_name="${USER:-$(id -un)}"
 
-  if ! grep -qxF "${fish_path}" /etc/shells; then
-    log "Adding ${fish_path} to /etc/shells."
-    printf '%s\n' "${fish_path}" | sudo tee -a /etc/shells >/dev/null
-  else
-    log_success "fish already in /etc/shells."
-  fi
+  ensure_fish_in_shells "${fish_path}"
 
   local login_shell
   login_shell="$(getent passwd "${account_name}" | cut -d: -f7)"
@@ -335,43 +340,15 @@ ensure_fish() {
     log_success "fish is already the default shell."
   fi
 
-  # stdin is /dev/null because fisher reads plugin names from any non-tty stdin
-  # and waits for EOF: a piped or scripted bootstrap would hang here forever.
-  log "Syncing fisher plugins..."
-  GITHUB_TOKEN="$(gh auth token --hostname github.com 2>/dev/null || true)" fish -c "
-    if not functions -q fisher
-      curl -fsSL --max-time 30 https://raw.githubusercontent.com/jorgebucaran/fisher/main/functions/fisher.fish | source
-      fisher install jorgebucaran/fisher
-    end
-    fisher update
-  " </dev/null \
-    || log_warn "fisher plugin sync failed (offline?); re-run bootstrap or 'fisher update' later."
+  sync_fisher_plugins
 }
 
-# node@lts is named explicitly, as in shared/lib/link.sh: a bare
-# `mise exec --` first installs every missing tool in the global config.
-run_node() {
-  mise -C "${ROOT_DIR}" exec node@lts -- node "$@"
-}
-
-setup_git_profile() {
-  local local_gitconfig="${SHARED_DIR}/configs/git/local.gitconfig"
-  local existing_email
-  existing_email="$(GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1 \
-    git config --file "${local_gitconfig}" user.email 2>/dev/null || true)"
-
-  if [[ -n "${existing_email}" ]]; then
-    log_success "Git identity already configured (email: ${existing_email})."
-    return
-  fi
-  if [[ ! -t 0 ]]; then
-    log_warn "Git identity needs setup, but bootstrap is not running interactively."
-    log_info "Run node shared/lib/git-profile.mjs personal or work later."
-    return
-  fi
-
-  log "Setting up Git identity..."
-  run_node "${SHARED_DIR}/lib/git-profile.mjs"
+ensure_tmux() {
+  # tmux comes from tmux-builds, not apt (3.4) and not mise (shim cost).
+  # Installed directly in bootstrap so a failing apt upgrade in vm/update.sh
+  # cannot leave a fresh VM on tmux 3.4. Not fatal.
+  "${VM_DIR}/scripts/tmux-install.sh" \
+    || log_warn "tmux install failed; re-run vm/scripts/tmux-install.sh."
 }
 
 run_update() {
@@ -379,7 +356,7 @@ run_update() {
   # vm/update.sh): bootstrap itself only installs what is missing. Not
   # fatal, so a failed upgrade still leaves a set-up machine.
   log "Running vm/update.sh..."
-  "${ROOT_DIR}/vm/update.sh" || log_warn "vm/update.sh failed; re-run it on its own."
+  "${ROOT_DIR}/vm/update.sh" --from-bootstrap || log_warn "vm/update.sh failed; re-run it on its own."
 }
 
 main() {
@@ -395,11 +372,11 @@ main() {
   ensure_fish_ppa
   ensure_docker
   ensure_gh
-  ensure_mise
+  ensure_mise_local
 
   # Before mise install: github.credential_command is `gh auth token`.
   log "Checking gh CLI authentication..."
-  ensure_gh_auth
+  ensure_gh_auth "vm/bootstrap.sh"
 
   log "Checking GitHub SSH access..."
   ensure_github_ssh
@@ -412,23 +389,14 @@ main() {
   log "Linking managed configs into ${HOME}..."
   "${SHARED_DIR}/lib/link.sh" vm
 
-  log "Configuring Claude Code's statusLine hook for the tmux usage pill..."
-  run_node "${SHARED_DIR}/lib/claude-statusline.mjs"
+  ensure_mise_tools
+  configure_agent_statuslines
 
-  log "Configuring the Antigravity CLI statusLine hook for the tmux usage pill..."
-  run_node "${SHARED_DIR}/lib/agy-statusline.mjs"
+  log "Installing latest tmux release..."
+  ensure_tmux
 
   log "Ensuring fish shell is configured..."
   ensure_fish
-
-  log "Trusting shared mise config."
-  mise -C "${ROOT_DIR}" trust "${SHARED_DIR}/configs/mise/.config/mise/config.toml"
-
-  log "Installing shared runtimes and LSP tooling with mise..."
-  # Not fatal: one tool failing to download (or GitHub rate-limiting a run
-  # without gh auth) must not skip the local steps after it. Re-run to finish.
-  mise -C "${ROOT_DIR}" install --yes \
-    || log_warn "mise install did not finish; re-run 'mise install' (after gh auth login if GitHub rate-limited it)."
 
   run_update
 

@@ -24,7 +24,7 @@ fs.writeFileSync(stubScript, [
     '#!/bin/bash',
     'name="${0##*/}"',
     `printf '%s\\n' "$name $*" >> "$INITD_STUB_LOG"`,
-    'behavior="INITD_STUB_${name}"',
+    'behavior="INITD_STUB_${name//-/_}"',
     'eval "${!behavior:-}"',
     '',
 ].join('\n'), { mode: 0o755 });
@@ -47,7 +47,7 @@ function fixture(t) {
         stub(name, body = '', directory = bin) {
             fs.mkdirSync(directory, { recursive: true });
             fs.symlinkSync(stubScript, path.join(directory, name));
-            behaviors[`INITD_STUB_${name}`] = body;
+            behaviors[`INITD_STUB_${name.replaceAll('-', '_')}`] = body;
         },
         calls() {
             return fs.existsSync(callLog) ? fs.readFileSync(callLog, 'utf8').trim().split('\n') : [];
@@ -85,6 +85,8 @@ test('a cask whose app is already installed outside Homebrew is dropped from the
     const entries = [
         'brew "mise"',
         'cask "google-chrome" # installed manually',
+        'cask "google-chrome", greedy: true',
+        "cask 'google-chrome', args: { appdir: '/Applications' }",
         // Same cask name inside another entry: only the whole-line entry goes.
         'cask "google-chrome-canary"',
         '# cask "google-chrome" (kept: a comment is not an entry)',
@@ -514,7 +516,7 @@ test('an authenticated gh is reported without opening a login flow', t => {
     // Assert
     assert.equal(result.status, 0, result.stderr);
     assert.match(result.stdout, /gh auth check done/);
-    assert.deepEqual(f.calls(), ['gh auth token']);
+    assert.deepEqual(f.calls(), ['gh auth token --hostname github.com']);
 });
 
 test('an unauthenticated non-interactive bootstrap warns and carries on', t => {
@@ -522,7 +524,7 @@ test('an unauthenticated non-interactive bootstrap warns and carries on', t => {
     // This is the path that pairs with fonts.sh skipping the private repo:
     // neither step may block or fail a scripted bootstrap.
     const f = fixture(t);
-    f.stub('gh', `case "$*" in "auth token") exit 1 ;; esac`);
+    f.stub('gh', `case "$*" in "auth token --hostname github.com") exit 1 ;; esac`);
 
     // Act
     const result = f.run('ensure_gh_auth');
@@ -530,8 +532,8 @@ test('an unauthenticated non-interactive bootstrap warns and carries on', t => {
     // Assert
     assert.equal(result.status, 0, result.stderr);
     assert.match(result.stderr, /not authenticated, and bootstrap is not running interactively/);
-    assert.match(result.stdout, /gh auth login later/, 'the next step goes to stdout; only the warning is on stderr');
-    assert.deepEqual(f.calls(), ['gh auth token']);
+    assert.match(result.stdout, /gh auth login --hostname github\.com later/, 'the next step goes to stdout; only the warning is on stderr');
+    assert.deepEqual(f.calls(), ['gh auth token --hostname github.com']);
 });
 
 // --- setup_git_profile ------------------------------------------------------
@@ -754,8 +756,13 @@ main
     assert.deepEqual(fs.readFileSync(path.join(f.home, 'order'), 'utf8').trim().split('\n'), [...cycle, ...cycle]);
 });
 
-test('updates install from the prepared Brewfile and remove the temporary copy', t => {
+test('updates converge links, mise tools, and hooks from the prepared Brewfile, and --from-bootstrap skips duplicates', t => {
     const f = fixture(t);
+    const shared = path.join(f.home, 'shared');
+    fs.mkdirSync(path.join(shared, 'lib'), { recursive: true });
+    const linkLog = path.join(f.home, 'link.log');
+    fs.writeFileSync(path.join(shared, 'lib/link.sh'),
+        `#!/bin/sh\nprintf '%s\\n' "$*" >> ${JSON.stringify(linkLog)}\n`, { mode: 0o755 });
     const prepared = path.join(f.home, 'prepared-path');
     f.stub('brew', `
 if [[ "$1" == bundle && "$2" == --no-upgrade && "$3" == --file ]]; then
@@ -768,6 +775,7 @@ fi
 
     const result = f.run(`
 source "${path.join(root, 'macos/update.sh')}"
+SHARED_DIR="${shared}"
 ensure_homebrew_env() { :; }
 prepare_brewfile() { printf 'brew "mise"\\n' > "$brewfile_tmp"; }
 main
@@ -777,10 +785,42 @@ main
     const temporary = fs.readFileSync(prepared, 'utf8');
     assert.notEqual(temporary, path.join(root, 'macos/Brewfile'));
     assert.equal(fs.existsSync(temporary), false);
+    assert.equal(fs.readFileSync(linkLog, 'utf8').trim(), 'macos');
     assert.ok(f.calls().includes('brew update'));
     assert.ok(f.calls().includes('brew upgrade'));
-    assert.ok(f.calls().includes(`mise -C ${root.replace(/\/$/, '')} exec node@lts -- node ${path.join(root, 'shared/lib/dotnet-prune.mjs')}`),
+    assert.ok(f.calls().includes(`mise -C ${root.replace(/\/$/, '')} trust ${shared}/configs/mise/.config/mise/config.toml`));
+    assert.ok(f.calls().includes(`mise -C ${root.replace(/\/$/, '')} install --yes`));
+    assert.ok(f.calls().includes(`mise -C ${root.replace(/\/$/, '')} upgrade --yes`));
+    assert.ok(f.calls().includes(`mise -C ${root.replace(/\/$/, '')} exec node@lts -- node ${shared}/lib/dotnet-prune.mjs`),
         `dotnet-prune must run with mise -C repoRoot: ${f.calls().join(', ')}`);
+    assert.ok(f.calls().includes(`mise -C ${root.replace(/\/$/, '')} exec node@lts -- node ${shared}/lib/claude-statusline.mjs`));
+    assert.ok(f.calls().includes(`mise -C ${root.replace(/\/$/, '')} exec node@lts -- node ${shared}/lib/agy-statusline.mjs`));
+
+    // Now test --from-bootstrap: skips brew bundle --no-upgrade, link.sh, mise trust/install, and statuslines.
+    const fb = fixture(t);
+    const fbShared = path.join(fb.home, 'shared');
+    fs.mkdirSync(path.join(fbShared, 'lib'), { recursive: true });
+    const fbLinkMarker = path.join(fb.home, 'link-ran');
+    fs.writeFileSync(path.join(fbShared, 'lib/link.sh'), `#!/bin/sh\ntouch ${JSON.stringify(fbLinkMarker)}\n`, { mode: 0o755 });
+    fb.stub('brew');
+    fb.stub('mise');
+    fb.stub('fish');
+
+    const fbResult = fb.run(`
+source "${path.join(root, 'macos/update.sh')}"
+SHARED_DIR="${fbShared}"
+ensure_homebrew_env() { :; }
+main --from-bootstrap
+`);
+
+    assert.equal(fbResult.status, 0, fbResult.stderr);
+    assert.equal(fs.existsSync(fbLinkMarker), false, '--from-bootstrap skips link.sh');
+    assert.equal(fb.calls().some(call => call.startsWith('brew bundle --no-upgrade')), false);
+    assert.equal(fb.calls().some(call => call.includes(' trust ') || call.includes(' install --yes')), false);
+    assert.equal(fb.calls().some(call => call.includes('statusline.mjs') || call.startsWith('fish ')), false);
+    assert.ok(fb.calls().includes('brew upgrade'));
+    assert.ok(fb.calls().includes(`mise -C ${root.replace(/\/$/, '')} upgrade --yes`));
+    assert.ok(fb.calls().includes(`mise -C ${root.replace(/\/$/, '')} exec node@lts -- node ${fbShared}/lib/dotnet-prune.mjs`));
 });
 
 for (const personal of [true, false]) {
@@ -835,4 +875,34 @@ test('switching off personal removes initd\'s 1Password socket link while keepin
     assert.equal(kept.status, 0, kept.stderr);
     assert.equal(fs.readlinkSync(link), '/tmp/custom-agent.sock');
     assert.equal(kept.stdout + kept.stderr, '');
+});
+
+test('personal Mac tightens ~/.1password permissions and never clobbers a foreign socket link', t => {
+    // Arrange
+    const f = fixture(t);
+    fs.mkdirSync(path.join(f.home, '.ssh'));
+    fs.symlinkSync(path.join(root, 'shared/configs/ssh/.ssh/config'), path.join(f.home, '.ssh/config'));
+    const dir = path.join(f.home, '.1password');
+    fs.mkdirSync(dir, { mode: 0o755 });
+    fs.chmodSync(dir, 0o755);
+
+    // Act: fresh link inside pre-existing broad-mode directory tightens mode to 0700.
+    const linked = f.run('ensure_1password_agent_link');
+
+    // Assert
+    assert.equal(linked.status, 0, linked.stderr);
+    assert.equal(fs.statSync(dir).mode & 0o777, 0o700);
+
+    // Arrange: replace with a foreign symlink.
+    const link = path.join(dir, 'agent.sock');
+    fs.unlinkSync(link);
+    fs.symlinkSync('/tmp/other-agent.sock', link);
+
+    // Act
+    const foreign = f.run('ensure_1password_agent_link');
+
+    // Assert
+    assert.equal(foreign.status, 0, foreign.stderr);
+    assert.match(foreign.stderr, /Leaving existing .* untouched/);
+    assert.equal(fs.readlinkSync(link), '/tmp/other-agent.sock');
 });

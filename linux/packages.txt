@@ -100,8 +100,8 @@ git
 gnupg2
 
 # ── Build dependencies for mise-managed Python / Node ────────────────────────
-# gcc/make/autoconf/etc come from the c-development group (installed
-# separately by install_packages()); these are the extra -devel headers
+# gcc/make/autoconf/etc come from the c-development group (queued
+# separately by queue_listed_packages()); these are the extra -devel headers
 # that group doesn't cover.
 openssl-devel
 readline-devel

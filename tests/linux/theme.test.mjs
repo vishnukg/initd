@@ -10,7 +10,11 @@ import {
 } from '../../linux/scripts/theme.mjs';
 import { THEME_DEFAULTS, themeColors } from '../../linux/configs/quickshell/bar-logic.mjs';
 
-const tempHome = () => fs.mkdtempSync(path.join(os.tmpdir(), 'initd-theme-'));
+const tempHome = t => {
+    const home = fs.mkdtempSync(path.join(os.tmpdir(), 'initd-theme-'));
+    t.after(() => fs.rmSync(home, { recursive: true, force: true }));
+    return home;
+};
 const scheme = {
     primary: '#ffb4a8', on_primary: '#561e16', on_surface: '#f1dfdc', on_surface_variant: '#d8c2be',
     outline: '#a08c89', outline_variant: '#534341', surface: '#1a1110',
@@ -80,9 +84,9 @@ test('renderers emit the syntax each consumer parses', () => {
     assert.match(renderHyprlock(theme), /^\$surface = rgba\(231918cc\)$/m);
 });
 
-test('ensureTheme writes defaults only for missing files', () => {
+test('ensureTheme writes defaults only for missing files', t => {
     // Arrange
-    const home = tempHome();
+    const home = tempHome(t);
     const files = outputs(home);
     fs.mkdirSync(path.dirname(files.rofi), { recursive: true });
     fs.writeFileSync(files.rofi, 'kept');
@@ -95,9 +99,9 @@ test('ensureTheme writes defaults only for missing files', () => {
     assert.deepEqual(ensureTheme({ home }), []);
 });
 
-test('applyTheme writes every output from the image\'s scheme', () => {
+test('applyTheme writes every output from the image\'s scheme', t => {
     // Arrange
-    const home = tempHome();
+    const home = tempHome(t);
     const image = path.join(home, 'w.jpg');
     fs.writeFileSync(image, 'x');
     const calls = [];
@@ -117,9 +121,9 @@ test('applyTheme writes every output from the image\'s scheme', () => {
     assert.match(fs.readFileSync(outputs(home).gtk3, 'utf8'), /accent_bg_color #ffb4a8/);
 });
 
-test('applyTheme leaves the current theme alone when matugen fails', () => {
+test('applyTheme leaves the current theme alone when matugen fails', t => {
     // Arrange
-    const home = tempHome();
+    const home = tempHome(t);
     const image = path.join(home, 'w.jpg');
     fs.writeFileSync(image, 'x');
     writeTheme(DEFAULT_THEME, { home });
@@ -131,9 +135,9 @@ test('applyTheme leaves the current theme alone when matugen fails', () => {
     assert.throws(() => applyTheme(path.join(home, 'missing.jpg'), { home, run }), /no such image/);
 });
 
-test('applyDefaultTheme keeps the blue palette whatever the wallpaper', () => {
+test('applyDefaultTheme keeps the blue palette whatever the wallpaper', t => {
     // Arrange
-    const home = tempHome();
+    const home = tempHome(t);
     writeTheme(themeFromScheme(scheme), { home });
     const calls = [];
     const run = (command, args) => { calls.push([command, ...args]); return ''; };

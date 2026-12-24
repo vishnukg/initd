@@ -61,18 +61,27 @@ function vmPackages() {
         .map(line => line.replace(/#.*/, '').trim()).filter(Boolean);
 }
 
-test('vm links keep the shell and editor configs and drop the desktop ones', () => {
-    // Arrange
+test('vm links keep the shell and editor configs and drop the desktop ones even on a personal profile', () => {
+    // Arrange: scratch manifest copy with explicit personal email so this test
+    // catches desktop/personal leaks regardless of the checkout's local.gitconfig.
+    const copy = newHome('vm-profile-root');
+    for (const file of ['shared/managed-links.sh', 'shared/lib/profile.sh', 'vm/managed-links.sh']) {
+        fs.mkdirSync(path.join(copy, path.dirname(file)), { recursive: true });
+        fs.copyFileSync(path.join(root, file), path.join(copy, file));
+    }
+    const localConfig = path.join(copy, 'shared/configs/git/local.gitconfig');
+    fs.mkdirSync(path.dirname(localConfig), { recursive: true });
+    fs.writeFileSync(localConfig, '[user]\n\temail = vishnukg@gmail.com\n');
     const home = newHome('links');
 
     // Act
-    const homes = managedLinks(root, 'vm', home).map(entry => path.relative(home, entry.home));
+    const homes = managedLinks(copy, 'vm', home).map(entry => path.relative(home, entry.home));
 
     // Assert
     for (const kept of ['.gitconfig', '.config/fish', '.config/mise', '.config/nvim', '.config/starship.toml', '.config/tmux']) {
         assert.ok(homes.includes(kept), `missing ${kept}`);
     }
-    for (const dropped of ['.config/kitty', '.config/ghostty', '.colima/_templates/default.yaml', '.ssh/config']) {
+    for (const dropped of ['.config/kitty', '.config/ghostty', '.config/ghostty-dev-box.conf', '.colima/_templates/default.yaml', '.ssh/config']) {
         assert.equal(homes.includes(dropped), false, `desktop link leaked: ${dropped}`);
     }
 });
@@ -211,7 +220,7 @@ test('ensure_fish_ppa keeps an installed fish 4 and replaces fish 3', () => {
     assert.equal(kept.status, 0, kept.stderr);
     assert.equal(modern.calls().some(call => call.startsWith('add-apt-repository')), false);
     assert.equal(replaced.status, 0, replaced.stderr);
-    assert.ok(legacy.calls().includes('add-apt-repository -y ppa:fish-shell/release-4'));
+    assert.ok(legacy.calls().includes('add-apt-repository -y -n ppa:fish-shell/release-4'));
     assert.ok(legacy.calls().includes('apt-get -o DPkg::Lock::Timeout=300 install -y -q --no-install-recommends fish'));
 });
 
@@ -255,6 +264,8 @@ test('ensure_github_ssh trusts the verified key, keeps a working key, and moves 
     // Assert
     assert.equal(result.status, 0, result.stderr);
     assert.match(result.stdout, /github\.com ssh-ed25519 AAAAscanned/);
+    assert.ok(env.calls().some(call => /^ssh -T -i \S+\/\.ssh\/id_ed25519 -o IdentitiesOnly=yes -o BatchMode=yes git@github\.com$/.test(call)),
+        `ssh -T must test the VM key with IdentitiesOnly=yes: ${env.calls().join(', ')}`);
     assert.equal(env.calls().some(call => call.startsWith('gh ssh-key add')), false);
     assert.ok(env.calls().includes('gh config set git_protocol ssh'));
     assert.ok(env.calls().some(call => /^git -C \S+ remote set-url origin git@github\.com:vishnukg\/initd\.git$/.test(call)));
@@ -273,11 +284,41 @@ test('ensure_github_ssh only warns about an unregistered key when nobody is at t
     assert.equal(env.calls().some(call => call.startsWith('gh auth refresh') || call.startsWith('gh ssh-key')), false);
 });
 
-function securityUpdatesFixture({ installed = true } = {}) {
+test('ensure_github_ssh drops admin:public_key even when gh ssh-key add fails', () => {
+    // Arrange
+    const env = fixture();
+    env.stub('ssh-keygen', 'case "$1" in -F) exit 0 ;; -q) touch "${@: -1}" "${@: -1}.pub" ;; esac');
+    env.stub('ssh', `echo 'Permission denied (publickey).'; exit 1`);
+    env.stub('gh', [
+        'case "$1 $2" in',
+        '  "auth refresh") exit 0 ;;',
+        '  "ssh-key add") exit 1 ;;',
+        '  "auth status") echo "  - Token scopes: \x27admin:public_key\x27, \x27repo\x27"; exit 0 ;;',
+        'esac',
+    ].join('\n'));
+
+    // Act
+    const result = env.run('is_interactive() { return 0; }\nensure_github_ssh');
+
+    // Assert
+    assert.equal(result.status, 0, result.stderr || result.stdout);
+    const calls = env.calls();
+    assert.ok(calls.includes('gh auth refresh -h github.com -s admin:public_key'), calls.join('\n'));
+    assert.ok(calls.some(call => call.startsWith('gh ssh-key add ')), calls.join('\n'));
+    assert.ok(calls.includes('gh auth refresh -h github.com -r admin:public_key'),
+        `must drop admin:public_key even after ssh-key add failure: ${calls.join('\n')}`);
+});
+
+function securityUpdatesFixture({ installed = true, unitState = 'masked', active = false } = {}) {
     const env = fixture();
     env.stub('sudo', '"$@"');
     env.stub('apt-get');
-    env.stub('systemctl');
+    env.stub('systemctl', [
+        'case "$1" in',
+        `  is-enabled) echo '${unitState}'; exit ${unitState === 'enabled' ? 0 : 1} ;;`,
+        `  is-active) exit ${active ? 0 : 3} ;;`,
+        'esac',
+    ].join('\n'));
     env.stub('dpkg-query', installed ? `echo 'install ok installed'` : '');
     const conf = path.join(newHome('apt'), 'zz-initd-security-updates');
     return { env, conf };
@@ -299,11 +340,22 @@ test('ensure_security_updates turns the masked apt timers back on for security f
     const origins = [...written.matchAll(/^\s+"([^"]+)";$/gm)].map(match => match[1]);
     assert.ok(origins.length > 0 && origins.every(origin => origin.endsWith('-security')), origins.join(', '));
     const units = 'apt-daily.timer apt-daily-upgrade.timer unattended-upgrades.service';
-    assert.deepEqual(env.calls().filter(call => call.startsWith('systemctl ')), [
+    assert.deepEqual(env.calls().filter(call => call.startsWith('systemctl unmask') || call.startsWith('systemctl enable')), [
         `systemctl unmask ${units}`,
         `systemctl enable --now ${units}`,
     ]);
     assert.equal(env.calls().some(call => call.startsWith('apt-get')), false);
+
+    // Act: a second run when the file matches and units are enabled + active needs no sudo.
+    const clean = securityUpdatesFixture({ installed: true, unitState: 'enabled', active: true });
+    fs.copyFileSync(conf, clean.conf);
+    const second = clean.env.run(`SECURITY_UPDATES_CONF='${clean.conf}'; ensure_security_updates`);
+
+    // Assert
+    assert.equal(second.status, 0, second.stderr);
+    assert.match(second.stdout, /already enabled/);
+    assert.equal(clean.env.calls().some(call => call.startsWith('sudo ')), false,
+        `idempotent re-run must not invoke sudo: ${clean.env.calls().join(', ')}`);
 });
 
 test('ensure_security_updates installs unattended-upgrades when the image lacks it', () => {
@@ -378,7 +430,7 @@ setup_git_profile
     assert.match(result.stdout, /already configured \(email: me@work\.example\)/);
 });
 
-test('vm/update.sh finds mise in ~/.local/bin and runs dotnet-prune with -C ROOT_DIR', () => {
+test('vm/update.sh converges links, mise tools, and hooks, and --from-bootstrap skips duplicates', () => {
     // Arrange
     const home = newHome('vm-update');
     const localBin = path.join(home, '.local/bin');
@@ -393,12 +445,15 @@ test('vm/update.sh finds mise in ~/.local/bin and runs dotnet-prune with -C ROOT
     );
     stub(stubBin, 'sudo', '"$@"');
     stub(stubBin, 'apt-get');
-    stub(localBin, 'mise');
+    // Fail self-update to verify it warns rather than aborting the rest of update.sh.
+    stub(localBin, 'mise', '[[ "$3" == self-update ]] && exit 1; exit 0');
     const fakeRoot = path.join(home, 'repo');
     fs.mkdirSync(path.join(fakeRoot, 'vm/scripts'), { recursive: true });
     fs.mkdirSync(path.join(fakeRoot, 'shared/lib'), { recursive: true });
     fs.copyFileSync(path.join(root, 'vm/update.sh'), path.join(fakeRoot, 'vm/update.sh'));
     fs.copyFileSync(path.join(root, 'shared/lib/logging.sh'), path.join(fakeRoot, 'shared/lib/logging.sh'));
+    fs.copyFileSync(path.join(root, 'shared/lib/bootstrap.sh'), path.join(fakeRoot, 'shared/lib/bootstrap.sh'));
+    stub(path.join(fakeRoot, 'shared/lib'), 'link.sh');
     stub(path.join(fakeRoot, 'vm/scripts'), 'tmux-install.sh');
 
     // Act: PATH deliberately omits ~/.local/bin (as non-interactive SSH does).
@@ -409,7 +464,30 @@ test('vm/update.sh finds mise in ~/.local/bin and runs dotnet-prune with -C ROOT
 
     // Assert
     assert.equal(result.status, 0, result.stderr);
+    assert.match(result.stderr, /mise self-update failed/);
     const log = fs.readFileSync(calls, 'utf8').trim().split('\n');
+    assert.ok(log.includes('tmux-install.sh '), log.join('\n'));
+    assert.ok(log.includes('link.sh vm'), log.join('\n'));
+    assert.ok(log.includes(`mise -C ${fakeRoot} self-update --yes`), log.join('\n'));
+    assert.ok(log.includes(`mise -C ${fakeRoot} trust ${fakeRoot}/shared/configs/mise/.config/mise/config.toml`), log.join('\n'));
+    assert.ok(log.includes(`mise -C ${fakeRoot} install --yes`), log.join('\n'));
     assert.ok(log.includes(`mise -C ${fakeRoot} upgrade --yes`), log.join('\n'));
     assert.ok(log.includes(`mise -C ${fakeRoot} exec node@lts -- node ${fakeRoot}/shared/lib/dotnet-prune.mjs`), log.join('\n'));
+    assert.ok(log.includes(`mise -C ${fakeRoot} exec node@lts -- node ${fakeRoot}/shared/lib/claude-statusline.mjs`), log.join('\n'));
+    assert.ok(log.includes(`mise -C ${fakeRoot} exec node@lts -- node ${fakeRoot}/shared/lib/agy-statusline.mjs`), log.join('\n'));
+
+    // Act: --from-bootstrap skips tmux-install, link.sh, mise trust/install, and hooks.
+    fs.rmSync(calls, { force: true });
+    const fb = spawnSync('bash', [path.join(fakeRoot, 'vm/update.sh'), '--from-bootstrap'], {
+        env: { PATH: `${stubBin}:/usr/bin:/bin`, HOME: home, NO_COLOR: '1' },
+        encoding: 'utf8',
+    });
+
+    // Assert
+    assert.equal(fb.status, 0, fb.stderr);
+    const fbLog = fs.readFileSync(calls, 'utf8').trim().split('\n');
+    assert.equal(fbLog.some(line => line.startsWith('tmux-install.sh') || line.startsWith('link.sh')), false, fbLog.join('\n'));
+    assert.equal(fbLog.some(line => line.includes(' trust ') || line.includes(' install --yes') || line.includes('statusline.mjs')), false, fbLog.join('\n'));
+    assert.ok(fbLog.includes(`mise -C ${fakeRoot} upgrade --yes`), fbLog.join('\n'));
+    assert.ok(fbLog.includes(`mise -C ${fakeRoot} exec node@lts -- node ${fakeRoot}/shared/lib/dotnet-prune.mjs`), fbLog.join('\n'));
 });

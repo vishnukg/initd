@@ -66,7 +66,7 @@ main() {
   local latest installed
   latest="${rpm_name#hyprmoncfg-}"
   latest="${latest%%-*}"
-  installed="$(rpm -q --qf '%{VERSION}' hyprmoncfg 2>/dev/null || true)"
+  installed="$(rpm -q --qf '%{VERSION}' hyprmoncfg 2>/dev/null)" || installed=""
   if [[ "${installed}" == "${latest}" ]]; then
     log_success "hyprmoncfg ${latest} already installed."
     retire_copr
@@ -76,8 +76,8 @@ main() {
   log "Installing hyprmoncfg ${latest} (installed: ${installed:-none})..."
   fetch "${RELEASE_BASE}/${rpm_name}" "${work}/${rpm_name}"
   # sha256sum -c reads "<hash>  <file>" lines and resolves the file relative
-  # to the working directory, hence the cd.
-  (cd "${work}" && grep -E "[[:space:]]${rpm_name}\$" checksums | sha256sum -c --quiet -)
+  # to the working directory, hence the cd. Match the filename literally.
+  (cd "${work}" && awk -v f="${rpm_name}" '$2 == f { print; found = 1 } END { exit !found }' checksums | sha256sum -c --quiet -)
   sudo dnf install -y "${work}/${rpm_name}"
   retire_copr
   # Upstream's upgrade note: restart the daemon so the new binary runs. Only

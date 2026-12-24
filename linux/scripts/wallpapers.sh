@@ -38,7 +38,8 @@ main() {
 
   if [[ -d "${WALLPAPERS_DIR}/.git" ]]; then
     log "Updating wallpapers..."
-    if git -C "${WALLPAPERS_DIR}" pull --ff-only --quiet; then
+    if GIT_SSH_COMMAND="ssh -o BatchMode=yes -o ConnectTimeout=10" \
+      git -C "${WALLPAPERS_DIR}" pull --ff-only --quiet; then
       log_success "Wallpapers up to date."
     else
       log_warn "Could not update ${WALLPAPERS_DIR} (offline?) — keeping existing wallpapers."

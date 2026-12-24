@@ -17,21 +17,22 @@ initd/
 ├── tests/                       # behavior tests and isolated integration tests
 ├── docs/                        # configuration guides and testing conventions
 ├── shared/                      # cross-platform
-│   ├── lib/                     # logging, fs, link, cleanup, git-profile, fonts
-│   ├── managed-links.sh         # MANAGED_LINKS for shared configs + git helpers
+│   ├── lib/                     # bootstrap, logging, profile, fs, link, cleanup, git-profile, fonts
+│   ├── managed-links.sh         # MANAGED_LINKS for universal CLI configs (all platforms)
+│   ├── desktop-managed-links.sh # cross-platform desktop links (sourced by macos/ and linux/ only)
 │   └── configs/                 # colima, fish, git, ghostty, kitty, mise, nvim, starship, tmux
 ├── macos/                       # self-contained macOS bootstrap
 │   ├── bootstrap.sh
 │   ├── Brewfile
 │   ├── brewinstall              # add a formula/cask to the Brewfile and install it
 │   ├── defaults.sh              # macOS defaults write …
-│   ├── managed-links.sh
+│   ├── managed-links.sh         # sources desktop-managed-links.sh + appends Colima and signing
 │   └── update.sh
 ├── linux/                       # self-contained Linux bootstrap
 │   ├── bootstrap.sh              # targets Fedora Workstation 44+ (dnf5)
 │   ├── packages.txt             # dnf package list (some via COPR — see below)
 │   ├── setup.sh                 # fonts/theme/Firefox profile glue, system fixes
-│   ├── managed-links.sh
+│   ├── managed-links.sh         # sources desktop-managed-links.sh + appends Linux-only links
 │   ├── update.sh
 │   ├── scripts/                 # session scripts invoked by hyprland.lua/Quickshell
 │   └── configs/                 # hypr, hyprmoncfg, quickshell, rofi, dunst, fontconfig,
@@ -39,7 +40,7 @@ initd/
 └── vm/                          # self-contained headless VM bootstrap (Ubuntu 24.04+, apt)
     ├── bootstrap.sh             # bash bootstrap.sh vm
     ├── packages.txt             # apt package list: CLI tools + build deps, no desktop
-    ├── managed-links.sh         # drops the desktop-side shared links (terminals, Colima)
+    ├── managed-links.sh         # keeps universal CLI links only; marks desktop/Colima inactive
     └── update.sh
 ```
 
@@ -97,26 +98,31 @@ See [Testing](docs/testing.md) for test organization and conventions.
 
 Runtime paths in `$HOME` are symlinks back into this repo. Editing happens **inside `initd`**, not at the live paths.
 
-### Cross-platform (both OSes; the VM keeps all but colima, ghostty, kitty)
+### Universal CLI (all platforms: macOS, Linux, VM)
 
 | Runtime path | Source |
 |---|---|
-| `~/.colima/_templates/default.yaml` | `shared/configs/colima/.colima/_templates/default.yaml` |
 | `~/.config/fish` | `shared/configs/fish/.config/fish` |
-| `~/.config/ghostty` | `shared/configs/ghostty/.config/ghostty` |
-| `~/.config/kitty` | `shared/configs/kitty/.config/kitty` |
 | `~/.config/mise` | `shared/configs/mise/.config/mise` |
 | `~/.config/nvim` | `shared/configs/nvim/.config/nvim` |
 | `~/.config/starship.toml` | `shared/configs/starship/.config/starship.toml` |
 | `~/.config/tmux` | `shared/configs/tmux/.config/tmux` |
-| `~/.ssh/config` | `shared/configs/ssh/.ssh/config` (exe.dev dev box; personal profile only, never on the VM) |
-| `~/.config/ghostty-dev-box.conf` | `shared/configs/ghostty/dev-box.conf` (every Ghostty window runs `ssh dev`; personal profile only) |
 | `~/.gitconfig` | `shared/configs/git/gitconfig` (per-machine email via `local.gitconfig`) |
+
+### Cross-platform desktop (macOS and Linux; never on the VM)
+
+| Runtime path | Source |
+|---|---|
+| `~/.config/ghostty` | `shared/configs/ghostty/.config/ghostty` |
+| `~/.config/kitty` | `shared/configs/kitty/.config/kitty` |
+| `~/.ssh/config` | `shared/configs/ssh/.ssh/config` (exe.dev dev box; personal profile only) |
+| `~/.config/ghostty-dev-box.conf` | `shared/configs/ghostty/dev-box.conf` (every Ghostty window runs `ssh dev`; personal profile only) |
 
 ### macOS-only
 
 | Runtime path | Source |
 |---|---|
+| `~/.colima/_templates/default.yaml` | `shared/configs/colima/.colima/_templates/default.yaml` |
 | `~/.config/git/signing.gitconfig` | `macos/configs/git/signing.gitconfig` (1Password SSH commit/tag signing; personal profile only) |
 
 ### Linux-only
@@ -194,9 +200,10 @@ Intel video decoding is configured by `ensure_video_codecs()` in `linux/bootstra
 
 ## Adding a managed config
 
-1. Cross-platform: drop the source under `shared/configs/<name>/`, add an entry to `MANAGED_LINKS` in `shared/managed-links.sh`.
-2. macOS-only: drop under `macos/configs/<name>/`, append to `MANAGED_LINKS` in `macos/managed-links.sh`.
-3. Linux-only: drop under `linux/configs/<name>/`, append in `linux/managed-links.sh`.
+1. Universal CLI (all platforms including VM): drop the source under `shared/configs/<name>/`, add an entry to `MANAGED_LINKS` in `shared/managed-links.sh`.
+2. Cross-platform desktop (macOS & Linux): drop under `shared/configs/<name>/`, append to `MANAGED_LINKS` in `shared/desktop-managed-links.sh`.
+3. macOS-only: drop under `macos/configs/<name>/`, append to `MANAGED_LINKS` in `macos/managed-links.sh`.
+4. Linux-only: drop under `linux/configs/<name>/`, append in `linux/managed-links.sh`.
 
 Then re-run `node --test tests/shared/install.test.mjs`.
 

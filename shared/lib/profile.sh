@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 
-# Which machine is this? Sourced (needs ROOT_DIR): by shared/managed-links.sh,
-# which links the dev box configs on a personal profile only, and by each
-# platform bootstrap, which prints the summary at the start and the end.
+# Which machine is this? Sourced (needs ROOT_DIR): by shared/managed-links.sh
+# (which exports INITD_PROFILE for desktop/platform personal gates), and by
+# each platform bootstrap, which prints the summary at the start and the end.
 
 : "${ROOT_DIR:?ROOT_DIR must be set before sourcing shared/lib/profile.sh}"
 
@@ -10,11 +10,15 @@
 INITD_PERSONAL_EMAIL="vishnukg@gmail.com"
 
 # The email git-profile.mjs wrote into local.gitconfig, or nothing.
-# Global/system git config are ignored: git parses them even with --file,
-# and an unreadable ~/.gitconfig would otherwise read as "no email".
+# Guard on file existence so a fresh CLT-less Mac never invokes /usr/bin/git
+# before ensure_xcode_clt runs. Global/system git config are ignored: git
+# parses them even with --file, and an unreadable ~/.gitconfig would otherwise
+# read as "no email".
 initd_email() {
+  local file="${ROOT_DIR}/shared/configs/git/local.gitconfig"
+  [[ -f "${file}" ]] || return 0
   GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1 \
-    git config --file "${ROOT_DIR}/shared/configs/git/local.gitconfig" user.email 2>/dev/null || true
+    git config --file "${file}" user.email 2>/dev/null || true
 }
 
 # personal | work | unset

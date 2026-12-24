@@ -66,3 +66,27 @@ test('a repo outside ~/.config/initd is warned about, since git cannot find loca
     assert.equal(result.status, 0, result.stderr);
     assert.match(result.stderr, /not ~\/\.config\/initd/);
 });
+
+test('initd_email does not invoke git when local.gitconfig is absent', t => {
+    // Arrange: on a fresh CLT-less Mac, invoking /usr/bin/git triggers the CLT dialog.
+    const f = fixture(t, undefined);
+    const bin = path.join(path.dirname(f.repo), 'bin');
+    const marker = path.join(bin, 'git-called');
+    fs.mkdirSync(bin, { recursive: true });
+    fs.writeFileSync(path.join(bin, 'git'), `#!/bin/sh\ntouch ${JSON.stringify(marker)}\nexit 99\n`, { mode: 0o755 });
+
+    // Act
+    const result = spawnSync('bash', ['-c', [
+        'set -euo pipefail', 'ROOT_DIR=$1',
+        'source "$ROOT_DIR/shared/lib/profile.sh"',
+        'initd_profile',
+    ].join('\n'), 'profile', f.repo], {
+        env: { PATH: `${bin}:${process.env.PATH}`, HOME: path.dirname(path.dirname(f.repo)), NO_COLOR: '1' },
+        encoding: 'utf8',
+    });
+
+    // Assert
+    assert.equal(result.status, 0, result.stderr);
+    assert.equal(result.stdout.trim(), 'unset');
+    assert.equal(fs.existsSync(marker), false, 'git must not be invoked without local.gitconfig');
+});

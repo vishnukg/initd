@@ -82,6 +82,7 @@ hl.on("hyprland.start", function()
     hl.exec_cmd("dbus-update-activation-environment --systemd " .. session_vars .. [[ &&
         if systemctl --user is-active --quiet initd-hyprland-session.service; then
             systemctl --user restart hyprmoncfgd.service initd-quickshell.service
+            systemctl --user start night-light-schedule.service || true
         else
             systemctl --user start initd-hyprland-session.service
         fi]])
@@ -208,7 +209,7 @@ hl.bind(mod .. " + SHIFT + grave", hl.dsp.window.move({ workspace = "special:scr
 -- ── Reload / exit ─────────────────────────────────────────────────────────────
 hl.bind(mod .. " + SHIFT + c", hl.dsp.exec_cmd("hyprctl reload && notify-send \"Hyprland\" \"Config reloaded\""))
 hl.bind(mod .. " + SHIFT + e", hl.dsp.exec_cmd(
-    [[test "$(printf 'No\nYes' | rofi -dmenu -p 'Exit Hyprland?')" = Yes && hyprctl dispatch 'hl.dsp.exit()']]
+    [[test "$(printf 'No\nYes' | rofi -dmenu -p 'Exit Hyprland?')" = Yes && { systemctl --user stop initd-hyprland-session.service || true; hyprctl dispatch 'hl.dsp.exit()'; }]]
 ))
 
 -- ── Resize mode ───────────────────────────────────────────────────────────────

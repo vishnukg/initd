@@ -64,10 +64,13 @@ function directorySize(target) {
 // Returns the directories it removed (or would remove, with dryRun).
 export function pruneDotnetRoot(root, { dryRun = false } = {}) {
     const sdks = versionsIn(path.join(root, 'sdk'));
-    const runtimes = new Set(sdks.map(sdk => sdkRuntimeVersion(root, sdk.name)).filter(Boolean));
-    // No SDK, or none whose runtime could be read: there is nothing to measure
-    // "unused" against, so touch nothing.
-    if (sdks.length === 0 || runtimes.size !== sdks.length) return [];
+    const runtimeList = sdks.map(sdk => sdkRuntimeVersion(root, sdk.name));
+    // No SDK, or any SDK whose runtime could not be read: there is nothing
+    // safe to measure "unused" against, so touch nothing. Two SDKs may share
+    // one runtime (e.g. 10.0.100 and 10.0.101 both on 10.0.0), so check each
+    // SDK individually rather than comparing the Set size against SDK count.
+    if (sdks.length === 0 || runtimeList.some(version => !version)) return [];
+    const runtimes = new Set(runtimeList);
 
     const runtimeDirectories = [
         ...subdirectories(path.join(root, 'shared')).map(name => path.join(root, 'shared', name)),

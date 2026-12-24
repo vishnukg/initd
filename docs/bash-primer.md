@@ -13,18 +13,21 @@ developer can follow like a checklist.
 | File | Purpose |
 |---|---|
 | `bootstrap.sh` | Dispatcher: execs `<platform>/bootstrap.sh` for `macos`, `linux` or `vm`, or detects the OS from `uname -s` when none is named. |
-| `macos/bootstrap.sh` | macOS setup: Xcode CLT → Homebrew → Brewfile → links → fish → mise → macOS defaults. |
-| `linux/bootstrap.sh` | Linux setup: dnf packages (+ COPRs) → gh/1Password/Docker/mise → links → linux/setup.sh → fish → mise → git profile. |
+| `macos/bootstrap.sh` | macOS setup: Xcode CLT → Homebrew → Brewfile → links → mise → hooks → fish → macOS defaults. |
+| `linux/bootstrap.sh` | Linux setup: dnf packages (+ COPRs) → gh/1Password/Docker/mise → links → mise → hooks → linux/setup.sh → fish. |
+| `vm/bootstrap.sh` | Headless Ubuntu VM setup: apt packages → trust store/security updates → fish 4/Docker/gh/mise → links → mise → hooks → tmux → fish. |
 | `linux/setup.sh` | Linux system tweaks (fonts, GTK theme, session-script links, Firefox profile glue). |
+| `shared/lib/bootstrap.sh` | OS-agnostic helpers shared by macOS, Linux, and VM bootstrap and update scripts. |
 | `shared/lib/link.sh` | Obtain Node through mise and launch `link.mjs`. Takes a platform argument. |
 | `shared/lib/cleanup.mjs` | Remove only the symlinks that initd created. Takes platform arg. |
 | `shared/lib/git-profile.mjs` | Set the Git identity: personal and work both write this machine's email to `local.gitconfig`. |
 | `macos/brewinstall` | JavaScript entry point: add a formula or cask to the curated Brewfile and apply it locally; requires Node. |
 | `shared/lib/fs.mjs` | JavaScript filesystem helpers shared by installation, cleanup, and Linux config setup. |
-| `shared/managed-links.sh` | Cross-platform `MANAGED_LINKS` array. |
-| `<platform>/managed-links.sh` | Appends platform-specific entries to `MANAGED_LINKS`. |
+| `shared/managed-links.sh` | Universal CLI `MANAGED_LINKS` array (all platforms) + `INITD_PROFILE`. |
+| `shared/desktop-managed-links.sh` | Cross-platform desktop links (sourced by `macos/` and `linux/` only). |
+| `<platform>/managed-links.sh` | Appends platform-specific entries to `MANAGED_LINKS` and marks retired/inactive links. |
 | `macos/defaults.sh` | Apply macOS system defaults (key repeat, hushlogin). |
-| `macos/update.sh` / `linux/update.sh` | Upgrade Homebrew/dnf packages and mise-managed tools; Linux also self-updates mise and applies firmware updates (`fwupdmgr`, staged, never reboots). |
+| `macos/update.sh` / `linux/update.sh` / `vm/update.sh` | Upgrade OS packages and mise tools, and converge links, hooks, and plugins; accept `--from-bootstrap` when called from bootstrap. |
 | `shared/lib/logging.sh` | Colored log helpers: `log`, `log_info`, `log_success`, `log_warn`, `log_error`. |
 | `tests/shared/install.test.mjs` | Behavior tests for installation, backups, cleanup, and the bootstrap launcher. |
 
@@ -71,15 +74,12 @@ open the helper function whose name matches the step you care about.
 
 ## The MANAGED_LINKS list
 
-`shared/managed-links.sh` defines the cross-platform ownership list:
+`shared/managed-links.sh` defines the universal CLI ownership list (all platforms):
 
 ```bash
 MANAGED_LINKS=(
   "${HOME}/.gitconfig:${ROOT_DIR}/shared/configs/git/gitconfig"
-  "${HOME}/.colima/_templates/default.yaml:${ROOT_DIR}/shared/configs/colima/.colima/_templates/default.yaml"
   "${HOME}/.config/fish:${ROOT_DIR}/shared/configs/fish/.config/fish"
-  "${HOME}/.config/ghostty:${ROOT_DIR}/shared/configs/ghostty/.config/ghostty"
-  "${HOME}/.config/kitty:${ROOT_DIR}/shared/configs/kitty/.config/kitty"
   "${HOME}/.config/mise:${ROOT_DIR}/shared/configs/mise/.config/mise"
   "${HOME}/.config/nvim:${ROOT_DIR}/shared/configs/nvim/.config/nvim"
   "${HOME}/.config/starship.toml:${ROOT_DIR}/shared/configs/starship/.config/starship.toml"
@@ -87,10 +87,13 @@ MANAGED_LINKS=(
 )
 ```
 
-`linux/managed-links.sh` appends OS-only entries to the same array (Hyprland,
-Quickshell, rofi, dunst, fontconfig, GTK, and session services).
-`macos/managed-links.sh` is currently empty — every macOS dotfile lives in
-`shared/configs/`.
+`shared/desktop-managed-links.sh` (sourced by `macos/managed-links.sh` and
+`linux/managed-links.sh`, omitted by `vm/managed-links.sh`) appends cross-platform
+desktop terminals (`ghostty`, `kitty`) and personal dev-box configs.
+`macos/managed-links.sh` adds the Colima template and (on personal Macs) commit
+signing; `linux/managed-links.sh` appends Hyprland, Quickshell, rofi, dunst,
+fontconfig, GTK, and session services; `vm/managed-links.sh` marks desktop and
+Colima links inactive so they never leak onto a headless box.
 
 Each entry is `home path:repo path`. `shared/lib/managed-links.mjs` evaluates
 the manifests with Bash and reads NUL-separated entries. The JavaScript
@@ -98,8 +101,9 @@ installer consumes objects with `home` and `source` fields, preserving spaces
 and newlines in paths.
 
 **Adding a new managed config:** add one line to the appropriate `MANAGED_LINKS`
-(`shared/managed-links.sh` for cross-platform, `<platform>/managed-links.sh` for
-OS-only) and re-run `node --test tests/shared/install.test.mjs`.
+(`shared/managed-links.sh` for universal CLI, `shared/desktop-managed-links.sh`
+for desktop-shared, `<platform>/managed-links.sh` for OS-only) and re-run
+`node --test tests/shared/install.test.mjs`.
 
 ## Bash syntax used most often
 
@@ -239,12 +243,13 @@ After editing a script, verify there are no syntax errors:
 
 ```bash
 for file in bootstrap.sh \
-  shared/lib/logging.sh shared/lib/fonts.sh \
-  shared/lib/link.sh \
-  shared/managed-links.sh \
-  macos/bootstrap.sh macos/defaults.sh macos/update.sh macos/managed-links.sh \
+  shared/lib/logging.sh shared/lib/bootstrap.sh shared/lib/profile.sh \
+  shared/lib/fonts.sh shared/lib/ssh-keys.sh shared/lib/link.sh \
+  shared/managed-links.sh shared/desktop-managed-links.sh \
+  macos/bootstrap.sh macos/brewfile.sh macos/defaults.sh macos/update.sh macos/managed-links.sh \
   linux/bootstrap.sh linux/setup.sh linux/update.sh linux/managed-links.sh \
-  linux/scripts/*.sh; do
+  linux/scripts/*.sh \
+  vm/bootstrap.sh vm/update.sh vm/managed-links.sh vm/scripts/*.sh; do
   bash -n "$file" || exit
 done
 ```

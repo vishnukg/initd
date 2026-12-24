@@ -25,9 +25,10 @@ function parse(file, home) {
     return `${result.stdout}\n${result.stderr}`;
 }
 
-test('hyprlock.conf parses with no config errors, theme file present', { skip: !hasHyprlock && 'hyprlock not installed' }, () => {
+test('hyprlock.conf parses with no config errors, theme file present', { skip: !hasHyprlock && 'hyprlock not installed' }, t => {
     // Arrange: a home with a generated theme file, as after any wallpaper change.
     const home = fs.mkdtempSync(path.join(os.tmpdir(), 'initd-lock-'));
+    t.after(() => fs.rmSync(home, { recursive: true, force: true }));
     const state = path.join(home, '.local/state/initd');
     fs.mkdirSync(state, { recursive: true });
     fs.writeFileSync(path.join(state, 'hyprlock.conf'), renderHyprlock(themeFromScheme({ primary: '#ffb4a8', surface: '#1a1110' })));
@@ -37,10 +38,11 @@ test('hyprlock.conf parses with no config errors, theme file present', { skip: !
     assert.doesNotMatch(output, /Config error/, output);
 });
 
-test('hyprlock.conf still parses when the theme file is missing', { skip: !hasHyprlock && 'hyprlock not installed' }, () => {
+test('hyprlock.conf still parses when the theme file is missing', { skip: !hasHyprlock && 'hyprlock not installed' }, t => {
     // A fresh machine before the first theme run: only the missing source is
     // reported, and hyprlock carries on with the defaults.
     const home = fs.mkdtempSync(path.join(os.tmpdir(), 'initd-lock-'));
+    t.after(() => fs.rmSync(home, { recursive: true, force: true }));
     const output = parse(config, home);
     const errors = output.split('\n').filter((line) => /Config error/.test(line));
     assert.ok(errors.every((line) => /source=/.test(line)), errors.join('\n'));

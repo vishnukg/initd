@@ -767,7 +767,7 @@ install_queued_packages
     assert.match(result.stdout, /No dnf packages to install/, 'the queue is emptied after installing');
 });
 
-test('unused daemon cleanup disables loaded Fedora Workstation units in one call', t => {
+test('unused daemon cleanup disables loaded Fedora Workstation units in one call and masks static ones', t => {
     // Arrange
     const shell = fixture(t);
     const calls = path.join(shell.home, 'calls');
@@ -780,7 +780,11 @@ systemctl() {
                 *) echo not-found ;;
             esac ;;
         is-enabled)
-            if [[ "$2" == packagekit.service ]]; then echo masked; else echo enabled; fi ;;
+            case "$2" in
+                packagekit.service) echo masked ;;
+                mdmonitor.service|switcheroo-control.service) echo static ;;
+                *) echo enabled ;;
+            esac ;;
         is-active) return 0 ;;
     esac
 }
@@ -795,8 +799,61 @@ disable_unused_daemons
     assert.equal(result.status, 0, result.stderr || result.stdout);
     const sudoCalls = fs.readFileSync(calls, 'utf8').trim().split('\n');
     assert.deepEqual(sudoCalls, [
-        'systemctl disable --now NetworkManager-wait-online.service stratisd.service switcheroo-control.service mdmonitor.service raid-check.timer atd.service',
+        'systemctl disable --now NetworkManager-wait-online.service stratisd.service raid-check.timer atd.service',
+        'systemctl mask --now switcheroo-control.service mdmonitor.service',
     ]);
+});
+
+test('gsettings steps warn and continue when no D-Bus session is available (SSH/TTY)', t => {
+    // Arrange
+    const shell = fixture(t);
+    const script = `
+gsettings() {
+    case "$1" in
+        list-schemas) echo org.blueman.general ;;
+        get) echo "@as []" ;;
+        set) echo "Cannot autolaunch D-Bus without X11" >&2; return 1 ;;
+    esac
+}
+apply_gsettings_theme
+apply_gsettings_keyboard
+configure_blueman_headless
+printf 'continued\\n'
+`;
+
+    // Act
+    const result = shell.run(script);
+
+    // Assert
+    assert.equal(result.status, 0, result.stderr || result.stdout);
+    assert.match(result.stdout, /^continued$/m);
+    assert.match(result.stderr, /could not write theme settings/);
+    assert.match(result.stderr, /could not write keyboard settings/);
+    assert.match(result.stderr, /could not update blueman settings/);
+});
+
+test('ensure_1password writes an unquoted gpgkey URL without requiring curl', t => {
+    // Arrange
+    const shell = fixture(t);
+    const repoFile = path.join(shell.home, '1password.repo');
+    const script = `
+command() { [[ "$1" == -v && "$2" == 1password ]] && return 1; builtin command "$@"; }
+sudo() {
+    if [[ "$1" == tee ]]; then cat > ${JSON.stringify(repoFile)}; return 0; fi
+    return 0
+}
+ensure_1password
+printf 'queued=%s\\n' "\${DNF_QUEUE[*]}"
+`;
+
+    // Act
+    const result = shell.run(script, 'bootstrap.sh');
+
+    // Assert
+    assert.equal(result.status, 0, result.stderr || result.stdout);
+    assert.match(result.stdout, /queued=1password/);
+    const written = fs.readFileSync(repoFile, 'utf8');
+    assert.match(written, /^gpgkey=https:\/\/downloads\.1password\.com\/linux\/keys\/1password\.asc$/m);
 });
 
 test('ZRAM config installs once, reloads systemd, and is idempotent', { skip: noGnuInstall }, t => {
@@ -1041,7 +1098,7 @@ test('linux setup_git_profile ignores a malformed ~/.gitconfig', t => {
     assert.match(result.stdout, /already configured \(email: me@work\.example\)/);
 });
 
-test('linux/update.sh finds mise in ~/.local/bin and runs dotnet-prune with -C ROOT_DIR', t => {
+test('linux/update.sh converges links, mise tools, hooks, and launchers, and --from-bootstrap skips duplicates', t => {
     // Arrange
     const f = fixture(t);
     const localBin = path.join(f.home, '.local/bin');
@@ -1056,12 +1113,15 @@ test('linux/update.sh finds mise in ~/.local/bin and runs dotnet-prune with -C R
     );
     stub(stubBin, 'sudo', '"$@"');
     stub(stubBin, 'dnf');
-    stub(localBin, 'mise');
+    // Fail self-update to verify it warns rather than aborting the rest of update.sh.
+    stub(localBin, 'mise', '[[ "$3" == self-update ]] && exit 1; exit 0');
     const fakeRoot = path.join(f.home, 'repo');
     fs.mkdirSync(path.join(fakeRoot, 'linux/scripts'), { recursive: true });
     fs.mkdirSync(path.join(fakeRoot, 'shared/lib'), { recursive: true });
     fs.copyFileSync(path.join(root, 'linux/update.sh'), path.join(fakeRoot, 'linux/update.sh'));
     fs.copyFileSync(path.join(root, 'shared/lib/logging.sh'), path.join(fakeRoot, 'shared/lib/logging.sh'));
+    fs.copyFileSync(path.join(root, 'shared/lib/bootstrap.sh'), path.join(fakeRoot, 'shared/lib/bootstrap.sh'));
+    stub(path.join(fakeRoot, 'shared/lib'), 'link.sh');
     stub(path.join(fakeRoot, 'linux/scripts'), 'hyprmoncfg-install.sh');
     stub(path.join(fakeRoot, 'linux/scripts'), 'wallpapers.sh');
     stub(path.join(fakeRoot, 'linux'), 'setup.sh');
@@ -1074,7 +1134,34 @@ test('linux/update.sh finds mise in ~/.local/bin and runs dotnet-prune with -C R
 
     // Assert
     assert.equal(result.status, 0, result.stderr);
+    assert.match(result.stderr, /mise self-update failed/);
     const log = fs.readFileSync(calls, 'utf8').trim().split('\n');
+    assert.ok(log.includes('dnf upgrade --refresh --setopt=install_weak_deps=False -y'), log.join('\n'));
+    assert.ok(log.includes('hyprmoncfg-install.sh '), log.join('\n'));
+    assert.ok(log.includes('link.sh linux'), log.join('\n'));
+    assert.ok(log.includes(`mise -C ${fakeRoot} self-update --yes`), log.join('\n'));
+    assert.ok(log.includes(`mise -C ${fakeRoot} trust ${fakeRoot}/shared/configs/mise/.config/mise/config.toml`), log.join('\n'));
+    assert.ok(log.includes(`mise -C ${fakeRoot} install --yes`), log.join('\n'));
     assert.ok(log.includes(`mise -C ${fakeRoot} upgrade --yes`), log.join('\n'));
     assert.ok(log.includes(`mise -C ${fakeRoot} exec node@lts -- node ${fakeRoot}/shared/lib/dotnet-prune.mjs`), log.join('\n'));
+    assert.ok(log.includes(`mise -C ${fakeRoot} exec node@lts -- node ${fakeRoot}/shared/lib/claude-statusline.mjs`), log.join('\n'));
+    assert.ok(log.includes(`mise -C ${fakeRoot} exec node@lts -- node ${fakeRoot}/shared/lib/agy-statusline.mjs`), log.join('\n'));
+    assert.ok(log.includes('wallpapers.sh '), log.join('\n'));
+    assert.ok(log.includes('setup.sh --firefox-only'), log.join('\n'));
+    assert.ok(log.includes(`mise -C ${fakeRoot} exec node@lts -- node ${fakeRoot}/linux/scripts/ghostty-launcher.mjs`), log.join('\n'));
+
+    // Act: --from-bootstrap skips hyprmoncfg, link.sh, mise trust/install, hooks, wallpapers, firefox, ghostty-launcher.
+    fs.rmSync(calls, { force: true });
+    const fb = spawnSync('bash', [path.join(fakeRoot, 'linux/update.sh'), '--from-bootstrap'], {
+        env: { PATH: `${stubBin}:/usr/bin:/bin`, HOME: f.home, NO_COLOR: '1' },
+        encoding: 'utf8',
+    });
+
+    // Assert
+    assert.equal(fb.status, 0, fb.stderr);
+    const fbLog = fs.readFileSync(calls, 'utf8').trim().split('\n');
+    assert.equal(fbLog.some(line => /^(hyprmoncfg-install|link|wallpapers|setup)\.sh/.test(line)), false, fbLog.join('\n'));
+    assert.equal(fbLog.some(line => line.includes(' trust ') || line.includes(' install --yes') || line.includes('statusline.mjs') || line.includes('ghostty-launcher.mjs')), false, fbLog.join('\n'));
+    assert.ok(fbLog.includes(`mise -C ${fakeRoot} upgrade --yes`), fbLog.join('\n'));
+    assert.ok(fbLog.includes(`mise -C ${fakeRoot} exec node@lts -- node ${fakeRoot}/shared/lib/dotnet-prune.mjs`), fbLog.join('\n'));
 });

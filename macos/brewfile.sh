@@ -9,7 +9,7 @@ strip_cask_if_app_exists() {
   if [[ -d "${app}" ]] && ! brew list --cask "${cask}" >/dev/null 2>&1; then
     log_warn "Skipping ${cask} cask: ${app} already exists outside Homebrew."
     local filter_status=0
-    grep -Ev "^[[:space:]]*cask[[:space:]]+[\"']${cask}[\"'][[:space:]]*(#.*)?$" \
+    grep -Ev "^[[:space:]]*cask[[:space:]]+[\"']${cask}[\"'][[:space:]]*(,.*|#.*)?$" \
       "${brewfile_tmp}" > "${brewfile_tmp}.tmp" || filter_status=$?
     # grep returns 1 when the last entry was removed; that is a valid empty
     # Brewfile. A read/filter error must preserve the original instead.

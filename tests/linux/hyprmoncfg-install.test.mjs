@@ -15,8 +15,9 @@ import { fileURLToPath } from 'node:url';
 const script = fileURLToPath(new URL('../../linux/scripts/hyprmoncfg-install.sh', import.meta.url));
 const RPM = 'hyprmoncfg-1.28.0-1.x86_64.rpm';
 
-function fixture({ installed = '1.17.0', copr = true, daemonActive = true, checksum, unreachable = false } = {}) {
+function fixture(t, { installed = '1.17.0', copr = true, daemonActive = true, checksum, unreachable = false } = {}) {
     const root = fs.mkdtempSync(path.join(os.tmpdir(), 'initd-hyprmoncfg-'));
+    t.after(() => fs.rmSync(root, { recursive: true, force: true }));
     const bin = path.join(root, 'bin');
     const releases = path.join(root, 'releases');
     const log = path.join(root, 'calls.log');
@@ -30,7 +31,8 @@ function fixture({ installed = '1.17.0', copr = true, daemonActive = true, check
     const stub = (name, body) => fs.writeFileSync(path.join(bin, name), `#!/bin/bash\necho "${name} $*" >> "${log}"\n${body}\n`, { mode: 0o755 });
     // curl -fsSL --max-time N -o <out> <url>: copy the release asset named by the URL.
     stub('curl', unreachable ? 'exit 22' : `out="$5"; name="\${6##*/}"; [ -f "${releases}/$name" ] || exit 22; cp "${releases}/$name" "$out"`);
-    stub('rpm', installed ? `printf '%s' "${installed}"` : 'exit 1');
+    // Real rpm writes "package <name> is not installed" to stdout on exit 1.
+    stub('rpm', installed ? `printf '%s' "${installed}"` : `printf 'package hyprmoncfg is not installed\\n'; exit 1`);
     stub('sudo', 'exit 0');
     stub('dnf', copr ? 'echo copr.fedorainfracloud.org/paolino/hyprmoncfg' : 'exit 0');
     stub('systemctl', `[ "$2" = is-active ] && exit ${daemonActive ? 0 : 3}; exit 0`);
@@ -43,9 +45,9 @@ function fixture({ installed = '1.17.0', copr = true, daemonActive = true, check
     return { run, calls };
 }
 
-test('an older install is upgraded from the verified upstream rpm, the COPR retired and the daemon restarted', () => {
+test('an older install is upgraded from the verified upstream rpm, the COPR retired and the daemon restarted', t => {
     // Arrange
-    const f = fixture({ installed: '1.17.0' });
+    const f = fixture(t, { installed: '1.17.0' });
     // Act
     const result = f.run();
     // Assert
@@ -57,8 +59,8 @@ test('an older install is upgraded from the verified upstream rpm, the COPR reti
     assert.match(result.stdout, /hyprmoncfg 1\.28\.0 installed/);
 });
 
-test('the installed version downloads only the checksum file and installs nothing', () => {
-    const f = fixture({ installed: '1.28.0', copr: false });
+test('the installed version downloads only the checksum file and installs nothing', t => {
+    const f = fixture(t, { installed: '1.28.0', copr: false });
     const result = f.run();
     assert.equal(result.status, 0, result.stderr);
     const calls = f.calls();
@@ -68,20 +70,22 @@ test('the installed version downloads only the checksum file and installs nothin
     assert.match(result.stdout, /already installed/);
 });
 
-test('a checksum mismatch fails before dnf sees the file', () => {
-    const f = fixture({ checksum: 'deadbeef'.repeat(8) });
+test('a checksum mismatch fails before dnf sees the file', t => {
+    const f = fixture(t, { checksum: 'deadbeef'.repeat(8) });
     const result = f.run();
     assert.notEqual(result.status, 0);
     assert.ok(!f.calls().some((c) => c.includes('dnf install')), f.calls().join('\n'));
 });
 
-test('an unreachable release page is a warning, not a failure, and a missing daemon is not restarted', () => {
-    const offline = fixture({ unreachable: true });
+test('an unreachable release page is a warning, not a failure, and a missing daemon is not restarted', t => {
+    const offline = fixture(t, { unreachable: true });
     const result = offline.run();
     assert.equal(result.status, 0, result.stderr);
     assert.match(result.stdout + result.stderr, /keeping the installed version/);
-    const tty = fixture({ installed: '', daemonActive: false });
-    tty.run();
+    const tty = fixture(t, { installed: '', daemonActive: false });
+    const ttyResult = tty.run();
+    assert.equal(ttyResult.status, 0, ttyResult.stderr);
+    assert.match(ttyResult.stdout, /\(installed: none\)/);
     assert.ok(!tty.calls().includes('systemctl --user restart hyprmoncfgd.service'));
     assert.ok(tty.calls().some((c) => c.includes('dnf install')));
 });

@@ -40,7 +40,14 @@ ping_bar() {
 }
 
 clamp() {
-  local value="$1"
+  local raw="$1" value
+  # Negative steps clamp to 0; force base-10 for non-negative inputs so leading
+  # zeros like "08" or "09" are never parsed as invalid octal.
+  if [[ "${raw}" == -* ]]; then
+    value=0
+  else
+    value=$(( 10#${raw} ))
+  fi
   (( value < 0 )) && value=0
   (( value > 100 )) && value=100
   echo "${value}"

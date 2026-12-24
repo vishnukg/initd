@@ -19,13 +19,8 @@ export BACKUP_ROOT="${BACKUP_ROOT:-${HOME}/.config/initd-backups/$(date +%Y%m%d%
 source "${SHARED_DIR}/lib/logging.sh"
 # shellcheck disable=SC1091
 source "${SHARED_DIR}/lib/profile.sh"
-
-ensure_user_context() {
-  if [[ "${EUID}" == "0" ]]; then
-    log_error "Do not run bootstrap with sudo. It manages files and the login shell for your normal user."
-    exit 1
-  fi
-}
+# shellcheck disable=SC1091
+source "${SHARED_DIR}/lib/bootstrap.sh"
 
 ensure_fedora() {
   if [[ ! -f /etc/fedora-release ]]; then
@@ -49,7 +44,7 @@ DNF_QUEUE=()
 # non-zero, which is expected here.
 missing_rpms() {
   [[ "$#" -gt 0 ]] || return 0
-  rpm -q "$@" 2>/dev/null | sed -n 's/^package \(.*\) is not installed$/\1/p' || true
+  LC_ALL=C rpm -q "$@" 2>/dev/null | sed -n 's/^package \(.*\) is not installed$/\1/p' || true
 }
 
 queue_packages() {
@@ -139,7 +134,7 @@ ensure_coprs() {
   # later disabled ("…/owner/name (disabled)"). Only an enabled line counts,
   # otherwise a disabled COPR is skipped here and its packages fail to resolve.
   local enabled
-  enabled="$(dnf copr list 2>/dev/null | grep -v '(disabled)' || true)"
+  enabled="$(LC_ALL=C dnf copr list 2>/dev/null | grep -v '(disabled)' || true)"
   local copr
   for copr in "$@"; do
     # Anchored: a bare substring match would let owner/name-git count as owner/name.
@@ -214,7 +209,7 @@ queue_listed_packages() {
   # Strip comments and blank lines.
   while IFS= read -r pkg; do
     pkg="${pkg%%#*}"
-    pkg="${pkg// /}"
+    pkg="${pkg//[[:space:]]/}"
     [[ -z "${pkg}" ]] && continue
     packages+=("${pkg}")
   done < "${PACKAGES_FILE}"
@@ -235,21 +230,6 @@ queue_listed_packages() {
   else
     DNF_QUEUE+=("@c-development")
   fi
-}
-
-ensure_mise() {
-  # mise.run installs to ~/.local/bin. Put it on PATH before the check so a
-  # re-run from a shell that lacks it doesn't reinstall over the existing one.
-  export PATH="${HOME}/.local/bin:${PATH}"
-  if command -v mise >/dev/null 2>&1; then
-    log_success "mise already installed."
-    return
-  fi
-
-  require_command curl "to install mise"
-  log "Installing mise from mise.run..."
-  curl -fsSL --max-time 60 https://mise.run | sh
-  require_command mise "after mise.run install"
 }
 
 ensure_gh() {
@@ -275,8 +255,6 @@ ensure_1password() {
 
   # 1Password is proprietary — not in Fedora's repos. Official dnf repo per
   # https://support.1password.com/install-linux/#rhel-fedora-or-centos
-  require_command curl "to fetch the 1Password signing key"
-
   sudo rpm --import https://downloads.1password.com/linux/keys/1password.asc
   sudo tee /etc/yum.repos.d/1password.repo >/dev/null <<'EOF'
 [1password]
@@ -285,7 +263,7 @@ baseurl=https://downloads.1password.com/linux/rpm/stable/$basearch
 enabled=1
 gpgcheck=1
 repo_gpgcheck=1
-gpgkey="https://downloads.1password.com/linux/keys/1password.asc"
+gpgkey=https://downloads.1password.com/linux/keys/1password.asc
 EOF
 
   DNF_QUEUE+=(1password)
@@ -315,20 +293,6 @@ EOF
   log "Queued Brave from its official dnf repo."
 }
 
-ensure_gh_auth() {
-  if gh auth token >/dev/null 2>&1; then
-    log_success "gh auth check done."
-    return
-  fi
-  if [[ ! -t 0 ]]; then
-    log_warn "gh CLI is not authenticated, and bootstrap is not running interactively."
-    log_info "Run gh auth login later, then re-run bootstrap.sh."
-    return
-  fi
-  log "Authenticating gh CLI..."
-  gh auth login || log_warn "gh auth login did not complete; continuing without it (private fonts and GitHub-hosted tools may be skipped)."
-}
-
 ensure_fish() {
   require_command fish "after dnf install"
 
@@ -336,12 +300,7 @@ ensure_fish() {
   fish_path="$(command -v fish)"
   local account_name="${USER:-$(id -un)}"
 
-  if ! grep -qxF "${fish_path}" /etc/shells; then
-    log "Adding ${fish_path} to /etc/shells."
-    printf '%s\n' "${fish_path}" | sudo tee -a /etc/shells >/dev/null
-  else
-    log_success "fish already in /etc/shells."
-  fi
+  ensure_fish_in_shells "${fish_path}"
 
   local login_shell
   login_shell="$(getent passwd "${account_name}" | cut -d: -f7)"
@@ -354,45 +313,7 @@ ensure_fish() {
     log_success "fish is already the default shell."
   fi
 
-  # stdin is /dev/null because fisher reads plugin names from any non-tty stdin
-  # and waits for EOF: a piped or scripted bootstrap would hang here forever.
-  log "Syncing fisher plugins..."
-  GITHUB_TOKEN="$(gh auth token --hostname github.com 2>/dev/null || true)" fish -c "
-    if not functions -q fisher
-      curl -fsSL --max-time 30 https://raw.githubusercontent.com/jorgebucaran/fisher/main/functions/fisher.fish | source
-      fisher install jorgebucaran/fisher
-    end
-    fisher update
-  " </dev/null \
-    || log_warn "fisher plugin sync failed (offline?); re-run bootstrap or 'fisher update' later."
-}
-
-# node@lts is named explicitly, as in shared/lib/link.sh: a bare
-# `mise exec --` first installs every missing tool in the global config, so
-# the statusLine step would silently become the whole toolchain install, and
-# one failing tool would abort bootstrap before setup.sh and fish ever ran.
-run_node() {
-  mise -C "${ROOT_DIR}" exec node@lts -- node "$@"
-}
-
-setup_git_profile() {
-  local local_gitconfig="${SHARED_DIR}/configs/git/local.gitconfig"
-  local existing_email
-  existing_email="$(GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1 \
-    git config --file "${local_gitconfig}" user.email 2>/dev/null || true)"
-
-  if [[ -n "${existing_email}" ]]; then
-    log_success "Git identity already configured (email: ${existing_email})."
-    return
-  fi
-  if [[ ! -t 0 ]]; then
-    log_warn "Git identity needs setup, but bootstrap is not running interactively."
-    log_info "Run node shared/lib/git-profile.mjs personal or work later."
-    return
-  fi
-
-  log "Setting up Git identity..."
-  run_node "${SHARED_DIR}/lib/git-profile.mjs"
+  sync_fisher_plugins
 }
 
 ensure_hyprmoncfg() {
@@ -408,7 +329,7 @@ run_update() {
   # linux/update.sh): bootstrap itself only installs what is missing. Not
   # fatal, so a failed upgrade still leaves a set-up machine.
   log "Running linux/update.sh..."
-  "${ROOT_DIR}/linux/update.sh" || log_warn "linux/update.sh failed; re-run it on its own."
+  "${ROOT_DIR}/linux/update.sh" --from-bootstrap || log_warn "linux/update.sh failed; re-run it on its own."
 }
 
 main() {
@@ -428,7 +349,7 @@ main() {
   install_queued_packages
   ensure_hyprmoncfg
   ensure_docker
-  ensure_mise
+  ensure_mise_local
 
   # gh auth comes BEFORE the fonts sync, which comes BEFORE link.sh:
   # linux/managed-links.sh only appends the font link when
@@ -455,26 +376,17 @@ main() {
   # After linking: it keys off the ~/.ssh/config link, so personal machines only.
   "${SHARED_DIR}/lib/ssh-keys.sh"
 
-  log "Configuring Claude Code's statusLine hook for the tmux usage pill..."
-  run_node "${SHARED_DIR}/lib/claude-statusline.mjs"
+  # Trust and install the shared mise toolchain right after linking, matching
+  # macOS so setup.sh and ensure_fish land on a populated toolchain.
+  ensure_mise_tools
 
-  log "Configuring the Antigravity CLI statusLine hook for the tmux usage pill..."
-  run_node "${SHARED_DIR}/lib/agy-statusline.mjs"
+  configure_agent_statuslines
 
   log "Running Linux system tweaks..."
   "${LINUX_DIR}/setup.sh"
 
   log "Ensuring fish shell is configured..."
   ensure_fish
-
-  log "Trusting shared mise config."
-  mise -C "${ROOT_DIR}" trust "${SHARED_DIR}/configs/mise/.config/mise/config.toml"
-
-  log "Installing shared runtimes and LSP tooling with mise..."
-  # Not fatal: one tool failing to download (or GitHub rate-limiting a run
-  # without gh auth) must not skip the local steps after it. Re-run to finish.
-  mise -C "${ROOT_DIR}" install --yes \
-    || log_warn "mise install did not finish; re-run 'mise install' (after gh auth login if GitHub rate-limited it)."
 
   run_update
 

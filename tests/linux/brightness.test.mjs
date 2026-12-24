@@ -35,8 +35,9 @@ function monitors(focused) {
     return ['eDP-1', 'DP-1'].map((name) => `Monitor ${name} (ID 0):\n\t2560x1600@120.00000 at 0x0\n\tfocused: ${name === focused ? 'yes' : 'no'}\n\tdpmsStatus: 1\n`).join('\n');
 }
 
-function fixture({ focused = 'eDP-1', writeFails = false, slowWrite = false, level = 66 } = {}) {
+function fixture(t, { focused = 'eDP-1', writeFails = false, slowWrite = false, level = 66 } = {}) {
     const root = fs.mkdtempSync(path.join(os.tmpdir(), 'initd-brightness-'));
+    t.after(() => fs.rmSync(root, { recursive: true, force: true }));
     const bin = path.join(root, 'bin');
     const log = path.join(root, 'calls.log');
     fs.mkdirSync(bin);
@@ -62,27 +63,30 @@ function fixture({ focused = 'eDP-1', writeFails = false, slowWrite = false, lev
 const notHyprctl = (c) => !c.startsWith('hyprctl');
 const PING = 'qs ipc --any-display call bar refreshBrightness';
 
-test('the laptop panel takes the backlight path; the keys ping the bar, the slider does not', () => {
+test('the laptop panel takes the backlight path; the keys ping the bar, the slider does not', t => {
     // Arrange
-    const f = fixture({ focused: 'eDP-1' });
+    const f = fixture(t, { focused: 'eDP-1' });
 
     // Act
     f.run('up');
     f.run('down');
     const slider = f.run('set', '40');
+    const padded = f.run('set', '08');
 
     // Assert
     assert.equal(slider.status, 0);
+    assert.equal(padded.status, 0, padded.stderr);
     assert.deepEqual(f.calls().filter(notHyprctl), [
         'brightnessctl -q set 5%+', PING,
         'brightnessctl --min-val=2 -q set 5%-', PING,
         'brightnessctl -q set 40%',
+        'brightnessctl -q set 8%',
     ]);
 });
 
-test('an external monitor is asked its level once, then stepped with absolute writes on its bus', { skip: noFlock }, () => {
+test('an external monitor is asked its level once, then stepped with absolute writes on its bus', { skip: noFlock }, t => {
     // Arrange
-    const f = fixture({ focused: 'DP-1', level: 66 });
+    const f = fixture(t, { focused: 'DP-1', level: 66 });
 
     // Act
     const first = f.run('up');
@@ -100,9 +104,9 @@ test('an external monitor is asked its level once, then stepped with absolute wr
     assert.equal(f.published(), 'DP-1 66\n');
 });
 
-test('the slider sets an external level absolutely and publishes it without raising the indicator', { skip: noFlock }, () => {
+test('the slider sets an external level absolutely and publishes it without raising the indicator', { skip: noFlock }, t => {
     // Arrange
-    const f = fixture({ focused: 'DP-1' });
+    const f = fixture(t, { focused: 'DP-1' });
 
     // Act
     const result = f.run('set', '40');
@@ -114,10 +118,10 @@ test('the slider sets an external level absolutely and publishes it without rais
     assert.equal(f.published(), 'DP-1 40\n');
 });
 
-test('a step past the ends is clamped to 0..100', { skip: noFlock }, () => {
+test('a step past the ends is clamped to 0..100', { skip: noFlock }, t => {
     // Arrange
-    const high = fixture({ focused: 'DP-1', level: 98 });
-    const low = fixture({ focused: 'DP-1', level: 3 });
+    const high = fixture(t, { focused: 'DP-1', level: 98 });
+    const low = fixture(t, { focused: 'DP-1', level: 3 });
 
     // Act
     high.run('up');
@@ -128,9 +132,9 @@ test('a step past the ends is clamped to 0..100', { skip: noFlock }, () => {
     assert.ok(low.calls().some((c) => c.includes('setvcp 10 0 ')));
 });
 
-test('refresh re-asks the monitor even with a cached level, publishes, and writes nothing', { skip: noFlock }, () => {
+test('refresh re-asks the monitor even with a cached level, publishes, and writes nothing', { skip: noFlock }, t => {
     // Arrange: a stale cached level from an earlier step
-    const f = fixture({ focused: 'DP-1', level: 30 });
+    const f = fixture(t, { focused: 'DP-1', level: 30 });
     f.run('up'); // caches 35
     const before = f.calls().length;
 
@@ -144,9 +148,9 @@ test('refresh re-asks the monitor even with a cached level, publishes, and write
     assert.equal(f.published(), 'DP-1 30\n');
 });
 
-test('a failed write drops the cached bus and level so the next press detects and asks again', { skip: noFlock }, () => {
+test('a failed write drops the cached bus and level so the next press detects and asks again', { skip: noFlock }, t => {
     // Arrange
-    const f = fixture({ focused: 'DP-1', writeFails: true });
+    const f = fixture(t, { focused: 'DP-1', writeFails: true });
 
     // Act
     const first = f.run('up');
@@ -158,9 +162,9 @@ test('a failed write drops the cached bus and level so the next press detects an
     assert.equal(f.calls().filter((c) => c.includes('getvcp')).length, 2);
 });
 
-test('a key press that lands while a write is in flight is dropped', { skip: noFlock }, async () => {
+test('a key press that lands while a write is in flight is dropped', { skip: noFlock }, async t => {
     // Arrange
-    const f = fixture({ focused: 'DP-1', slowWrite: true });
+    const f = fixture(t, { focused: 'DP-1', slowWrite: true });
 
     // Act
     const first = new Promise((resolve) => spawn('bash', [script, 'up'], { env: f.env }).on('exit', resolve));
@@ -173,9 +177,9 @@ test('a key press that lands while a write is in flight is dropped', { skip: noF
     assert.equal(f.calls().filter((c) => c.includes('setvcp')).length, 1);
 });
 
-test('a slider set that lands while a write is in flight waits and still lands', { skip: noFlock }, async () => {
+test('a slider set that lands while a write is in flight waits and still lands', { skip: noFlock }, async t => {
     // Arrange
-    const f = fixture({ focused: 'DP-1', slowWrite: true });
+    const f = fixture(t, { focused: 'DP-1', slowWrite: true });
 
     // Act
     const first = new Promise((resolve) => spawn('bash', [script, 'up'], { env: f.env }).on('exit', resolve));
@@ -193,7 +197,7 @@ for (const { name, args } of [
     { name: 'an unknown action', args: ['sideways'] },
     { name: 'set without a number', args: ['set', 'bright'] },
 ]) {
-    test(`${name} is a usage error`, () => {
-        assert.equal(fixture().run(...args).status, 2);
+    test(`${name} is a usage error`, t => {
+        assert.equal(fixture(t).run(...args).status, 2);
     });
 }

@@ -16,8 +16,9 @@ const script = fileURLToPath(new URL('../../linux/scripts/idle.sh', import.meta.
 const noFlock = spawnSync('flock', ['--version']).status !== 0 && 'flock (util-linux) is not installed';
 
 
-function fixture({ brightness = 44, supplies = {}, playing = false } = {}) {
+function fixture(t, { brightness = 44, supplies = {}, playing = false } = {}) {
     const root = fs.mkdtempSync(path.join(os.tmpdir(), 'initd-idle-'));
+    t.after(() => fs.rmSync(root, { recursive: true, force: true }));
     const bin = path.join(root, 'bin');
     const power = path.join(root, 'power_supply');
     const log = path.join(root, 'calls.log');
@@ -41,9 +42,9 @@ function fixture({ brightness = 44, supplies = {}, playing = false } = {}) {
 
 const laptopOnBattery = { ADP1: { type: 'Mains', online: 0 }, BAT0: { type: 'Battery', status: 'Discharging' }, 'ucsi-1': { type: 'USB', online: 0 } };
 
-test('dim saves and drops to 20%, and undim restores only after a dim', () => {
+test('dim saves and drops to 20%, and undim restores only after a dim', t => {
     // Arrange
-    const f = fixture({ brightness: 44 });
+    const f = fixture(t, { brightness: 44 });
     // Act
     f.run('dim');
     f.run('undim');
@@ -53,69 +54,70 @@ test('dim saves and drops to 20%, and undim restores only after a dim', () => {
     assert.deepEqual(changes, ['brightnessctl -q -s set 20%', 'brightnessctl -q -r']);
 });
 
-test('dim never brightens a screen already at or below 20%', () => {
-    const f = fixture({ brightness: 12 });
+test('dim never brightens a screen already at or below 20%', t => {
+    const f = fixture(t, { brightness: 12 });
     f.run('dim');
     f.run('undim');
     assert.deepEqual(f.calls().filter((c) => !c.includes(' -m')), []);
 });
 
-test('can-suspend allows a laptop on battery with nothing playing', () => {
-    const f = fixture({ supplies: laptopOnBattery });
+test('can-suspend allows a laptop on battery with nothing playing', t => {
+    const f = fixture(t, { supplies: laptopOnBattery });
     const result = f.run('can-suspend');
     assert.equal(result.status, 0, result.stderr);
     // The decision is the exit status; the script never suspends by itself.
     assert.ok(!f.calls().some((c) => c.startsWith('systemctl')), f.calls().join('\n'));
 });
 
-test('can-suspend refuses whenever the battery is not discharging', () => {
+test('can-suspend refuses whenever the battery is not discharging', t => {
     for (const status of ['Charging', 'Full', 'Not charging']) {
         // Arrange: on a charger the battery reports anything but Discharging.
         const supplies = structuredClone(laptopOnBattery);
         supplies.ADP1.online = 1;
         supplies.BAT0.status = status;
-        const f = fixture({ supplies });
+        const f = fixture(t, { supplies });
         // Act / Assert
         assert.equal(f.run('can-suspend').status, 1, status);
     }
 });
 
-test('can-suspend trusts a discharging battery over a stale USB-C online flag', () => {
+test('can-suspend trusts a discharging battery over a stale USB-C online flag', t => {
     // Arrange: the UCSI driver missed the unplug (2026-11-08) and still
     // reports the monitor's power as online, while the battery discharges.
     const supplies = structuredClone(laptopOnBattery);
     supplies['ucsi-1'].online = 1;
-    const f = fixture({ supplies });
+    const f = fixture(t, { supplies });
     // Act / Assert
     assert.equal(f.run('can-suspend').status, 0);
 });
 
-test('can-suspend refuses on a charger even if a full battery briefly reads Discharging', () => {
+test('can-suspend refuses on a charger even if a full battery briefly reads Discharging', t => {
     // Arrange: the ACPI adapter (which also reports USB-C power) is online.
     const supplies = structuredClone(laptopOnBattery);
     supplies.ADP1.online = 1;
-    const f = fixture({ supplies });
+    const f = fixture(t, { supplies });
     // Act / Assert
     assert.equal(f.run('can-suspend').status, 1);
 });
 
-test('can-suspend refuses while media plays, and always on a machine without a battery', () => {
-    const playing = fixture({ supplies: laptopOnBattery, playing: true });
+test('can-suspend refuses while media plays, and always on a machine without a battery', t => {
+    const playing = fixture(t, { supplies: laptopOnBattery, playing: true });
     assert.equal(playing.run('can-suspend').status, 1);
-    const desktop = fixture({ supplies: { ADP1: { type: 'Mains', online: 0 } } });
+    const desktop = fixture(t, { supplies: { ADP1: { type: 'Mains', online: 0 } } });
     assert.equal(desktop.run('can-suspend').status, 1);
 });
 
-test('an unknown command is a usage error', () => {
-    const f = fixture();
+test('an unknown command is a usage error', t => {
+    const f = fixture(t);
     assert.equal(f.run('bogus').status, 2);
 });
 
 // lock: hyprlock is a stub that exits with the next status listed in a file,
 // so a crash (139), a SIGTERM (143), an unlock (0) and a refusal (1) can be
 // played in order without a compositor.
-function lockFixture(statuses, { running = false } = {}) {
+function lockFixture(t, statuses, { running = false } = {}) {
     const root = fs.mkdtempSync(path.join(os.tmpdir(), 'initd-lock-'));
+    t.after(() => fs.rmSync(root, { recursive: true, force: true }));
     const bin = path.join(root, 'bin');
     const queue = path.join(root, 'statuses');
     const log = path.join(root, 'calls.log');
@@ -131,9 +133,9 @@ function lockFixture(statuses, { running = false } = {}) {
     return { root, env, run, launches };
 }
 
-test('lock restarts hyprlock after a crash or a kill, and stops at the unlock', { skip: noFlock }, () => {
+test('lock restarts hyprlock after a crash or a kill, and stops at the unlock', { skip: noFlock }, t => {
     // Arrange: segfault, then SIGTERM (a TTY pkill), then a normal unlock.
-    const f = lockFixture([139, 143, 0, 0]);
+    const f = lockFixture(t, [139, 143, 0, 0]);
     // Act
     const result = f.run();
     // Assert: three launches, every one without the fade-in, none after the unlock.
@@ -141,28 +143,28 @@ test('lock restarts hyprlock after a crash or a kill, and stops at the unlock', 
     assert.deepEqual(f.launches(), Array(3).fill('hyprlock --no-fade-in'));
 });
 
-test('lock does not retry an ordinary failure, such as another client holding the lock', { skip: noFlock }, () => {
-    const f = lockFixture([1, 0]);
+test('lock does not retry an ordinary failure, such as another client holding the lock', { skip: noFlock }, t => {
+    const f = lockFixture(t, [1, 0]);
     f.run();
     assert.equal(f.launches().length, 1);
 });
 
-test('lock gives up after five restarts of a client that keeps crashing', { skip: noFlock }, () => {
-    const f = lockFixture(Array(10).fill(134));
+test('lock gives up after five restarts of a client that keeps crashing', { skip: noFlock }, t => {
+    const f = lockFixture(t, Array(10).fill(134));
     f.run();
     assert.equal(f.launches().length, 6);
 });
 
-test('lock starts nothing while a hyprlock is already running', { skip: noFlock }, () => {
-    const f = lockFixture([0], { running: true });
+test('lock starts nothing while a hyprlock is already running', { skip: noFlock }, t => {
+    const f = lockFixture(t, [0], { running: true });
     f.run();
     assert.deepEqual(f.launches(), []);
 });
 
-test('lock runs one supervisor at a time', { skip: noFlock }, async () => {
+test('lock runs one supervisor at a time', { skip: noFlock }, async t => {
     // Arrange: the first client stays up until released, the way a real lock
     // screen does until the password is typed.
-    const f = lockFixture([0]);
+    const f = lockFixture(t, [0]);
     const release = path.join(f.root, 'release');
     fs.writeFileSync(path.join(f.root, 'bin/hyprlock'),
         `#!/bin/bash\necho "hyprlock $*" >> "${path.join(f.root, 'calls.log')}"\nwhile [ ! -e "${release}" ]; do sleep 0.05; done\n`, { mode: 0o755 });

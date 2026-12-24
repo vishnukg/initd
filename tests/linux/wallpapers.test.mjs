@@ -118,12 +118,12 @@ test('the old initd wallpaper link is replaced by a clone', t => {
     assert.equal(fs.existsSync(path.join(f.wallpapers, '.git')), true);
 });
 
-test('an existing clone is pulled, and an offline pull keeps what is there', t => {
+test('an existing clone is pulled in batch mode, and an offline pull keeps what is there', t => {
     // Arrange
     const f = fixture(t);
     fs.mkdirSync(path.join(f.wallpapers, '.git'), { recursive: true });
     fs.writeFileSync(path.join(f.wallpapers, 'wall.jpg'), 'pixels');
-    f.git('exit 0');
+    f.git('echo "ssh: $GIT_SSH_COMMAND" >> "$(dirname "$0")/../calls"\nexit 0');
 
     // Act
     const updated = f.run();
@@ -131,7 +131,10 @@ test('an existing clone is pulled, and an offline pull keeps what is there', t =
     // Assert
     assert.equal(updated.status, 0, updated.stderr);
     assert.match(updated.stdout, /Wallpapers up to date/);
-    assert.deepEqual(f.calls(), [`git -C ${f.wallpapers} pull --ff-only --quiet`]);
+    assert.deepEqual(f.calls(), [
+        `git -C ${f.wallpapers} pull --ff-only --quiet`,
+        'ssh: ssh -o BatchMode=yes -o ConnectTimeout=10',
+    ]);
 
     // Arrange
     f.git('exit 1');

@@ -19,24 +19,11 @@ source "${SHARED_DIR}/lib/logging.sh"
 # shellcheck disable=SC1091
 source "${SHARED_DIR}/lib/profile.sh"
 # shellcheck disable=SC1091
+source "${SHARED_DIR}/lib/bootstrap.sh"
+# shellcheck disable=SC1091
 source "${MACOS_DIR}/brewfile.sh"
 
 brewfile_tmp=""
-
-# node comes only from mise, and `mise exec` installs it on demand for the steps
-# that run before `mise install`. Name the tool: once ~/.config/mise is linked, a
-# bare `mise exec --` installs every missing tool in the global config first, so
-# the first node step would silently become the whole toolchain install.
-run_node() {
-  mise -C "${ROOT_DIR}" exec node@lts -- node "$@"
-}
-
-ensure_user_context() {
-  if [[ "${EUID}" == "0" ]]; then
-    log_error "Do not run bootstrap with sudo. It manages files and login shell settings for your normal user."
-    exit 1
-  fi
-}
 
 ensure_supported_platform() {
   if [[ "$(uname -s)" != Darwin || "$(uname -m)" != arm64 ]]; then
@@ -80,7 +67,7 @@ ensure_homebrew() {
     exit 1
   fi
 
-  eval "$(/opt/homebrew/bin/brew shellenv)"
+  eval "$(/opt/homebrew/bin/brew shellenv bash)"
 }
 
 ensure_fish() {
@@ -90,13 +77,7 @@ ensure_fish() {
   fish_path="$(command -v fish)"
   local account_name="${USER:-$(id -un)}"
 
-  if ! grep -qxF "${fish_path}" /etc/shells; then
-    log "Adding ${fish_path} to /etc/shells."
-    printf '%s\n' "${fish_path}" | sudo tee -a /etc/shells > /dev/null \
-      || { log_error "Failed to add fish to /etc/shells — check sudo access."; exit 1; }
-  else
-    log_success "fish already in /etc/shells."
-  fi
+  ensure_fish_in_shells "${fish_path}"
 
   # Read the saved login shell instead of $SHELL — $SHELL stays stale until the
   # user opens a new terminal, which would re-prompt for sudo on repeated runs.
@@ -111,35 +92,7 @@ ensure_fish() {
     log_success "fish is already the default shell."
   fi
 
-  # stdin is /dev/null because fisher reads plugin names from any non-tty stdin
-  # and waits for EOF: a piped or scripted bootstrap would hang here forever.
-  log "Syncing fisher plugins..."
-  GITHUB_TOKEN="$(gh auth token --hostname github.com 2>/dev/null || true)" fish -c "
-    if not functions -q fisher
-      curl -fsSL --max-time 30 https://raw.githubusercontent.com/jorgebucaran/fisher/main/functions/fisher.fish | source
-      fisher install jorgebucaran/fisher
-    end
-    fisher update
-  " </dev/null \
-    || log_warn "fisher plugin sync failed (offline?); re-run bootstrap or 'fisher update' later."
-}
-
-ensure_gh_auth() {
-  require_command gh "after brew bundle"
-
-  if gh auth token >/dev/null 2>&1; then
-    log_success "gh auth check done."
-    return
-  fi
-
-  if [[ ! -t 0 ]]; then
-    log_warn "gh CLI is not authenticated, and bootstrap is not running interactively."
-    log_info "Run gh auth login later, then re-run bootstrap.sh."
-    return
-  fi
-
-  log "Authenticating gh CLI..."
-  gh auth login || log_warn "gh auth login did not complete; continuing without it (private fonts and GitHub-hosted tools may be skipped)."
+  sync_fisher_plugins
 }
 
 # Two settings the docker formula needs that Docker Desktop used to provide:
@@ -202,8 +155,14 @@ ensure_1password_agent_link() {
     return
   fi
 
-  mkdir -p -m 700 "${HOME}/.1password"
-  ln -sfn "${target}" "${link}"
+  if [[ -e "${link}" || -L "${link}" ]]; then
+    log_warn "Leaving existing ${link} untouched (does not point at 1Password's Group Container socket)."
+    return
+  fi
+
+  mkdir -p "${HOME}/.1password"
+  chmod 700 "${HOME}/.1password"
+  ln -s "${target}" "${link}"
   log_success "Linked 1Password's SSH agent socket to ${link}."
 }
 
@@ -284,33 +243,12 @@ ensure_tmux_terminfo() {
   fi
 }
 
-setup_git_profile() {
-  local local_gitconfig="${SHARED_DIR}/configs/git/local.gitconfig"
-  local existing_email
-  existing_email="$(GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1 \
-    git config --file "${local_gitconfig}" user.email 2>/dev/null || true)"
-
-  if [[ -n "${existing_email}" ]]; then
-    log_success "Git identity already configured (email: ${existing_email})."
-    return
-  fi
-
-  if [[ ! -t 0 ]]; then
-    log_warn "Git identity needs setup, but bootstrap is not running interactively."
-    log_info "Run node shared/lib/git-profile.mjs personal or work later."
-    return
-  fi
-
-  log "Setting up Git identity..."
-  run_node "${SHARED_DIR}/lib/git-profile.mjs"
-}
-
 run_update() {
   # Every bootstrap ends with a full upgrade (OS packages, mise tools; see
   # macos/update.sh): bootstrap itself only installs what is missing. Not
   # fatal, so a failed upgrade still leaves a set-up machine.
   log "Running macos/update.sh..."
-  "${ROOT_DIR}/macos/update.sh" || log_warn "macos/update.sh failed; re-run it on its own."
+  "${ROOT_DIR}/macos/update.sh" --from-bootstrap || log_warn "macos/update.sh failed; re-run it on its own."
 }
 
 main() {
@@ -362,20 +300,8 @@ main() {
   # After linking: it keys off the ~/.ssh/config link, so personal machines only.
   "${SHARED_DIR}/lib/ssh-keys.sh"
 
-  log "Trusting shared mise config."
-  mise -C "${ROOT_DIR}" trust "${SHARED_DIR}/configs/mise/.config/mise/config.toml"
-
-  log "Installing shared runtimes and LSP tooling with mise..."
-  # Not fatal: one tool failing to download (or GitHub rate-limiting a run
-  # without gh auth) must not skip the local steps after it. Re-run to finish.
-  mise -C "${ROOT_DIR}" install --yes \
-    || log_warn "mise install did not finish; re-run 'mise install' (after gh auth login if GitHub rate-limited it)."
-
-  log "Configuring Claude Code's statusLine hook for the tmux usage pill..."
-  run_node "${SHARED_DIR}/lib/claude-statusline.mjs"
-
-  log "Configuring the Antigravity CLI statusLine hook for the tmux usage pill..."
-  run_node "${SHARED_DIR}/lib/agy-statusline.mjs"
+  ensure_mise_tools
+  configure_agent_statuslines
 
   log "Installing licensed fonts into ~/Library/Fonts..."
   ensure_local_fonts

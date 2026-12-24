@@ -105,6 +105,22 @@ for (const { name, args = ['tool'], result, expectedError } of [
     });
 }
 
+test('brewinstall disables Homebrew auto-update during lookup probes', t => {
+    // Arrange
+    const f = fixture(t);
+    const infoEnvs = [];
+    const run = (command, args, options) => {
+        if (args[0] === 'info') infoEnvs.push(options?.env?.HOMEBREW_NO_AUTO_UPDATE);
+        return { status: args.includes('--cask') ? 1 : 0 };
+    };
+
+    // Act
+    main(['tool'], { ...f, run });
+
+    // Assert
+    assert.deepEqual(infoEnvs, ['1', '1']);
+});
+
 test('brewinstall reports install failure and retains the entry for a retry', t => {
     // Arrange
     const f = fixture(t);

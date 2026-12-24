@@ -60,6 +60,7 @@ export function main(args, { file = defaultBrewfile, run = spawnSync, log = cons
     const info = type => {
         const result = run('brew', ['info', type === 'brew' ? '--formula' : '--cask', name], {
             stdio: 'ignore', timeout: 60000, killSignal: 'SIGKILL',
+            env: { ...process.env, HOMEBREW_NO_AUTO_UPDATE: '1' },
         });
         if (result.error) throw result.error;
         if (result.signal) throw new Error(`brew info terminated by ${result.signal}`);

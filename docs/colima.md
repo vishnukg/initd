@@ -53,7 +53,7 @@ mount driver. Rosetta is also enabled for amd64 emulation. No flags needed.
 
 - Managed file: `shared/configs/colima/.colima/_templates/default.yaml`
 - Linked to: `~/.colima/_templates/default.yaml` (via `MANAGED_LINKS` in
-  `shared/managed-links.sh`, same mechanism as the nvim/git/fish configs)
+  `macos/managed-links.sh`, same mechanism as the nvim/git/fish configs)
 
 Edit the repo file and re-run `colima start` on any profile that doesn't
 exist yet to pick up changes — the template only applies at profile

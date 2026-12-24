@@ -76,6 +76,24 @@ test('two installed SDKs keep both their runtimes', t => {
     assert.deepEqual(present(root, 'sdk-manifests'), ['10.0.100', '8.0.100']);
 });
 
+test('two SDKs sharing one runtime still prune older unused runtimes', t => {
+    // Arrange: two feature/patch SDKs sharing runtime 10.0.0 must not trip the
+    // unreadable-runtime safety bail-out.
+    const root = dotnetRoot(t, {
+        sdks: { '10.0.100': '10.0.0', '10.0.101': '10.0.0' },
+        runtimes: ['8.0.33', '10.0.0'],
+        bands: ['8.0.100', '10.0.100'],
+    });
+
+    // Act
+    const removed = pruneDotnetRoot(root);
+
+    // Assert
+    assert.equal(removed.length, versionedDirectories.length + 1);
+    for (const directory of versionedDirectories) assert.deepEqual(present(root, directory), ['10.0.0'], directory);
+    assert.deepEqual(present(root, 'sdk-manifests'), ['10.0.100']);
+});
+
 test('always keeps the newest version in a directory, even one no SDK names', t => {
     // Arrange: the SDK names a runtime that is not on disk (a layout misread).
     const root = dotnetRoot(t, { sdks: { '10.0.403': '10.0.99' }, runtimes: ['10.0.13', '10.0.14'] });
