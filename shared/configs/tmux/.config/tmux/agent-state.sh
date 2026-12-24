@@ -31,31 +31,33 @@ rgb() {
     printf '%d;%d;%d' "0x${1:1:2}" "0x${1:3:2}" "0x${1:5:2}" 2>/dev/null
 }
 
-# True when you are looking at the pane right now: it is the active pane of its
-# session's active window, and a client showing that session has terminal focus
-# (tmux tracks it with focus-events on).
-seen() {
-    local where
-    where=$(tmux display-message -p -t "$TMUX_PANE" '#{&&:#{pane_active},#{window_active}} #{session_id}' 2>/dev/null)
-    [ "${where%% *}" = 1 ] || return 1
-    tmux list-clients -F '#{session_id} #{client_flags}' 2>/dev/null |
-        grep -q "^${where#* } .*focused"
+# True when a client showing the given session has terminal focus (tmux tracks
+# it with focus-events on).
+session_focused() {
+    tmux list-clients -t "$1" -F '#{client_flags}' 2>/dev/null | grep -q 'focused'
 }
-
-# "done" means finished and not yet looked at. An agent that finishes in front
-# of you has been looked at, so it goes straight to idle; one that finishes
-# elsewhere keeps its check until the pane-focus-in hook in tmux.conf sees you
-# arrive. (Plain if, not ;;& - hooks run macOS's bash 3.2.)
-if [ "${1:-}" = done ] && [ -n "${TMUX_PANE:-}" ] && seen; then
-    set -- clear
-fi
 
 case "${1:-}" in
     working|blocked|done)
         [ -n "${TMUX_PANE:-}" ] || exit 0
-        # PostToolUse fires on every tool call; only a real transition moves
-        # @agent-since, so "blocked for 5m" means five minutes.
-        current=$(tmux display-message -p -t "$TMUX_PANE" '#{@agent-state}' 2>/dev/null)
+        if [ "$1" = done ]; then
+            read -r active session current <<< "$(tmux display-message -p -t "$TMUX_PANE" \
+                '#{&&:#{pane_active},#{window_active}} #{session_id} #{@agent-state}' 2>/dev/null)"
+            # "done" means finished and not yet looked at. An agent that finishes
+            # in front of you has been looked at, so it goes straight to idle; one
+            # that finishes elsewhere keeps its check until the pane-focus-in hook
+            # in tmux.conf sees you arrive.
+            if [ "$active" = 1 ] && [ -n "$session" ] && session_focused "$session"; then
+                [ -z "$current" ] && exit 0
+                tmux set-option -pu -t "$TMUX_PANE" @agent-state \; \
+                    set-option -pu -t "$TMUX_PANE" @agent-since >/dev/null 2>&1
+                exit 0
+            fi
+        else
+            # PostToolUse fires on every tool call; only a real transition moves
+            # @agent-since, so "blocked for 5m" means five minutes.
+            current=$(tmux display-message -p -t "$TMUX_PANE" '#{@agent-state}' 2>/dev/null)
+        fi
         [ "$current" = "$1" ] && exit 0
         tmux set-option -p -t "$TMUX_PANE" @agent-state "$1" \; \
             set-option -p -t "$TMUX_PANE" @agent-since "$(date +%s)" >/dev/null 2>&1

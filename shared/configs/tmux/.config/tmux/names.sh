@@ -39,12 +39,20 @@ queue() {
 used=()
 ids=()
 current=()
+taken=()
+numbered=()
 tab=$'\t'
-while IFS=$tab read -r id emoji; do
-    ids+=("$id")
-    current+=("$emoji")
-    in_list "$emoji" "${emojis[@]}" && used+=("$emoji")
-done < <(tmux list-windows -a -F "#{window_id}${tab}#{@emoji}")
+while IFS=$tab read -r kind id value; do
+    if [ "$kind" = w ]; then
+        ids+=("$id")
+        current+=("$value")
+        in_list "$value" "${emojis[@]}" && used+=("$value")
+    elif [ "$kind" = s ]; then
+        taken+=("$value")
+        case $value in ''|*[!0-9]*) ;; *) numbered+=("$id") ;; esac
+    fi
+done < <(tmux list-windows -a -F "w${tab}#{window_id}${tab}#{@emoji}" \; \
+    list-sessions -F "s${tab}#{session_id}${tab}#{session_name}")
 
 i=0
 while [ $i -lt ${#ids[@]} ]; do
@@ -60,13 +68,6 @@ while [ $i -lt ${#ids[@]} ]; do
     fi
     i=$((i + 1))
 done
-
-taken=()
-numbered=()
-while IFS=$tab read -r id name; do
-    taken+=("$name")
-    case $name in ''|*[!0-9]*) ;; *) numbered+=("$id") ;; esac
-done < <(tmux list-sessions -F "#{session_id}${tab}#{session_name}")
 
 for id in "${numbered[@]}"; do
     free=

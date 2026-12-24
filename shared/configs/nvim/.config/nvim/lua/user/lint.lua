@@ -37,14 +37,27 @@ eslint.parser = function(output, buf, cwd)
 	return vim.tbl_filter(function(d) return not vim.startswith(d.message, "Parsing error") end, found)
 end
 
+-- Cache project-config lookups per (linter, directory); cleared on save so a
+-- newly added or removed config file takes effect without restarting.
+local config_cache = {}
 local function configured(name, path)
 	local patterns = config_files[name]
-	return not patterns or vim.fs.root(path, function(file)
+	if not patterns then return true end
+	local key = name .. "\0" .. vim.fs.dirname(path)
+	local cached = config_cache[key]
+	if cached ~= nil then return cached end
+	local found = vim.fs.root(path, function(file)
 		return vim.iter(patterns):any(function(pattern) return file:find(pattern) ~= nil end)
 	end) ~= nil
+	config_cache[key] = found
+	return found
 end
 
 local function run(buf, saved)
+	if saved then config_cache = {} end
+	local linters = lint.linters_by_ft[vim.bo[buf].filetype]
+	if not linters then return end
+
 	local path = vim.api.nvim_buf_get_name(buf)
 	if path == "" or vim.bo[buf].buftype ~= "" or vendored(path) then return end
 
@@ -55,19 +68,23 @@ local function run(buf, saved)
 
 	local names = vim.tbl_filter(function(name)
 		return (saved or not save_only[name]) and configured(name, path)
-	end, lint.linters_by_ft[vim.bo[buf].filetype] or {})
+	end, linters)
 	if #names > 0 then lint.try_lint(names) end
 end
 
 -- Editing a line removes its linter messages straight away; the next run puts
 -- back any that still apply.
 local function forget_edited_line(buf)
-	local row = vim.fn.line(".") - 1
-	for _, name in ipairs(lint.linters_by_ft[vim.bo[buf].filetype] or {}) do
+	local linters = lint.linters_by_ft[vim.bo[buf].filetype]
+	if not linters then return end
+	local row = vim.api.nvim_win_get_cursor(0)[1] - 1
+	for _, name in ipairs(linters) do
 		local ns = lint.get_namespace(name)
 		local all = vim.diagnostic.get(buf, { namespace = ns })
-		local rest = vim.tbl_filter(function(d) return row < d.lnum or row > (d.end_lnum or d.lnum) end, all)
-		if #rest < #all then vim.diagnostic.set(ns, buf, rest) end
+		if #all > 0 then
+			local rest = vim.tbl_filter(function(d) return row < d.lnum or row > (d.end_lnum or d.lnum) end, all)
+			if #rest < #all then vim.diagnostic.set(ns, buf, rest) end
+		end
 	end
 end
 

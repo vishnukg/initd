@@ -45,7 +45,7 @@ require("lazy").setup({
 				group = vim.api.nvim_create_augroup("NvimTreeDirectoryLoad", { clear = true }),
 				nested = true,
 				callback = function(args)
-					if vim.fn.isdirectory(args.file) ~= 1 then return end
+					if args.file == "" or vim.fn.isdirectory(args.file) ~= 1 then return end
 					vim.api.nvim_del_autocmd(args.id)
 					require("nvim-tree.api").tree.open({ path = args.file })
 				end,

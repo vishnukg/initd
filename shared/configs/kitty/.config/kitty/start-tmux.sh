@@ -11,7 +11,8 @@ done
 export PATH
 
 turned_off() {
-    [ "${INITD_TMUX_AUTO_ATTACH:-1}" = 0 ] ||
+    [ "${INITD_TMUX_AUTO_ATTACH:-1}" = 0 ] && return 0
+    [ -f "$HOME/.config/fish/local.env.fish" ] &&
         grep -Eq '^[[:space:]]*set[[:space:]].*INITD_TMUX_AUTO_ATTACH[[:space:]]+0([[:space:]#]|$)' \
             "$HOME/.config/fish/local.env.fish" 2>/dev/null
 }

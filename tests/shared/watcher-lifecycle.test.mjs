@@ -14,12 +14,15 @@ const helper = fileURLToPath(new URL('../../shared/configs/tmux/.config/tmux/tmu
 // directory, so these never touch a running watcher's file.
 function lockStore(initial = null) {
     let value = initial;
+    let creates = 0;
     return {
         get value() { return value; },
+        get creates() { return creates; },
         io: (pid, alive = () => true) => ({
             pid,
             alive,
             create: next => {
+                creates += 1;
                 if (value !== null) throw Object.assign(new Error('EEXIST'), { code: 'EEXIST' });
                 value = next;
             },
@@ -65,6 +68,7 @@ test('exactly one watcher holds the lock while its holder stays alive', () => {
     // Assert
     assert.equal(reclaimByHolder, true);
     assert.equal(store.value, '11\n1000\n');
+    assert.equal(store.creates, 1, 'steady-state ticks should read without attempting create');
 });
 
 test('the lock passes on when its holder dies but never during slow live work', () => {

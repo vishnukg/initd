@@ -1,11 +1,10 @@
 [settings]
-experimental              = true            # required for dotnet: backend (roslyn-language-server, csharpier)
 github.credential_command = "gh auth token --hostname github.com" # use gh CLI for github.com auth (never send a GHE token)
 minimum_release_age       = "8h"            # wait eight hours before accepting new releases
 # Install pipx: tools with uv instead of pipx. uv builds their venvs against
 # its own managed pythons (~/.local/share/uv), which mise upgrades never
 # delete — so python patch bumps can't orphan the yamllint venv again.
-pipx.uvx                  = true
+pypi.uvx                  = true
 # Install npm: tools with plain npm instead of mise's embedded aube. aube's
 # dependency checks failed on the work machine's registry; npm honours
 # ~/.npmrc fully and mise still passes --before (minimum_release_age) and
@@ -15,10 +14,12 @@ npm.package_manager       = "npm"
 # the default 7d. Linux-only in effect: macOS installs mise from Homebrew,
 # whose build has no self_update (which is why macos/update.sh runs only
 # `mise upgrade` while linux/update.sh also runs `mise self-update`).
-auto_update                = true
-auto_update_check_duration = "1d"
+self_update.auto           = true
+self_update.check_duration = "1d"
 # Cache resolved tool/env evaluation across hook-env runs (auto-invalidated on
 # config or tool changes), trimming interactive Fish startup and cd latency.
+# Keep `experimental` off: dotnet: no longer requires it, and enabling it turns
+# on experimental hook-env completion generation (~13 ms on startup and cd).
 env_cache                  = true
 
 [env]
@@ -30,7 +31,7 @@ UV_MANAGED_PYTHON = "1"
 
 [tools]
 # ── runtimes ───────────────────────────────────────────────────────────
-uv        = "latest"              # required for pipx: backend with pipx.uvx (yamllint)
+uv        = "latest"              # required for pipx: backend with pypi.uvx (yamllint)
 dotnet    = "lts"                 # newest .NET LTS from Microsoft's release-type tags: 10 now, 12 in Nov 2027 (bare "latest" would take .NET 11, an STS)
 go        = "latest"
 node      = "lts"

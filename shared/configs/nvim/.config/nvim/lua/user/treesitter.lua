@@ -1,12 +1,13 @@
 -- These only appear inside other languages, so no FileType event installs them.
--- Deferred to VeryLazy so startup does not dlopen four parser libraries up front.
+-- Check runtimepath instead of vim.treesitter.language.add(), which dlopens all
+-- four parser libraries on every launch even for unrelated filetypes.
 vim.api.nvim_create_autocmd("User", {
 	group = vim.api.nvim_create_augroup("TreesitterEnsureInjected", { clear = true }),
 	pattern = "VeryLazy",
 	once = true,
 	callback = function()
 		local missing = vim.tbl_filter(
-			function(lang) return not vim.treesitter.language.add(lang) end,
+			function(lang) return #vim.api.nvim_get_runtime_file("parser/" .. lang .. ".*", false) == 0 end,
 			{ "markdown_inline", "luadoc", "jsdoc", "regex" }
 		)
 		if #missing > 0 then require("nvim-treesitter").install(missing) end
@@ -22,7 +23,11 @@ local function attach(buf, language, retried)
 	if not vim.api.nvim_buf_is_loaded(buf) then return end
 
 	local stat = vim.uv.fs_stat(vim.api.nvim_buf_get_name(buf))
-	if stat and stat.size > max_filesize then return end
+	if stat and stat.size > max_filesize then
+		-- Neovim 0.13's built-in ftplugins (lua, markdown) start treesitter synchronously.
+		vim.treesitter.stop(buf)
+		return
+	end
 
 	if not vim.treesitter.language.add(language) then
 		local treesitter = require("nvim-treesitter")

@@ -124,19 +124,23 @@ function claimWatcherLock(now = Date.now(), io = {}) {
     const alive = io.alive || isAlive;
     const me = io.pid || process.pid;
     const stamp = `${me}\n${now}\n`;
+    // Fast path: inspect an existing lock before attempting atomic creation, so
+    // the steady-state owner and followers avoid mkdir + EEXIST on every tick.
+    let existing = null;
+    try { existing = read(); } catch { /* missing or unreadable: fall through to create */ }
+    if (existing !== null) {
+        const [holder, created] = existing.split('\n');
+        if (Number(holder) === me) return true;
+        // Both fields are checked for shape rather than run through Number(), which
+        // turns a truncated or half-written file into a plausible-looking 0 instead
+        // of rejecting it. An unreadable lock must not block the work forever.
+        const owned = /^\d+$/.test(holder || '') && /^\d+$/.test(created || '')
+            && alive(Number(holder));
+        if (owned) return false;
+        try { remove(); } catch { /* a peer reclaimed it first */ }
+    }
     // wx: whoever creates the file wins, so two watchers starting together
     // cannot both believe they own it.
-    try { create(stamp); return true; } catch { /* someone holds it */ }
-    let holder, created;
-    try { [holder, created] = read().split('\n'); } catch { return false; }
-    if (Number(holder) === me) return true;
-    // Both fields are checked for shape rather than run through Number(), which
-    // turns a truncated or half-written file into a plausible-looking 0 instead
-    // of rejecting it. An unreadable lock must not block the work forever.
-    const owned = /^\d+$/.test(holder || '') && /^\d+$/.test(created || '')
-        && alive(Number(holder));
-    if (owned) return false;
-    try { remove(); } catch { /* a peer reclaimed it first */ }
     try { create(stamp); return true; } catch { return false; }
 }
 function releaseWatcherLock(io = {}) {
