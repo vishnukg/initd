@@ -823,6 +823,40 @@ main --from-bootstrap
     assert.ok(fb.calls().includes(`mise -C ${root.replace(/\/$/, '')} exec node@lts -- node ${fbShared}/lib/dotnet-prune.mjs`));
 });
 
+for (const { name, claude, warns } of [
+    { name: 'runs the upgraded Claude Code once, so its first launch is not the one macOS scans', claude: '', warns: false },
+    { name: 'survives a Claude Code that will not run', claude: 'exit 1', warns: true },
+    { name: 'survives a missing Claude Code', claude: null, warns: true },
+]) {
+    test(`update.sh ${name}`, t => {
+        // Arrange: claude is outside PATH, as it is in a shell without mise.
+        const f = fixture(t);
+        const shared = path.join(f.home, 'shared');
+        const installed = path.join(f.home, 'installed');
+        fs.mkdirSync(shared);
+        f.stub('brew');
+        f.stub('mise', `[[ "$3 $4" != 'which claude' ]] || ${claude === null ? 'exit 1' : `echo '${installed}/claude'`}`);
+        if (claude !== null) f.stub('claude', claude, installed);
+
+        // Act
+        const result = f.run(`
+source "${path.join(root, 'macos/update.sh')}"
+SHARED_DIR="${shared}"
+ensure_homebrew_env() { :; }
+main --from-bootstrap
+`);
+
+        // Assert
+        assert.equal(result.status, 0, result.stderr);
+        const calls = f.calls();
+        const upgraded = calls.findIndex(call => call.endsWith('upgrade --yes'));
+        assert.ok(upgraded >= 0);
+        assert.equal(calls.indexOf('claude --version') > upgraded, claude !== null);
+        assert.equal(/Could not run Claude Code/.test(result.stdout + result.stderr), warns);
+        assert.match(result.stdout, /Machine update complete/);
+    });
+}
+
 for (const personal of [true, false]) {
     test(`${personal ? 'a personal Mac gets' : 'a work Mac does not get'} the 1Password agent socket link`, t => {
         // Arrange: personal is whatever made link.sh link ~/.ssh/config to the

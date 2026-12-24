@@ -27,10 +27,33 @@ const COMMAND_TIMEOUT_MS = Number(process.env.INITD_COMMAND_TIMEOUT_MS) || 3000;
 const sourceVersion = () => [filename, fileURLToPath(new URL('./status-renderer.mjs', import.meta.url))]
     .map(file => fs.statSync(file).mtimeMs).join(':');
 const loadedVersion = sourceVersion();
+// The full path of a command. On macOS, Node starts a bare name by trying to
+// spawn it in each PATH directory in turn, and every miss costs a process ID
+// and work in syspolicyd. mise puts ~46 directories ahead of Homebrew's, so the
+// watcher's one `tmux` a second used 49. A known path is checked again on each
+// call, so a command that moves is found again.
+const commandPaths = new Map();
+function isExecutable(file) {
+    try {
+        fs.accessSync(file, fs.constants.X_OK);
+        return fs.statSync(file).isFile();
+    } catch {
+        return false;
+    }
+}
+function commandPath(command, searchPath = process.env.PATH || '') {
+    const known = commandPaths.get(command);
+    if (known && isExecutable(known)) return known;
+    const found = searchPath.split(path.delimiter).filter(Boolean)
+        .map(directory => path.join(directory, command)).find(isExecutable);
+    if (!found) return command; // let the spawn report it
+    commandPaths.set(command, found);
+    return found;
+}
 function run(command, args) {
     // A fixed locale, so the output always parses the same way.
     try {
-        return execFileSync(command, args, {
+        return execFileSync(commandPath(command), args, {
             encoding: 'utf8', env: { ...process.env, LC_ALL: 'C' },
             timeout: COMMAND_TIMEOUT_MS, killSignal: 'SIGKILL', maxBuffer: 8 * 1024 * 1024,
             stdio: ['ignore', 'pipe', 'ignore'],
@@ -40,7 +63,7 @@ function run(command, args) {
     }
 }
 function runAsync(command, args, checked = false) {
-    return new Promise((resolve, reject) => execFile(command, args, {
+    return new Promise((resolve, reject) => execFile(commandPath(command), args, {
         encoding: 'utf8', env: { ...process.env, LC_ALL: 'C' },
         timeout: COMMAND_TIMEOUT_MS, killSignal: 'SIGKILL', maxBuffer: 8 * 1024 * 1024,
     }, (error, stdout) => {
@@ -285,7 +308,7 @@ async function main() {
 }
 export {
     processes, hookAgent, readAncestors, hook, createStatusPublisher,
-    claimWatcherLock, releaseWatcherLock, watcherLockPath, createWatcherAlive,
+    claimWatcherLock, releaseWatcherLock, watcherLockPath, createWatcherAlive, commandPath,
 };
 let invokedDirectly = false;
 try { invokedDirectly = Boolean(process.argv[1]) && fs.realpathSync(process.argv[1]) === filename; } catch {}

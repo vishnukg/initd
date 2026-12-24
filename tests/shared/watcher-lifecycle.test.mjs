@@ -5,7 +5,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { spawn, spawnSync, execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
-import { claimWatcherLock, releaseWatcherLock, watcherLockPath, createWatcherAlive } from '../../shared/configs/tmux/.config/tmux/tmux.mjs';
+import { claimWatcherLock, releaseWatcherLock, watcherLockPath, createWatcherAlive, commandPath } from '../../shared/configs/tmux/.config/tmux/tmux.mjs';
 
 const noTmux = spawnSync('tmux', ['-V']).status !== 0 && 'tmux is not installed';
 const helper = fileURLToPath(new URL('../../shared/configs/tmux/.config/tmux/tmux.mjs', import.meta.url));
@@ -124,6 +124,32 @@ test('createWatcherAlive rejects reused PIDs from unrelated processes and caches
     // After 30 s it re-checks.
     assert.equal(alive(52161, 32000), true);
     assert.equal(psCalls, afterVerify + 1);
+});
+
+test('commandPath finds the first runnable match on PATH, and finds it again after a move', t => {
+    // Arrange: a directory and a plain file of that name are not the command.
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'initd-path-'));
+    t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+    const [empty, folder, plain, first, second] = ['empty', 'folder', 'plain', 'first', 'second'].map(name => {
+        fs.mkdirSync(path.join(dir, name));
+        return path.join(dir, name);
+    });
+    const name = 'initd-fake-command';
+    fs.mkdirSync(path.join(folder, name));
+    fs.writeFileSync(path.join(plain, name), '', { mode: 0o644 });
+    for (const bin of [first, second]) fs.writeFileSync(path.join(bin, name), '', { mode: 0o755 });
+    const searchPath = ['', empty, folder, plain, first, second].join(path.delimiter);
+
+    // Act
+    const found = commandPath(name, searchPath);
+    fs.rmSync(path.join(first, name));
+    const afterMove = commandPath(name, searchPath);
+    const missing = commandPath('initd-no-such-command', searchPath);
+
+    // Assert
+    assert.equal(found, path.join(first, name));
+    assert.equal(afterMove, path.join(second, name));
+    assert.equal(missing, 'initd-no-such-command', 'the spawn reports a missing command');
 });
 
 test('an unreadable lock is reclaimed rather than blocking the watcher forever', () => {

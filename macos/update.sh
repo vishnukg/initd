@@ -27,6 +27,7 @@ Runs:
   node shared/lib/dotnet-prune.mjs   (removes .NET runtimes no SDK uses)
   node shared/lib/claude-statusline.mjs & agy-statusline.mjs
   fisher update (when fish and fisher are installed)
+  claude --version (so macOS scans a new Claude Code now, not at its first launch)
   brew bundle cleanup (report only — lists installs the Brewfile doesn't own)
 
 Options:
@@ -42,6 +43,18 @@ ensure_homebrew_env() {
   fi
 
   eval "$(/opt/homebrew/bin/brew shellenv bash)"
+}
+
+# macOS scans a new binary the first time it runs, which held the first Claude
+# launch after an upgrade for about 4 s. Running it here moves that wait into the
+# update. `mise which`, not `mise exec claude-code@latest`: exec can resolve
+# "latest" to a different version than the upgrade did, and installs it.
+prescan_claude() {
+  local claude_bin
+  log "Running Claude Code once so macOS scans it now..."
+  if ! claude_bin="$(mise -C "${ROOT_DIR}" which claude)" || ! "${claude_bin}" --version; then
+    log_warn "Could not run Claude Code; its next launch may be slow while macOS scans it."
+  fi
 }
 
 main() {
@@ -87,6 +100,8 @@ main() {
   else
     update_shared_tools macos
   fi
+
+  prescan_claude
 
   # Report only: surfaces packages installed outside the Brewfile so the machine
   # and the curated list don't silently drift. Apply with `--force` by hand.
