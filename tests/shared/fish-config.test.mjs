@@ -49,11 +49,15 @@ test('Fish config parses and noninteractive shells load only environment overrid
     const syntaxOutput = execFileSync(fish, ['-n', source], { encoding: 'utf8' });
     const noninteractive = shell.run('echo $INITD_TEST_WORK; set -q INITD_TEST_INTERACTIVE; and echo bad; true', false);
     const interactive = shell.run('echo $INITD_TEST_WORK $INITD_TEST_INTERACTIVE');
+    const claudeDefault = shell.run('echo $CLAUDE_CODE_NO_FLICKER', false, { CLAUDE_CODE_NO_FLICKER: undefined });
+    const claudeOverride = shell.run('echo $CLAUDE_CODE_NO_FLICKER', false, { CLAUDE_CODE_NO_FLICKER: '0' });
 
     // Assert
     assert.equal(syntaxOutput, '');
     assert.equal(noninteractive, 'work');
     assert.equal(interactive, 'work yes');
+    assert.equal(claudeDefault, '1');
+    assert.equal(claudeOverride, '0');
 });
 test('tool init is fresh, rejects failed output, and activates mise at startup', { skip: noFish }, t => {
     // Arrange

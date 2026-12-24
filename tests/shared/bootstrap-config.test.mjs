@@ -299,6 +299,16 @@ test('agent-state hooks are merged beside the user\'s own hooks', t => {
     assert.equal(hooks.PreCompact, undefined);
     assert.deepEqual(agentState(hooks.UserPromptSubmit), ['~/.config/tmux/agent-state.sh working']);
     assert.deepEqual(agentState(hooks.SessionEnd), ['~/.config/tmux/agent-state.sh clear']);
+    // Fire-and-forget state updates run async so PostToolUse never blocks a turn;
+    // PreToolUse (human prompt) and SessionEnd (exit cleanup) stay synchronous.
+    const ours = event => hooks[event].flatMap(group => group.hooks)
+        .filter(hook => hook.command.startsWith('~/.config/tmux/agent-state.sh '));
+    for (const event of ['SessionStart', 'UserPromptSubmit', 'PostToolUse', 'PostToolUseFailure', 'Notification', 'Stop', 'StopFailure']) {
+        assert.ok(ours(event).every(hook => hook.async === true), `${event} hooks should run async`);
+    }
+    for (const event of ['PreToolUse', 'SessionEnd']) {
+        assert.ok(ours(event).every(hook => hook.async === undefined), `${event} hooks should stay sync`);
+    }
     // Not on compact: auto-compaction can land mid-turn.
     assert.equal(hooks.SessionStart.at(-1).matcher, 'startup|resume|clear');
     assert.deepEqual(hooks.Notification.map(group => group.matcher), [

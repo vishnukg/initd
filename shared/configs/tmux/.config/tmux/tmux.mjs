@@ -14,6 +14,10 @@ const AGENTS = {
     claude: { value: claudeValue, keys: ['model', 'rate_limits'] },
     agy: { value: agyValue, keys: ['model', 'quota'] },
 };
+// When `agy` runs through a symlink to `antigravity`, tmux's
+// #{pane_current_command} reports the target binary rather than argv[0].
+const AGENT_ALIASES = { antigravity: 'agy' };
+const normalizeAgent = name => AGENT_ALIASES[name] || name;
 
 const filename = fileURLToPath(import.meta.url);
 const cacheDir = path.join(process.env.HOME, '.cache/initd-tmux');
@@ -47,6 +51,22 @@ function runAsync(command, args, checked = false) {
 function isAlive(pid) {
     try { process.kill(pid, 0); return true; } catch (error) { return error.code === 'EPERM'; }
 }
+// A stale lock left across a reboot or crash can collide with an unrelated
+// process after PID reuse (e.g. a system daemon reusing the old PID). Reject
+// other users' processes (EPERM) and confirm the command line names this
+// watcher, caching a verified owner for 30 s so followers avoid per-tick `ps`.
+function createWatcherAlive({ probe = pid => process.kill(pid, 0), runCommand = run } = {}) {
+    let verified = null;
+    return (pid, now = Date.now()) => {
+        try { probe(pid); } catch { verified = null; return false; }
+        if (verified && verified.pid === pid && now - verified.at < 30000) return true;
+        const args = runCommand('ps', ['-p', String(pid), '-o', 'args=']).trim();
+        if (args && !args.includes('tmux.mjs')) { verified = null; return false; }
+        verified = { pid, at: now };
+        return true;
+    };
+}
+const defaultWatcherAlive = createWatcherAlive();
 
 // Rows of `ps`: both the process name and argv[0], because an agent can rename
 // its process.
@@ -65,10 +85,34 @@ function hookAgent(procs, pid, agent) {
     let proc = procs.find(p => p.pid === pid);
     while (proc && !seen.has(proc.pid)) {
         seen.add(proc.pid);
-        if (proc.names.includes(agent)) found.push(proc.pid);
+        if (proc.names.some(name => normalizeAgent(name) === agent)) found.push(proc.pid);
         proc = procs.find(p => p.pid === proc.parent);
     }
     return found.length === 1 ? found[0] : null;
+}
+// Walk only the hook's own ancestors: query processes on the controlling
+// terminal first (~3-7 ms vs ~33 ms for `ps -axo` across the whole machine),
+// then resolve any ancestor outside that TTY (e.g. tmux or a detached parent)
+// individually with `ps -p`.
+function readAncestors(startPid, runCommand = run) {
+    const byPid = new Map();
+    const ingest = output => {
+        for (const proc of processes(output)) byPid.set(proc.pid, proc);
+    };
+    ingest(runCommand('ps', ['-o', PS_FORMAT]));
+    let pid = startPid;
+    const seen = new Set();
+    while (pid > 0 && !seen.has(pid)) {
+        seen.add(pid);
+        if (!byPid.has(pid)) {
+            if (pid === 1) break;
+            ingest(runCommand('ps', ['-p', String(pid), '-o', PS_FORMAT]));
+        }
+        const proc = byPid.get(pid);
+        if (!proc) break;
+        pid = proc.parent;
+    }
+    return [...byPid.values()];
 }
 // Runs as the agent's status line: prints its text, and leaves the same data on
 // the pane for the watcher.
@@ -77,7 +121,7 @@ function hook(data, agent = 'claude') {
     const ctx = data.context_window?.used_percentage;
     process.stdout.write(value(data) + (Number.isFinite(ctx) ? ` · ${Math.round(ctx)}% ctx` : ''));
     if (!process.env.TMUX || !process.env.TMUX_PANE) return;
-    const pid = hookAgent(processes(run('ps', ['-axo', PS_FORMAT])), process.ppid, agent);
+    const pid = hookAgent(readAncestors(process.ppid), process.ppid, agent);
     if (!pid) return;
     const kept = Object.fromEntries(keys.map(key => [key, data[key]]));
     // Plain ASCII: tmux replaces anything else when it lists the panes.
@@ -121,7 +165,7 @@ function claimWatcherLock(now = Date.now(), io = {}) {
     });
     const read = io.read || (() => fs.readFileSync(file, 'utf8'));
     const remove = io.remove || (() => fs.unlinkSync(file));
-    const alive = io.alive || isAlive;
+    const alive = io.alive || defaultWatcherAlive;
     const me = io.pid || process.pid;
     const stamp = `${me}\n${now}\n`;
     // Fast path: inspect an existing lock before attempting atomic creation, so
@@ -135,7 +179,7 @@ function claimWatcherLock(now = Date.now(), io = {}) {
         // turns a truncated or half-written file into a plausible-looking 0 instead
         // of rejecting it. An unreadable lock must not block the work forever.
         const owned = /^\d+$/.test(holder || '') && /^\d+$/.test(created || '')
-            && alive(Number(holder));
+            && alive(Number(holder), now);
         if (owned) return false;
         try { remove(); } catch { /* a peer reclaimed it first */ }
     }
@@ -188,13 +232,14 @@ function createStatusPublisher({
         };
         let activePill = '';
         let activeBranch = '';
-        for (const [id, agent, directory, active, data] of panes) {
+        for (const [id, rawAgent, directory, active, data] of panes) {
+            const agent = normalizeAgent(rawAgent);
             const agentPillValue = agentPill(agent, agentValue(agent, data, alive));
             const branch = branches.get(directory).value;
             const branchValue = gitPill(branch);
             if (active === '1') { activePill = agentPillValue; activeBranch = branchValue; }
             for (const [key, value] of Object.entries({
-                agent, directory, branch, 'agent-pill': agentPillValue, 'git-pill': branchValue,
+                agent: rawAgent, directory, branch, 'agent-pill': agentPillValue, 'git-pill': branchValue,
             })) set('-p', '-t', id, `@initd-${key}`, value);
         }
         // Also globally, for a pane that has none of its own yet.
@@ -221,13 +266,17 @@ async function main() {
     lockPath = watcherLockPath(socket);
     process.stdout.on('error', () => process.exit(0)); // tmux closed its job pipe
     process.on('exit', () => releaseWatcherLock());
+    // Blank by design: the pills are read from the @initd-* options, not from
+    // this job's output. Write once on startup so tmux gets an initial line and
+    // occasionally thereafter to detect a dead pipe; real changes already redraw
+    // every client via `tmux set-option` without waking tmux every second.
+    let tick = 0;
     do {
         if (claimWatcherLock()) {
             try { await publish(); } catch { /* tmux was busy: next round */ }
         }
-        // Blank by design: the pills are read from the @initd-* options, not
-        // from this job's output. The write is what keeps tmux's pipe alive.
-        process.stdout.write('\n');
+        if (tick === 0) process.stdout.write('\n');
+        tick = (tick + 1) % 30;
         await new Promise(resolve => setTimeout(resolve, 1000));
         // tmux restarts the same #() job on its next redraw. Source changes take
         // effect without changing the job key or leaving old worker versions alive.
@@ -235,7 +284,8 @@ async function main() {
     } while (true);
 }
 export {
-    processes, hookAgent, hook, createStatusPublisher, claimWatcherLock, releaseWatcherLock, watcherLockPath,
+    processes, hookAgent, readAncestors, hook, createStatusPublisher,
+    claimWatcherLock, releaseWatcherLock, watcherLockPath, createWatcherAlive,
 };
 let invokedDirectly = false;
 try { invokedDirectly = Boolean(process.argv[1]) && fs.realpathSync(process.argv[1]) === filename; } catch {}

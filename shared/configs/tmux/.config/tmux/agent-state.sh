@@ -96,11 +96,12 @@ case "${1:-}" in
         now=$(date +%s)
         tab=$'\t'
         palette
-        any_agent="#{||:${agent_filter},#{==:#{pane_current_command},agy}}"
+        is_agy="#{||:#{==:#{pane_current_command},agy},#{==:#{pane_current_command},antigravity}}"
+        any_agent="#{||:${agent_filter},${is_agy}}"
         columns="#{p20:#{=/18/…:#{b:pane_current_path}}}${tab}#{p26:#{=/24/…:@initd-branch}}${tab}#{@initd-agent-data}"
         {
             tmux list-panes -a -f "$any_agent" \
-                -F "#{?#{==:#{pane_current_command},agy},4,#{?#{==:#{@agent-state},blocked},0,#{?#{==:#{@agent-state},working},1,#{?#{==:#{@agent-state},done},2,3}}}}${tab}#{e|+:0,#{@agent-since}}${tab}#{pane_id}${tab}#{?#{==:#{pane_current_command},agy},-,#{?#{@agent-state},#{@agent-state},idle}}${tab}#{p18:#{=/16/…:#{session_name}:#{window_index}}}${tab}$columns"
+                -F "#{?${is_agy},4,#{?#{==:#{@agent-state},blocked},0,#{?#{==:#{@agent-state},working},1,#{?#{==:#{@agent-state},done},2,3}}}}${tab}#{e|+:0,#{@agent-since}}${tab}#{pane_id}${tab}#{?${is_agy},-,#{?#{@agent-state},#{@agent-state},idle}}${tab}#{p18:#{=/16/…:#{session_name}:#{window_index}}}${tab}$columns"
             tmux list-sessions -f "#{==:#{W:#{P:#{?$any_agent,x,}}},}" \
                 -F "5${tab}0${tab}#{pane_id}${tab}no agent${tab}#{p18:#{=/16/…:session_name}}${tab}$columns"
         } |

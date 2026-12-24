@@ -23,25 +23,28 @@ const STATUS_LINE = {
 };
 
 const AGENT_STATE = '~/.config/tmux/agent-state.sh';
-// event -> [matcher, state]. "blocked" means the agent is waiting on you: a
-// permission prompt, an MCP elicitation, or an AskUserQuestion; PostToolUse
-// flips it back once you answer. idle_prompt only settles a turn that Esc
-// interrupted, since Stop never fires for one (see agent-state.sh).
+// event -> [matcher, state, async?]. "blocked" means the agent is waiting on
+// you: a permission prompt, an MCP elicitation, or an AskUserQuestion;
+// PostToolUse flips it back once you answer. idle_prompt only settles a turn
+// that Esc interrupted, since Stop never fires for one (see agent-state.sh).
+// Hot / fire-and-forget hooks run async so PostToolUse never stalls Claude's
+// tool loop; PreToolUse (rare human prompt) and SessionEnd (exit cleanup) stay
+// synchronous so transitions stay ordered and clear finishes before exit.
 const AGENT_HOOKS = {
     // Not "compact": auto-compaction can land mid-turn, and clearing there
     // would blank a working agent until its next tool call.
-    SessionStart: [['startup|resume|clear', 'clear']],
-    UserPromptSubmit: [[null, 'working']],
-    PreToolUse: [['AskUserQuestion', 'blocked']],
-    PostToolUse: [[null, 'working']],
-    PostToolUseFailure: [[null, 'working']],
+    SessionStart: [['startup|resume|clear', 'clear', true]],
+    UserPromptSubmit: [[null, 'working', true]],
+    PreToolUse: [['AskUserQuestion', 'blocked', false]],
+    PostToolUse: [[null, 'working', true]],
+    PostToolUseFailure: [[null, 'working', true]],
     Notification: [
-        ['permission_prompt|elicitation_dialog|elicitation_url_dialog|agent_needs_input', 'blocked'],
-        ['idle_prompt', 'settle'],
+        ['permission_prompt|elicitation_dialog|elicitation_url_dialog|agent_needs_input', 'blocked', true],
+        ['idle_prompt', 'settle', true],
     ],
-    Stop: [[null, 'done']],
-    StopFailure: [[null, 'done']],
-    SessionEnd: [[null, 'clear']],
+    Stop: [[null, 'done', true]],
+    StopFailure: [[null, 'done', true]],
+    SessionEnd: [[null, 'clear', false]],
 };
 const ours = hook => typeof hook?.command === 'string' && hook.command.startsWith(`${AGENT_STATE} `);
 
@@ -62,9 +65,9 @@ export function mergeAgentHooks(config) {
         else delete hooks[event];
     }
     for (const [event, entries] of Object.entries(AGENT_HOOKS)) {
-        hooks[event] = [...(hooks[event] ?? []), ...entries.map(([matcher, state]) => ({
+        hooks[event] = [...(hooks[event] ?? []), ...entries.map(([matcher, state, isAsync]) => ({
             ...(matcher ? { matcher } : {}),
-            hooks: [{ type: 'command', command: `${AGENT_STATE} ${state}` }],
+            hooks: [{ type: 'command', command: `${AGENT_STATE} ${state}`, ...(isAsync ? { async: true } : {}) }],
         }))];
     }
     config.hooks = hooks;

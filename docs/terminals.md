@@ -95,8 +95,9 @@ Both are opaque on both platforms.
   flicker.
 - Ghostty has no cursor trail. The dev box echoes each key about 19 ms later,
   and animating on top of that made the cursor visibly late. On the Linux laptop
-  the shader also kept the GPU busy. kitty has a trail, for jumps of more than
-  two cells.
+  the shader also kept the GPU busy. kitty has a trail (`cursor_trail 150`),
+  requiring the cursor to rest 150 ms before jumping more than two cells so
+  streaming TUI redraws stay quiet.
 
 ## One process per window
 

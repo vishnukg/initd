@@ -5,7 +5,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { spawn, spawnSync, execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
-import { claimWatcherLock, releaseWatcherLock, watcherLockPath } from '../../shared/configs/tmux/.config/tmux/tmux.mjs';
+import { claimWatcherLock, releaseWatcherLock, watcherLockPath, createWatcherAlive } from '../../shared/configs/tmux/.config/tmux/tmux.mjs';
 
 const noTmux = spawnSync('tmux', ['-V']).status !== 0 && 'tmux is not installed';
 const helper = fileURLToPath(new URL('../../shared/configs/tmux/.config/tmux/tmux.mjs', import.meta.url));
@@ -99,6 +99,31 @@ test('the lock passes on when its holder dies but never during slow live work', 
 
     // Assert
     assert.equal(claimAfterLongSlowWork, false, 'slow live work must retain ownership');
+});
+
+test('createWatcherAlive rejects reused PIDs from unrelated processes and caches live watchers', () => {
+    // Arrange
+    let psCalls = 0;
+    const argsByPid = new Map([
+        ['1311', '/System/Library/CoreServices/Keychain Circle Notification'],
+        ['52161', 'node --max-semi-space-size=1 /Users/me/.config/tmux/tmux.mjs watch'],
+    ]);
+    const alive = createWatcherAlive({
+        probe: pid => { if (pid === 99999) throw Object.assign(new Error('ESRCH'), { code: 'ESRCH' }); },
+        runCommand: (_cmd, args) => { psCalls += 1; return `${argsByPid.get(args[1]) || ''}\n`; },
+    });
+
+    // Act & Assert: reused PID belonging to another app must not block takeover.
+    assert.equal(alive(1311, 1000), false);
+    assert.equal(alive(99999, 1000), false);
+    // A real watcher is accepted and cached for 30 s to avoid per-tick `ps`.
+    assert.equal(alive(52161, 1000), true);
+    const afterVerify = psCalls;
+    assert.equal(alive(52161, 15000), true);
+    assert.equal(psCalls, afterVerify);
+    // After 30 s it re-checks.
+    assert.equal(alive(52161, 32000), true);
+    assert.equal(psCalls, afterVerify + 1);
 });
 
 test('an unreadable lock is reclaimed rather than blocking the watcher forever', () => {

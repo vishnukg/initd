@@ -7,7 +7,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { execFileSync, spawn, spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
-import { processes, hookAgent, createStatusPublisher } from '../../shared/configs/tmux/.config/tmux/tmux.mjs';
+import { processes, hookAgent, readAncestors, createStatusPublisher } from '../../shared/configs/tmux/.config/tmux/tmux.mjs';
 
 const root = fileURLToPath(new URL('../..', import.meta.url));
 const tmuxDir = path.join(root, 'shared/configs/tmux/.config/tmux');
@@ -53,6 +53,31 @@ for (const { name, rows, expected } of [
         assert.equal(agent, expected);
     });
 }
+
+test('readAncestors queries the controlling terminal first and resolves off-TTY ancestors by pid', () => {
+    // Arrange: the pane's TTY only shows the inner shell and inner claude; an
+    // outer claude above a detached subshell lives off-TTY and must still be
+    // discovered via `ps -p` so nested agents are rejected.
+    const calls = [];
+    const byPid = new Map([
+        ['20', '20 10 bash bash'],
+        ['10', '10 5 claude /opt/bin/claude'],
+        ['5', '5 1 tmux tmux'],
+    ]);
+    const fakeRun = (command, args) => {
+        calls.push([command, args]);
+        if (args[0] === '-o') return '31 30 sh sh\n30 20 claude /opt/bin/claude\n';
+        if (args[0] === '-p') return `${byPid.get(args[1]) || ''}\n`;
+        return '';
+    };
+
+    // Act
+    const procs = readAncestors(31, fakeRun);
+
+    // Assert
+    assert.deepEqual(calls.map(([, args]) => args[0]), ['-o', '-p', '-p', '-p']);
+    assert.equal(hookAgent(procs, 31, 'claude'), null, 'outer off-TTY claude is found and blocks nested reporting');
+});
 
 // The hook runs as its own process, as the agents run it, with a fake `ps` and
 // `tmux`. Its parent is this test, which the process table is built around.
@@ -151,6 +176,7 @@ test('a pane shows only what its own, still running agent left', async () => {
         ['%4', 'claude', '/repo', '0', '{"agent":"claude","pid":11'],
         ['%5', 'claude', '/repo', '0', ''],
         ['%6', 'fish', '/repo', '0', left('claude', 11, 'Opus 5')],
+        ['%7', 'antigravity', '/repo', '0', left('agy', 11, 'Neon')],
     ];
 
     // Act
@@ -163,6 +189,7 @@ test('a pane shows only what its own, still running agent left', async () => {
     assert.equal(shown.text('%4'), '', 'unreadable data');
     assert.equal(shown.text('%5'), '', 'no hook has run yet');
     assert.equal(shown.text('%6'), null, 'a shell has no agent pill');
+    assert.equal(shown.text('%7'), 'Neon', 'antigravity binary alias maps to agy');
 });
 
 test('agents cost the watcher no process scan', async () => {
