@@ -241,6 +241,23 @@ __initd_tool_init starship init fish --print-full-init
 # right_format, delete this line.
 function fish_right_prompt; end
 
+# Wrap Ctrl+L (`clear-screen`) in DEC Mode 2026 synchronized output so tmux and
+# kitty hold the intermediate blank clear frame until the fresh Starship prompt
+# is ready, painting the cleared screen and prompt in one atomic frame.
+if functions -q fish_prompt
+    functions -c fish_prompt __initd_fish_prompt
+    function fish_prompt
+        __initd_fish_prompt $argv
+        if set -q __initd_sync_clear
+            set -e __initd_sync_clear
+            printf '\e[?2026l'
+        end
+    end
+    for mode in insert default visual
+        bind -M $mode ctrl-l 'set -g __initd_sync_clear 1; printf "\e[?2026h" >/dev/tty 2>/dev/null' clear-screen
+    end
+end
+
 # ── Local overrides (machine-specific, not committed) ─────────────────────────
 if test -f $__fish_config_dir/local.fish
     source $__fish_config_dir/local.fish
