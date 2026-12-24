@@ -236,7 +236,8 @@ test('a real agent in a real pane gets its pill, and its successor starts blank'
     delete env.TMUX;
     delete env.TMUX_PANE;
     const tmux = (...args) => execFileSync('tmux', ['-S', socket, ...args], { env, encoding: 'utf8' }).trim();
-    tmux('-f', '/dev/null', 'new-session', '-d', '-x', '100', '-y', '30', `${claude} ${agent} reports`);
+    // Pass argv directly so tmux execs claude without $SHELL -c wrapping it.
+    tmux('-f', '/dev/null', 'new-session', '-d', '-x', '100', '-y', '30', claude, agent, 'reports');
     tmux('set-option', '-g', 'remain-on-exit', 'on');
     const watcher = spawn(process.execPath, [path.join(tmuxDir, 'tmux.mjs'), 'watch'],
         { env: { ...env, TMUX: `${socket},${tmux('display-message', '-p', '#{pid}')},0` }, stdio: 'ignore' });
@@ -254,7 +255,7 @@ test('a real agent in a real pane gets its pill, and its successor starts blank'
 
     // Act
     const reported = await until(text => text.includes('Opus 5'));
-    tmux('respawn-pane', '-k', `${claude} ${agent} silent`);
+    tmux('respawn-pane', '-k', claude, agent, 'silent');
     const successor = await until(text => text && !text.includes('Opus 5'));
 
     // Assert

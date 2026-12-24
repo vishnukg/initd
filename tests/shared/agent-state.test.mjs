@@ -55,10 +55,12 @@ async function server(t) {
     });
 
     const tmux = (...args) => execFileSync('tmux', ['-S', socket, ...args], { encoding: 'utf8', env }).trimEnd();
-    const agent = `${claude} -e 'setInterval(Object, 1e9)'`;
-    tmux('-f', path.join(tmuxDir, 'tmux.conf'), 'new-session', '-d', '-s', 'nova', '-x', '120', '-y', '30', agent);
-    tmux('new-window', '-t', 'nova', agent);
-    tmux('new-session', '-d', '-s', 'vega', '-x', '120', '-y', '30', agent);
+    // Pass argv elements directly so tmux execs the binary without wrapping it
+    // in $SHELL -c (under Fish 4.10+, fish -c keeps itself as pane_current_command).
+    const agent = [claude, '-e', 'setInterval(Object, 1e9)'];
+    tmux('-f', path.join(tmuxDir, 'tmux.conf'), 'new-session', '-d', '-s', 'nova', '-x', '120', '-y', '30', ...agent);
+    tmux('new-window', '-t', 'nova', ...agent);
+    tmux('new-session', '-d', '-s', 'vega', '-x', '120', '-y', '30', ...agent);
     await waitUntil(() => tmux('list-panes', '-a', '-F', '#{pane_current_command}').split('\n')
         .every(command => command === 'claude'), 'every agent pane to report claude');
     const [nova0, nova1, vega0] = tmux('list-panes', '-a', '-F', '#{pane_id}').split('\n');
@@ -229,7 +231,7 @@ test('picker rows keep their columns when names contain spaces or run long', opt
     t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
     tmux('rename-session', '-t', 'nova', 'side quest');
     tmux('rename-session', '-t', 'vega', 'a-session-name-past-the-column');
-    const pane = tmux('new-window', '-P', '-F', '#{pane_id}', '-c', dir, '-t', 'side quest', agent);
+    const pane = tmux('new-window', '-P', '-F', '#{pane_id}', '-c', dir, '-t', 'side quest', ...agent);
     await waitUntil(() => tmux('display-message', '-p', '-t', pane, '#{pane_current_command}') === 'claude', 'the agent');
     hook(pane, 'blocked');
     tmux('set-option', '-p', '-t', pane, '@initd-branch', 'feature/one');
