@@ -417,11 +417,12 @@ function roundTo(value, decimals) {
 }
 
 // Maps the 0..1 Liquid Glass slider onto Quickshell surface tokens and
-// Hyprland 0.57 `decoration.blur` (`haze`) optical parameters.
-//   0.00 = Frosted  (high-contrast Reduce-Transparency style, 2 passes)
+// Hyprland's battle-tested `kawase` blur parameters (2 passes through Liquid,
+// stepping up to 3 passes only at Crystal >= 0.80).
+//   0.00 = Frosted  (high-contrast Reduce-Transparency style)
 //   0.42 = Balanced (default: sleek obsidian glass, 2 passes for lean iGPU use)
-//   0.65 = Liquid   (deeper translucency & richer pearlescent sheen)
-//   1.00 = Crystal  (maximum translucency & 3-pass optical sheen)
+//   0.65 = Liquid   (deeper translucency & higher vibrancy)
+//   1.00 = Crystal  (maximum translucency & 3-pass blur)
 export function glassMetrics(intensity) {
     const t = clampGlassIntensity(intensity);
     return {
@@ -439,13 +440,10 @@ export function glassMetrics(intensity) {
         specBottomAlpha: roundTo(glassLerp(0.00, 0.03, t), 2),
         highlightAlpha: roundTo(glassLerp(0.06, 0.20, t), 2),
         highlightPeakAlpha: roundTo(glassLerp(0.10, 0.34, t), 2),
-        // Hyprland 0.57 native haze blur parameters (2 passes through Liquid,
-        // stepping up to 3 passes only at Crystal intensity >= 0.75).
+        // Hyprland Kawase blur parameters
         blurSize: Math.round(glassLerp(9, 6, t)),
-        blurPasses: t >= 0.75 ? 3 : 2,
+        blurPasses: t >= 0.80 ? 3 : 2,
         vibrancy: roundTo(glassLerp(0.12, 0.34, t), 2),
-        hazeIntensity: roundTo(glassLerp(0.08, 0.56, t), 2),
-        hazeIridescence: roundTo(glassLerp(0.0, 0.34, t), 2),
     };
 }
 
@@ -454,14 +452,11 @@ export function glassMetrics(intensity) {
 export function renderGlassLua(intensity) {
     const m = glassMetrics(intensity);
     return 'hl.config({ decoration = { blur = {'
-        + ' variant = "haze"'
+        + ' variant = "kawase"'
         + ', size = ' + m.blurSize
         + ', passes = ' + m.blurPasses
         + ', vibrancy = ' + m.vibrancy
-        + ', haze = {'
-        + ' intensity = ' + m.hazeIntensity
-        + ', iridescence = ' + m.hazeIridescence
-        + ' } } } })';
+        + ' } } })';
 }
 
 export function themeColors(text) {

@@ -54,39 +54,34 @@ in the submap that was active when the key went down.
 
 ## Liquid Glass & motion
 
-The desktop uses Hyprland 0.57's native `haze` blur variant (2-pass Kawase blur
-by default in **Balanced** mode for lean iGPU usage, stepping up to 3 passes in
-**Crystal**, with luminance-reactive pearlescent iridescence and live backdrop
-compositing via `xray = false`) paired with continuous squircle corners
-(`rounding = 16`, `rounding_power = 3.6`), 1 px specular gradient borders, a
-subtle inner glass edge glow (`decoration.glow`), and fast 120 Hz animations.
+The shell uses 2-pass `kawase` blur with `xray = true` (cached wallpaper blur,
+so nothing re-blurs live windows on every frame) paired with continuous squircle
+corners (`rounding = 16`, `rounding_power = 3.6`), 1 px specular gradient
+borders, Quickshell's `GlassSurface.qml` sheen/catch-lights, and fast 120 Hz
+ease-out animations.
 
-- **Shell, popups, rofi and terminals get Liquid Glass; general apps stay
-  opaque.** `no-blur-apps` keeps browsers and productivity apps crisp and
-  unblurred while `glass-terminals` opts kitty and Ghostty back into `haze`
-  glass blur (their `linux.conf` files set `0.78` background opacity so text
-  stays 100% opaque).
+- **All app and terminal windows stay opaque and unblurred.** `no-blur-apps`
+  and `terminal-opaque` keep full-screen FP16 blur off windows (live blur on
+  kitty + 0.57 `haze`/`glow` caused 21 ms main-loop lag on this Intel iGPU).
+  Only Quickshell layers, rofi, and the dunst fallback blur.
 - **Live Liquid Glass intensity slider.** Quick Settings' Liquid Glass slider
   adjusts Quickshell surface translucency/specular sheen live at 120 Hz, updates
-  Hyprland's `haze` optical parameters via `hyprctl eval`, and persists
-  `~/.local/state/initd/glass.lua` (sourced before hyprmoncfg's final line).
+  Hyprland's `kawase` size/vibrancy via `hyprctl eval` (stepping up to 3 passes
+  in Crystal), and persists `~/.local/state/initd/glass.lua`.
 - **Tiled windows have no shadow**, while floating windows keep soft ambient
   shadows (`range = 34`, offset `{ 0, 8 }`).
-- **Nothing animates at rest.** Borders and glows use static 45° specular
-  gradients so idle power draw stays unchanged; springs run only during window,
-  workspace and layer transitions.
+- **Nothing animates at rest.** Borders use static 45° specular gradients so
+  idle power draw stays unchanged.
 - **Trackpad gestures** mirror macOS: 3-finger horizontal swipe switches
   workspaces, 3-finger swipe up toggles the Workspace Overview (Mission Control).
-- **Ultra-fast, synchronized tiling & resizing.** `windowsMove` (~90 ms) and
-  `windowsIn` (~100 ms, `popin 92%`) share a steep instant-launch ease-out
-  curve (`macFluid`, `cubic-bezier(0.05, 0.96, 0.10, 1.00)`), so existing tiled
-  panes immediately snap-glide aside as new panes open with zero startup
-  hesitation or trailing tail. `misc.animate_manual_resizes = true` applies the
-  same smooth glide to `$mod+r` and border-drag resizes.
-- **Left at their defaults on purpose:** `decoration.motion_blur` and
-  `decoration.wobble`, `misc.animate_mouse_windowdragging` (keeps floating
-  drags 1:1 with the cursor), and `decoration.dim_inactive` (the specular
-  border + inner glow are the focus cues).
+- **Ultra-fast, synchronized tiling.** `windowsMove` (~90 ms) and `windowsIn`
+  (~100 ms, `popin 92%`) share a steep instant-launch ease-out curve
+  (`macFluid`, `cubic-bezier(0.05, 0.96, 0.10, 1.00)`), so existing tiled panes
+  immediately snap-glide aside as new panes open with zero startup hesitation.
+- **Left at their defaults on purpose:** `decoration.blur.variant` (`kawase`),
+  `decoration.blur.popups`, `decoration.glow`, `decoration.motion_blur`,
+  `decoration.wobble`, `misc.animate_manual_resizes`,
+  `misc.animate_mouse_windowdragging`, and `decoration.dim_inactive`.
 - **`render.use_fp16` stays on auto.** The panel's `cm = "edid"` makes auto pick
   16-bit buffers. Forcing 8-bit on 2026-12-22 saved 48 MB of GPU memory, but GPU
   load, CPU and battery draw measured the same, and it would also hold back a

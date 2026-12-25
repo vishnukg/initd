@@ -230,10 +230,9 @@ hl.define_submap("resize", function()
 end)
 
 -- ── Look & feel ───────────────────────────────────────────────────────────────
--- macOS 27 Liquid Glass: continuous squircle corners, Hyprland 0.57 `haze`
--- pearlescent optical blur (luminance-reactive so dark backgrounds stay pure
--- obsidian with zero grey halo), subtle specular inner glow, elevated floating
--- shadows, and silky 120 Hz spring physics.
+-- macOS 27 Liquid Glass: continuous squircle corners, battle-tested `kawase`
+-- blur with `xray = true` on shell layers/rofi, 1 px specular gradient borders,
+-- elevated floating shadows, and ultra-fast 120 Hz ease-out animations.
 hl.config({
     general = {
         gaps_in = 6, -- per side, so 12 between tiled windows
@@ -284,38 +283,22 @@ hl.config({
     decoration = {
         rounding = 16,
         rounding_power = 3.6, -- Apple-style continuous squircle curvature
-        -- Native Hyprland 0.57 Liquid Glass (`haze`): 2-pass Kawase blur by
-        -- default (Balanced) with luminance-reactive pearlescent iridescence
-        -- and live backdrop compositing (xray = false) on the shell, popups,
-        -- rofi, and terminals. Quick Settings' Liquid Glass slider overrides
-        -- these live (stepping up to 3 passes in Crystal) and persists them
-        -- to ~/.local/state/initd/glass.lua.
+        -- Battle-tested 2-pass Kawase blur with xray = true (blurs the cached
+        -- wallpaper rather than live windows, avoiding FP16 main-loop stalls on
+        -- the Intel iGPU). Only the bar, its panels, rofi and dunst blur;
+        -- no-blur-apps keeps app windows out. Quick Settings' Liquid Glass
+        -- slider tunes size/vibrancy live via ~/.local/state/initd/glass.lua.
         blur = {
             enabled = true,
-            variant = "haze",
             size = 8,
             passes = 2,
             contrast = 1.04,
             brightness = 0.94,
             vibrancy = 0.21,
-            vibrancy_darkness = 0.12,
+            vibrancy_darkness = 0.14,
             noise = 0.0,
-            xray = false,
+            xray = true,
             special = true,
-            popups = true,
-            popups_ignorealpha = 0.20,
-            haze = {
-                intensity = 0.28,
-                iridescence = 0.14,
-            },
-        },
-        -- Subtle specular inner glass edge illumination on active windows.
-        glow = {
-            enabled = true,
-            range = 14,
-            render_power = 3,
-            color = { colors = { "rgba(e4f2ff2c)", "rgba(8cc8f218)", "rgba(ffffff0e)" }, angle = 45 },
-            color_inactive = "rgba(ffffff08)",
         },
         dim_around = 0.28,
         shadow = {
@@ -339,9 +322,6 @@ hl.config({
         render_unfocused_fps = 10,
         -- Any key wakes the screen, even if hypridle has died.
         key_press_enables_dpms = true,
-        -- Smoothly interpolate keyboard ($mod+r) and mouse border resizes
-        -- through the fast critically-damped macResize spring.
-        animate_manual_resizes = true,
         -- A new hyprlock may take over when the old one died. The session
         -- stays locked throughout (docs/linux-monitors.md has the recovery).
         allow_session_lock_restore = true,
@@ -368,20 +348,19 @@ hl.config({
 })
 
 -- ── Window rules ──────────────────────────────────────────────────────────────
--- Keep browsers and general apps crisp, opaque and unblurred; opt terminals
--- back into native acrylic Liquid Glass below.
+-- Keep all app and terminal windows crisp, opaque and unblurred so Hyprland
+-- never runs full-screen FP16 blur passes behind active windows.
 hl.window_rule({
     name = "no-blur-apps",
     match = { class = ".*" },
     no_blur = true,
 })
 
--- Liquid Glass terminals (kitty & Ghostty set background opacity in linux.conf
--- so text stays 100% crisp while their backdrop refracts smoothly).
+-- Tells Hyprland that nothing beneath a terminal needs drawing.
 hl.window_rule({
-    name = "glass-terminals",
+    name = "terminal-opaque",
     match = { class = "^(com\\.mitchellh\\.ghostty|kitty)$" },
-    no_blur = false,
+    opaque = true,
 })
 
 -- Shadows only where they show cleanly: on floating windows.

@@ -904,7 +904,7 @@ test('colorWithAlpha formats #aarrggbb for both 6-digit and 8-digit hex inputs',
     assert.equal(BarLogic.colorWithAlpha('#b8111520', 0.0), '#00111520');
 });
 
-test('glassMetrics scales pearlescent haze and surface translucency monotonically', () => {
+test('glassMetrics scales Kawase blur vibrancy and surface translucency monotonically', () => {
     const frosted = BarLogic.glassMetrics(0.0);
     const balanced = BarLogic.glassMetrics(0.42);
     const crystal = BarLogic.glassMetrics(1.0);
@@ -914,8 +914,6 @@ test('glassMetrics scales pearlescent haze and surface translucency monotonicall
     assert.equal(crystal.blurPasses, 3);
     assert.ok(frosted.barAlpha > balanced.barAlpha && balanced.barAlpha > crystal.barAlpha);
     assert.ok(frosted.menuAlpha > balanced.menuAlpha && balanced.menuAlpha > crystal.menuAlpha);
-    assert.ok(frosted.hazeIntensity < balanced.hazeIntensity && balanced.hazeIntensity < crystal.hazeIntensity);
-    assert.ok(frosted.hazeIridescence < balanced.hazeIridescence && balanced.hazeIridescence < crystal.hazeIridescence);
     assert.ok(frosted.vibrancy < balanced.vibrancy && balanced.vibrancy < crystal.vibrancy);
-    assert.match(BarLogic.renderGlassLua(0.42), /^hl\.config\(\{ decoration = \{ blur = \{ variant = "haze".*haze = \{ intensity = [0-9.]+, iridescence = [0-9.]+ \} \} \} \}\)$/);
+    assert.match(BarLogic.renderGlassLua(0.42), /^hl\.config\(\{ decoration = \{ blur = \{ variant = "kawase", size = \d+, passes = 2, vibrancy = [0-9.]+ \} \} \}\)$/);
 });

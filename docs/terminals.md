@@ -76,11 +76,13 @@ match and the extra pixel spaced letters out, so `linux.conf` resets the width.
 
 ## Opacity and blur
 
-- On Linux, both terminals set `#0c0f17` obsidian background at `0.80` opacity
-  in their `linux.conf` files (`shared/configs/kitty/.config/kitty/linux.conf`
-  and `linux/configs/ghostty/linux.conf`) and are opted into Hyprland 0.57's
-  native `haze` Liquid Glass blur via `glass-terminals`, keeping foreground text
-  100% opaque and crisp.
+Both are opaque on both platforms.
+
+- On Linux, both terminals set `#0c0f17` obsidian background in their
+  `linux.conf` files (`shared/configs/kitty/.config/kitty/linux.conf` and
+  `linux/configs/ghostty/linux.conf`) so they match Quickshell and GTK4 while
+  `terminal-opaque` and `no-blur-apps` keep Hyprland from running full-screen
+  FP16 blur passes behind every terminal frame on the integrated GPU.
 - On macOS, both remain opaque: a blurred window shows up flat grey (`#353535`)
   in a screen share because the capture has nothing behind the window.
 
