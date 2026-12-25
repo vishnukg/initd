@@ -284,21 +284,20 @@ hl.config({
     decoration = {
         rounding = 16,
         rounding_power = 3.6, -- Apple-style continuous squircle curvature
-        -- Native Hyprland 0.57 Liquid Glass (`haze`): multi-pass Kawase blur
-        -- with luminance-reactive pearlescent iridescence and live backdrop
-        -- compositing (xray = false) on the shell, popups, rofi, and terminals.
-        -- Unlike `acrylic`, `haze` scales its optical sheen by backdrop
-        -- luminance, so dark wallpapers stay deep glass without a grey rim.
-        -- Quick Settings' Liquid Glass slider overrides these live and persists
-        -- them to ~/.local/state/initd/glass.lua.
+        -- Native Hyprland 0.57 Liquid Glass (`haze`): 2-pass Kawase blur by
+        -- default (Balanced) with luminance-reactive pearlescent iridescence
+        -- and live backdrop compositing (xray = false) on the shell, popups,
+        -- rofi, and terminals. Quick Settings' Liquid Glass slider overrides
+        -- these live (stepping up to 3 passes in Crystal) and persists them
+        -- to ~/.local/state/initd/glass.lua.
         blur = {
             enabled = true,
             variant = "haze",
             size = 8,
-            passes = 3,
-            contrast = 1.06,
+            passes = 2,
+            contrast = 1.04,
             brightness = 0.94,
-            vibrancy = 0.28,
+            vibrancy = 0.21,
             vibrancy_darkness = 0.12,
             noise = 0.0,
             xray = false,
@@ -306,8 +305,8 @@ hl.config({
             popups = true,
             popups_ignorealpha = 0.20,
             haze = {
-                intensity = 0.36,
-                iridescence = 0.22,
+                intensity = 0.28,
+                iridescence = 0.14,
             },
         },
         -- Subtle specular inner glass edge illumination on active windows.

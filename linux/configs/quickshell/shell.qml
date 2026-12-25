@@ -226,7 +226,7 @@ ShellRoot {
     }
 
     function cycleGlassPreset() {
-        const presets = [0.0, 0.35, 0.60, 0.95];
+        const presets = [0.0, 0.42, 0.65, 0.95];
         const current = Theme.glassIntensity;
         for (let i = 0; i < presets.length; i++) {
             if (presets[i] > current + 0.08) {

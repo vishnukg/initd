@@ -906,13 +906,16 @@ test('colorWithAlpha formats #aarrggbb for both 6-digit and 8-digit hex inputs',
 
 test('glassMetrics scales pearlescent haze and surface translucency monotonically', () => {
     const frosted = BarLogic.glassMetrics(0.0);
-    const liquid = BarLogic.glassMetrics(0.6);
+    const balanced = BarLogic.glassMetrics(0.42);
     const crystal = BarLogic.glassMetrics(1.0);
 
-    assert.ok(frosted.barAlpha > liquid.barAlpha && liquid.barAlpha > crystal.barAlpha);
-    assert.ok(frosted.menuAlpha > liquid.menuAlpha && liquid.menuAlpha > crystal.menuAlpha);
-    assert.ok(frosted.hazeIntensity < liquid.hazeIntensity && liquid.hazeIntensity < crystal.hazeIntensity);
-    assert.ok(frosted.hazeIridescence < liquid.hazeIridescence && liquid.hazeIridescence < crystal.hazeIridescence);
-    assert.ok(frosted.vibrancy < liquid.vibrancy && liquid.vibrancy < crystal.vibrancy);
-    assert.match(BarLogic.renderGlassLua(0.6), /^hl\.config\(\{ decoration = \{ blur = \{ variant = "haze".*haze = \{ intensity = [0-9.]+, iridescence = [0-9.]+ \} \} \} \}\)$/);
+    assert.equal(balanced.label, 'Balanced');
+    assert.equal(balanced.blurPasses, 2);
+    assert.equal(crystal.blurPasses, 3);
+    assert.ok(frosted.barAlpha > balanced.barAlpha && balanced.barAlpha > crystal.barAlpha);
+    assert.ok(frosted.menuAlpha > balanced.menuAlpha && balanced.menuAlpha > crystal.menuAlpha);
+    assert.ok(frosted.hazeIntensity < balanced.hazeIntensity && balanced.hazeIntensity < crystal.hazeIntensity);
+    assert.ok(frosted.hazeIridescence < balanced.hazeIridescence && balanced.hazeIridescence < crystal.hazeIridescence);
+    assert.ok(frosted.vibrancy < balanced.vibrancy && balanced.vibrancy < crystal.vibrancy);
+    assert.match(BarLogic.renderGlassLua(0.42), /^hl\.config\(\{ decoration = \{ blur = \{ variant = "haze".*haze = \{ intensity = [0-9.]+, iridescence = [0-9.]+ \} \} \} \}\)$/);
 });

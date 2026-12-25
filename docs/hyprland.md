@@ -54,12 +54,12 @@ in the submap that was active when the key went down.
 
 ## Liquid Glass & motion
 
-The desktop uses Hyprland 0.57's native `haze` blur variant (multi-pass Kawase
-blur with luminance-reactive pearlescent iridescence and live backdrop
-compositing via `xray = false`, avoiding `acrylic`'s bright grey rim over dark
-wallpapers) paired with continuous squircle corners (`rounding = 16`,
-`rounding_power = 3.6`), 1 px specular gradient borders, a subtle inner glass
-edge glow (`decoration.glow`), and 120 Hz spring animations.
+The desktop uses Hyprland 0.57's native `haze` blur variant (2-pass Kawase blur
+by default in **Balanced** mode for lean iGPU usage, stepping up to 3 passes in
+**Crystal**, with luminance-reactive pearlescent iridescence and live backdrop
+compositing via `xray = false`) paired with continuous squircle corners
+(`rounding = 16`, `rounding_power = 3.6`), 1 px specular gradient borders, a
+subtle inner glass edge glow (`decoration.glow`), and fast 120 Hz animations.
 
 - **Shell, popups, rofi and terminals get Liquid Glass; general apps stay
   opaque.** `no-blur-apps` keeps browsers and productivity apps crisp and
