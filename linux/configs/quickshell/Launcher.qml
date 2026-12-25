@@ -89,29 +89,28 @@ PanelWindow {
         onClicked: launcher.close()
     }
 
-    Rectangle {
+    GlassSurface {
         id: card
 
         property real dragOffsetX: 0
         property real dragOffsetY: 0
-        property real animOffset: -8
+        property real animOffset: -10
 
         x: Math.max(16, Math.min(parent.width - width - 16, Math.round((parent.width - width) / 2 + dragOffsetX)))
         y: Math.max(16, Math.min(parent.height - height - 16, Math.round(parent.height * 0.18 + dragOffsetY + animOffset)))
         opacity: 0
+        scale: 0.96
+        transformOrigin: Item.Top
 
         width: Math.min(620, parent.width - 48)
         height: contentCol.implicitHeight
-        radius: 20
-        color: Theme.menu
-        border.width: 1
-        border.color: "#2effffff"
-        clip: true
+        radius: 22
 
         ParallelAnimation {
             id: enterAnim
-            NumberAnimation { target: card; property: "opacity"; from: 0; to: 1; duration: 95; easing.type: Easing.OutCubic }
-            NumberAnimation { target: card; property: "animOffset"; from: -8; to: 0; duration: 105; easing.type: Easing.OutCubic }
+            NumberAnimation { target: card; property: "opacity"; from: 0; to: 1; duration: 120; easing.type: Easing.OutCubic }
+            NumberAnimation { target: card; property: "scale"; from: 0.96; to: 1.0; duration: 155; easing.type: Easing.OutCubic }
+            NumberAnimation { target: card; property: "animOffset"; from: -10; to: 0; duration: 155; easing.type: Easing.OutCubic }
         }
 
         // Absorb clicks inside the card so they do not reach the backdrop,
@@ -334,10 +333,12 @@ PanelWindow {
 
                         width: listView.width
                         height: 52
-                        radius: 12
-                        color: selected ? "#248cc8f2" : (rowArea.containsMouse ? "#12ffffff" : "transparent")
+                        radius: 13
+                        color: selected ? "#2a8cc8f2" : (rowArea.containsMouse ? Theme.glassCardHover : "transparent")
                         border.width: selected ? 1 : 0
-                        border.color: "#588cc8f2"
+                        border.color: "#66a8d8f8"
+
+                        Behavior on color { ColorAnimation { duration: 100; easing.type: Easing.OutCubic } }
 
                         RowLayout {
                             anchors {

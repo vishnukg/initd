@@ -69,6 +69,10 @@ hl.config({
 })
 
 hl.gesture({ fingers = 3, direction = "horizontal", action = "workspace" })
+-- 3-finger swipe up toggles Mission Control (Workspace Overview).
+hl.gesture({ fingers = 3, direction = "up", action = function()
+    hl.exec_cmd("qs ipc --any-display call bar toggleOverview")
+end })
 
 -- ── Autostart ─────────────────────────────────────────────────────────────────
 -- XDG autostart never fires under Hyprland, so everything is started here.
@@ -226,15 +230,19 @@ hl.define_submap("resize", function()
 end)
 
 -- ── Look & feel ───────────────────────────────────────────────────────────────
+-- macOS 27 Liquid Glass: continuous squircle corners, Hyprland 0.57 `haze`
+-- pearlescent optical blur (luminance-reactive so dark backgrounds stay pure
+-- obsidian with zero grey halo), subtle specular inner glow, elevated floating
+-- shadows, and silky 120 Hz spring physics.
 hl.config({
     general = {
-        gaps_in = 5, -- per side, so 10 between windows
+        gaps_in = 6, -- per side, so 12 between tiled windows
         gaps_out = 10, -- shell.qml's bar margin must match
-        -- Soft pastel blue border as the focus cue.
-        border_size = 2,
+        -- Ultra-thin 1px specular glass rim catching light from top-left.
+        border_size = 1,
         col = {
-            active_border = "rgba(8cc8f288)",
-            inactive_border = "rgba(8cc8f21c)",
+            active_border = { colors = { "rgba(e6f4ffbb)", "rgba(8cc8f266)", "rgba(ffffff34)" }, angle = 45 },
+            inactive_border = { colors = { "rgba(ffffff24)", "rgba(8cc8f210)" }, angle = 45 },
         },
         resize_on_border = true,
         snap = {
@@ -249,23 +257,24 @@ hl.config({
 
     group = {
         col = {
-            border_active = "rgba(8cc8f288)",
-            border_inactive = "rgba(8cc8f21c)",
+            border_active = { colors = { "rgba(e6f4ffbb)", "rgba(8cc8f266)", "rgba(ffffff34)" }, angle = 45 },
+            border_inactive = { colors = { "rgba(ffffff24)", "rgba(8cc8f210)" }, angle = 45 },
         },
-        -- Pill-shaped tabs, matching the bar.
+        -- Pill-shaped glass tabs, matching the bar.
         groupbar = {
             font_family = "Inter",
             font_size = 11,
             font_weight_active = "semibold",
-            height = 22,
-            rounding = 8,
+            height = 24,
+            rounding = 12,
+            rounding_power = 3.2,
             indicator_height = 0,
             gaps_in = 4,
             gaps_out = 4,
-            text_padding = 8,
+            text_padding = 10,
             col = {
-                active = "rgba(8cc8f248)",
-                inactive = "rgba(13151baa)",
+                active = "rgba(8cc8f244)",
+                inactive = "rgba(111520aa)",
             },
             text_color = "rgb(f0f2f7)",
             text_color_inactive = "rgb(aeb4c3)",
@@ -273,22 +282,50 @@ hl.config({
     },
 
     decoration = {
-        rounding = 12,
-        rounding_power = 3, -- a squircle; 2 is a circular corner
-        -- Only the bar, its panels and rofi blur; no-blur-apps keeps windows out.
+        rounding = 16,
+        rounding_power = 3.6, -- Apple-style continuous squircle curvature
+        -- Native Hyprland 0.57 Liquid Glass (`haze`): multi-pass Kawase blur
+        -- with luminance-reactive pearlescent iridescence and live backdrop
+        -- compositing (xray = false) on the shell, popups, rofi, and terminals.
+        -- Unlike `acrylic`, `haze` scales its optical sheen by backdrop
+        -- luminance, so dark wallpapers stay deep glass without a grey rim.
+        -- Quick Settings' Liquid Glass slider overrides these live and persists
+        -- them to ~/.local/state/initd/glass.lua.
         blur = {
-            size = 6,
-            passes = 2, -- three look the same and cost the iGPU more
-            vibrancy = 0.16,
-            vibrancy_darkness = 0.2,
-            brightness = 0.95,
-            xray = true, -- blur the cached wallpaper, not the live windows
+            enabled = true,
+            variant = "haze",
+            size = 8,
+            passes = 3,
+            contrast = 1.06,
+            brightness = 0.94,
+            vibrancy = 0.28,
+            vibrancy_darkness = 0.12,
+            noise = 0.0,
+            xray = false,
+            special = true,
+            popups = true,
+            popups_ignorealpha = 0.20,
+            haze = {
+                intensity = 0.36,
+                iridescence = 0.22,
+            },
         },
-        dim_around = 0.24,
+        -- Subtle specular inner glass edge illumination on active windows.
+        glow = {
+            enabled = true,
+            range = 14,
+            render_power = 3,
+            color = { colors = { "rgba(e4f2ff2c)", "rgba(8cc8f218)", "rgba(ffffff0e)" }, angle = 45 },
+            color_inactive = "rgba(ffffff08)",
+        },
+        dim_around = 0.28,
         shadow = {
-            range = 24,
-            color = "rgba(00000066)",
-            color_inactive = "rgba(00000044)",
+            enabled = true,
+            range = 34,
+            render_power = 3,
+            offset = { 0, 8 },
+            color = "rgba(0000005c)",
+            color_inactive = "rgba(00000032)",
         },
     },
 
@@ -303,6 +340,9 @@ hl.config({
         render_unfocused_fps = 10,
         -- Any key wakes the screen, even if hypridle has died.
         key_press_enables_dpms = true,
+        -- Smoothly interpolate keyboard ($mod+r) and mouse border resizes
+        -- through the fast critically-damped macResize spring.
+        animate_manual_resizes = true,
         -- A new hyprlock may take over when the old one died. The session
         -- stays locked throughout (docs/linux-monitors.md has the recovery).
         allow_session_lock_restore = true,
@@ -329,15 +369,23 @@ hl.config({
 })
 
 -- ── Window rules ──────────────────────────────────────────────────────────────
--- Windows are opaque, but one that draws its own transparency would still
--- pull in a full-screen blur pass.
+-- Keep browsers and general apps crisp, opaque and unblurred; opt terminals
+-- back into native acrylic Liquid Glass below.
 hl.window_rule({
     name = "no-blur-apps",
     match = { class = ".*" },
     no_blur = true,
 })
 
--- Shadows only where they show: on floating windows.
+-- Liquid Glass terminals (kitty & Ghostty set background opacity in linux.conf
+-- so text stays 100% crisp while their backdrop refracts smoothly).
+hl.window_rule({
+    name = "glass-terminals",
+    match = { class = "^(com\\.mitchellh\\.ghostty|kitty)$" },
+    no_blur = false,
+})
+
+-- Shadows only where they show cleanly: on floating windows.
 hl.window_rule({
     name = "no-shadow-tiled",
     match = { float = false },
@@ -364,13 +412,6 @@ hl.window_rule({
     no_focus = true,
 })
 
--- Tells Hyprland that nothing beneath a terminal needs drawing.
-hl.window_rule({
-    name = "terminal-opaque",
-    match = { class = "^(com\\.mitchellh\\.ghostty|kitty)$" },
-    opaque = true,
-})
-
 hl.window_rule({
     name = "float-system-utilities",
     match = { class = "^(org\\.pulseaudio\\.pavucontrol|pavucontrol|blueman-manager|nm-connection-editor)$" },
@@ -394,8 +435,8 @@ hl.window_rule({
 })
 
 -- ── Layer rules ───────────────────────────────────────────────────────────────
--- Frosted glass for the bar, its popups and rofi. ignore_alpha keeps the blur
--- off the transparent margin around each card.
+-- Liquid Glass for the bar, its popups, panels and rofi. ignore_alpha masks
+-- the transparent margin and anti-aliased corner pixels outside each card.
 hl.layer_rule({
     name = "quickshell-bar-blur",
     match = { namespace = "quickshell-bar" },
@@ -429,7 +470,15 @@ hl.layer_rule({
     ignore_alpha = 0.20,
 })
 
--- The Alt+Tab row is up for only 0.6 s, so it appears at once.
+-- Fallback notification daemon (only active if Quickshell is stopped).
+hl.layer_rule({
+    name = "dunst-blur",
+    match = { namespace = "^notifications$" },
+    blur = true,
+    ignore_alpha = 0.20,
+})
+
+-- The Alt+Tab row is up for only 0.6 s; its card animates cleanly inside QML.
 hl.layer_rule({
     name = "switcher-no-anim",
     match = { namespace = "^quickshell-switcher$" },
@@ -442,19 +491,35 @@ hl.layer_rule({ name = "panel-slide",         match = { namespace = "^quickshell
 hl.layer_rule({ name = "osd-slide",           match = { namespace = "^quickshell-osd$" },           animation = "slide top" })
 
 -- ── Animations ────────────────────────────────────────────────────────────────
--- Tuned for 120 Hz: fast exponential launch, critically damped spring (no
--- bounce), and short durations so focus and workspace switches feel instant.
-hl.curve("snappy", { type = "bezier", points = { { 0.16, 1 }, { 0.3, 1 } } })
-hl.curve("snappyMove", { type = "spring", mass = 1, stiffness = 420, damping = 41 })
-hl.animation({ leaf = "border",           enabled = true, speed = 1.4, bezier = "snappy" })
-hl.animation({ leaf = "windows",          enabled = true, speed = 1.6, bezier = "snappy", style = "popin 88%" })
-hl.animation({ leaf = "windowsMove",      enabled = true, speed = 1.8, spring = "snappyMove" })
-hl.animation({ leaf = "windowsOut",       enabled = true, speed = 1.2, bezier = "snappy", style = "popin 92%" })
-hl.animation({ leaf = "fade",             enabled = true, speed = 1.3, bezier = "snappy" })
-hl.animation({ leaf = "layersIn",         enabled = true, speed = 1.3, bezier = "snappy", style = "popin 95%" })
-hl.animation({ leaf = "layersOut",        enabled = true, speed = 1.0, bezier = "snappy", style = "fade" })
-hl.animation({ leaf = "workspaces",       enabled = true, speed = 1.6, bezier = "snappy", style = "slidefade 12%" })
-hl.animation({ leaf = "specialWorkspace", enabled = true, speed = 1.5, bezier = "snappy", style = "slidefadevert -8%" })
+-- Ultra-fast, crisp 120 Hz ease-out curves: existing tiled windows immediately
+-- clear room (`windowsMove` at ~90 ms) as new panes pop cleanly into place
+-- (`windowsIn` at ~100 ms), with zero spring lag or slow settle tail.
+hl.curve("macFluid", { type = "bezier", points = { { 0.05, 0.96 }, { 0.10, 1.00 } } })
+
+hl.animation({ leaf = "border",           enabled = true, speed = 1.0,  bezier = "macFluid" })
+hl.animation({ leaf = "windows",          enabled = true, speed = 1.0,  bezier = "macFluid", style = "popin 92%" })
+hl.animation({ leaf = "windowsIn",        enabled = true, speed = 1.0,  bezier = "macFluid", style = "popin 92%" })
+hl.animation({ leaf = "windowsMove",      enabled = true, speed = 0.9,  bezier = "macFluid" })
+hl.animation({ leaf = "windowsOut",       enabled = true, speed = 0.9,  bezier = "macFluid", style = "popin 94%" })
+hl.animation({ leaf = "fade",             enabled = true, speed = 1.0,  bezier = "macFluid" })
+hl.animation({ leaf = "fadeIn",           enabled = true, speed = 0.85, bezier = "macFluid" })
+hl.animation({ leaf = "fadeOut",          enabled = true, speed = 0.75, bezier = "macFluid" })
+hl.animation({ leaf = "fadeDim",          enabled = true, speed = 1.0,  bezier = "macFluid" })
+hl.animation({ leaf = "layersIn",         enabled = true, speed = 1.1,  bezier = "macFluid", style = "popin 95%" })
+hl.animation({ leaf = "layersOut",        enabled = true, speed = 0.85, bezier = "macFluid", style = "fade" })
+hl.animation({ leaf = "workspaces",       enabled = true, speed = 1.3,  bezier = "macFluid", style = "slidefade 12%" })
+hl.animation({ leaf = "specialWorkspace", enabled = true, speed = 1.2,  bezier = "macFluid", style = "slidefadevert -8%" })
+
+-- Optional Liquid Glass slider override written by Quickshell's Control Center
+-- (linux/configs/quickshell/glass-state.mjs). Ignored when absent.
+do
+    local path = home .. "/.local/state/initd/glass.lua"
+    local file = io.open(path, "r")
+    if file then
+        file:close()
+        dofile(path)
+    end
+end
 
 -- hyprmoncfg owns the line below and rewrites it if it changes: keep it
 -- verbatim, and last. It does nothing until a profile has been applied.

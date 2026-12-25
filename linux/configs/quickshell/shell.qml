@@ -204,6 +204,39 @@ ShellRoot {
         }
     }
 
+    // macOS 27 Liquid Glass intensity slider: updates Theme.glassIntensity
+    // immediately at 120 Hz for every Quickshell surface, and serializes
+    // persistence + live Hyprland acrylic refraction updates through one
+    // worker process at a time so dragging stays buttery smooth.
+    property real glassPending: -1
+    function setGlassIntensity(fraction) {
+        const clamped = BarLogic.clampGlassIntensity(fraction);
+        Theme.glassIntensity = clamped;
+        glassPending = clamped;
+        if (!glassProcess.running) {
+            glassProcess.command = [
+                "node",
+                Quickshell.env("HOME") + "/.config/quickshell/glass-state.mjs",
+                "set",
+                String(glassPending),
+            ];
+            glassPending = -1;
+            glassProcess.running = true;
+        }
+    }
+
+    function cycleGlassPreset() {
+        const presets = [0.0, 0.35, 0.60, 0.95];
+        const current = Theme.glassIntensity;
+        for (let i = 0; i < presets.length; i++) {
+            if (presets[i] > current + 0.08) {
+                setGlassIntensity(presets[i]);
+                return;
+            }
+        }
+        setGlassIntensity(presets[0]);
+    }
+
     // Re-read the focused monitor's level from its source: the sysfs file for
     // the panel; for an external monitor, ask brightness.sh to query it over
     // DDC and publish (one ~0.4 s process, only on a focus change or when the
@@ -595,6 +628,10 @@ ShellRoot {
             root.start(nightLightStateProcess);
         }
 
+        function setGlass(level: real): void {
+            root.setGlassIntensity(level);
+        }
+
     }
 
     PwObjectTracker {
@@ -646,6 +683,17 @@ ShellRoot {
             root.reloadBrightness();
             if (root.brightnessPending >= 0)
                 root.setBrightness(root.brightnessPending / 100);
+        }
+    }
+
+    Process {
+        id: glassProcess
+        onExited: {
+            if (root.glassPending >= 0) {
+                const next = root.glassPending;
+                root.glassPending = -1;
+                root.setGlassIntensity(next);
+            }
         }
     }
 
@@ -965,16 +1013,16 @@ ShellRoot {
                     enabled: root.keepAwake
                 }
 
-                // One continuous full-width frosted bar aligned with gaps_out.
-                Rectangle {
+                // One continuous full-width macOS 27 Liquid Glass bar aligned with gaps_out.
+                // Borderless with a whisper-subtle top catch-light so the dark
+                // glass melts cleanly into the wallpaper with no grey frame.
+                GlassSurface {
                     id: barSurface
 
                     anchors.fill: parent
-                    radius: 12
-                    color: Theme.bar
-                    // Borderless: lets the frosted glass melt cleanly into
-                    // the wallpaper; popups keep a 1px rim for separation over windows.
-                    border.width: 0
+                    surfaceKind: "bar"
+                    radius: 14
+                    sheenScale: 0.55
 
                     // Centered Now Playing pill (auto-hides when nothing plays
                     // or when the bar is too narrow for it to sit cleanly).
@@ -987,11 +1035,14 @@ ShellRoot {
                         height: 30
                         implicitWidth: Math.min(280, mediaRow.implicitWidth + 18)
                         radius: 15
-                        color: mediaHover.hovered ? "#1effffff" : "#10ffffff"
+                        color: mediaHover.hovered ? Theme.glassCardHover : Theme.glassCard
                         border.width: 1
-                        border.color: mediaHover.hovered ? "#2cffffff" : "#18ffffff"
+                        border.color: mediaHover.hovered ? Theme.glassHighlight : Theme.glassBorder
+                        scale: mediaTap.pressed ? 0.96 : 1.0
 
-                        Behavior on color { ColorAnimation { duration: 85 } }
+                        Behavior on color { ColorAnimation { duration: 120; easing.type: Easing.OutCubic } }
+                        Behavior on border.color { ColorAnimation { duration: 120; easing.type: Easing.OutCubic } }
+                        Behavior on scale { NumberAnimation { duration: 110; easing.type: Easing.OutCubic } }
 
                         RowLayout {
                             id: mediaRow
@@ -1053,6 +1104,7 @@ ShellRoot {
 
                         HoverHandler { id: mediaHover; cursorShape: Qt.PointingHandCursor }
                         TapHandler {
+                            id: mediaTap
                             acceptedButtons: Qt.LeftButton
                             onTapped: if (root.playingMedia) root.playingMedia.togglePlaying()
                         }
@@ -1073,7 +1125,7 @@ ShellRoot {
                         }
                         spacing: 4
 
-                        // Workspaces: morphing pastel pills on the left.
+                        // Workspaces: morphing Liquid Glass pastel pills on the left.
                         RowLayout {
                             id: workspaceRow
                             spacing: 4
@@ -1090,20 +1142,40 @@ ShellRoot {
                                     property bool active: workspace && workspace.active
 
                                     visible: workspace !== null
-                                    Layout.preferredWidth: active ? 42 : 30
+                                    Layout.preferredWidth: active ? 44 : 30
                                     Layout.preferredHeight: 30
                                     Layout.alignment: Qt.AlignVCenter
                                     radius: 15
                                     color: active
                                         ? root.workspaceColor(workspaceId)
-                                        : workspaceHover.hovered ? "#1cffffff" : "transparent"
+                                        : workspaceHover.hovered ? Theme.glassCardHover : "transparent"
+                                    border.width: active ? 1 : (workspaceHover.hovered ? 1 : 0)
+                                    border.color: active ? "#66ffffff" : Theme.glassBorder
+                                    scale: workspaceTap.pressed ? 0.93 : 1.0
+                                    clip: true
 
                                     Behavior on Layout.preferredWidth {
-                                        NumberAnimation { duration: 110; easing.type: Easing.OutCubic }
+                                        NumberAnimation { duration: 190; easing.type: Easing.OutBack; easing.overshoot: 0.55 }
                                     }
 
                                     Behavior on color {
-                                        ColorAnimation { duration: 100 }
+                                        ColorAnimation { duration: 130; easing.type: Easing.OutCubic }
+                                    }
+
+                                    Behavior on scale {
+                                        NumberAnimation { duration: 100; easing.type: Easing.OutCubic }
+                                    }
+
+                                    // Luminous glass top-sheen on active workspace pill.
+                                    Rectangle {
+                                        visible: workspaceButton.active
+                                        anchors.fill: parent
+                                        radius: parent.radius
+                                        gradient: Gradient {
+                                            GradientStop { position: 0.0; color: "#48ffffff" }
+                                            GradientStop { position: 0.45; color: "transparent" }
+                                            GradientStop { position: 1.0; color: "#14000000" }
+                                        }
                                     }
 
                                     Text {
@@ -1122,6 +1194,7 @@ ShellRoot {
                                     }
 
                                     TapHandler {
+                                        id: workspaceTap
                                         acceptedButtons: Qt.LeftButton
                                         onTapped: root.activateWorkspace(workspaceButton.workspaceId)
                                     }

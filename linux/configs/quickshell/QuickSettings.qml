@@ -158,12 +158,19 @@ PanelWindow {
         onTriggered: sheet.armed = ""
     }
 
-    Rectangle {
+    GlassSurface {
+        id: panelSurface
         anchors.fill: parent
-        radius: 20
-        color: Theme.menu
-        border.width: 1
-        border.color: "#24ffffff"
+        radius: 22
+        transformOrigin: Item.TopRight
+
+        Component.onCompleted: panelEnterAnim.restart()
+
+        ParallelAnimation {
+            id: panelEnterAnim
+            NumberAnimation { target: panelSurface; property: "opacity"; from: 0; to: 1; duration: 130; easing.type: Easing.OutCubic }
+            NumberAnimation { target: panelSurface; property: "scale"; from: 0.97; to: 1.0; duration: 155; easing.type: Easing.OutCubic }
+        }
 
         focus: true
         Keys.onEscapePressed: sheet.back()
@@ -190,9 +197,9 @@ PanelWindow {
                         implicitWidth: statusPillRow.implicitWidth + 18
                         implicitHeight: 32
                         radius: 16
-                        color: "#0effffff"
+                        color: Theme.glassCard
                         border.width: 1
-                        border.color: "#14ffffff"
+                        border.color: Theme.glassInnerRim
 
                         Row {
                             id: statusPillRow
@@ -387,12 +394,12 @@ PanelWindow {
                     Rectangle {
                         Layout.fillWidth: true
                         implicitHeight: 50
-                        radius: 13
-                        color: displayRowHover.hovered ? "#16ffffff" : "#0bffffff"
+                        radius: 14
+                        color: displayRowHover.hovered ? Theme.glassCardHover : Theme.glassCard
                         border.width: 1
-                        border.color: displayRowHover.hovered ? "#20ffffff" : "#12ffffff"
+                        border.color: displayRowHover.hovered ? Theme.glassBorder : Theme.glassInnerRim
 
-                        Behavior on color { ColorAnimation { duration: 100 } }
+                        Behavior on color { ColorAnimation { duration: 115; easing.type: Easing.OutCubic } }
 
                         RowLayout {
                             anchors { fill: parent; leftMargin: 11; rightMargin: 11 }
@@ -461,12 +468,12 @@ PanelWindow {
                     Rectangle {
                         Layout.fillWidth: true
                         implicitHeight: 52
-                        radius: 13
-                        color: wallRowHover.hovered ? "#16ffffff" : "#0bffffff"
+                        radius: 14
+                        color: wallRowHover.hovered ? Theme.glassCardHover : Theme.glassCard
                         border.width: 1
-                        border.color: wallRowHover.hovered ? "#20ffffff" : "#12ffffff"
+                        border.color: wallRowHover.hovered ? Theme.glassBorder : Theme.glassInnerRim
 
-                        Behavior on color { ColorAnimation { duration: 100 } }
+                        Behavior on color { ColorAnimation { duration: 115; easing.type: Easing.OutCubic } }
 
                         MouseArea {
                             anchors.fill: parent
@@ -566,19 +573,19 @@ PanelWindow {
                     }
                 }
 
-                // --- Unified Sliders card (Volume + Brightness) ---
+                // --- Unified Sliders card (Volume + Brightness + macOS 27 Liquid Glass) ---
                 Rectangle {
                     Layout.fillWidth: true
                     implicitHeight: slidersCol.implicitHeight + 22
-                    radius: 14
-                    color: "#0bffffff"
+                    radius: 16
+                    color: Theme.glassCard
                     border.width: 1
-                    border.color: "#12ffffff"
+                    border.color: Theme.glassInnerRim
 
                     ColumnLayout {
                         id: slidersCol
                         anchors { fill: parent; margins: 11 }
-                        spacing: 10
+                        spacing: 11
 
                         SliderRow {
                             Layout.fillWidth: true
@@ -603,6 +610,17 @@ PanelWindow {
                             accentColor: Theme.accent
                             onMoved: v => sheet.shell.setBrightness(v)
                         }
+
+                        SliderRow {
+                            Layout.fillWidth: true
+                            glyph: "\u{f05cc}"
+                            value: Theme.glassIntensity
+                            minimum: 0.0
+                            accentColor: Theme.accentAlt
+                            valueLabel: Theme.glassLabel
+                            onGlyphClicked: sheet.shell.cycleGlassPreset()
+                            onMoved: v => sheet.shell.setGlassIntensity(v)
+                        }
                     }
                 }
 
@@ -611,10 +629,10 @@ PanelWindow {
                     Layout.fillWidth: true
                     visible: sheet.player !== null
                     implicitHeight: 68
-                    radius: 14
-                    color: "#0bffffff"
+                    radius: 16
+                    color: Theme.glassCard
                     border.width: 1
-                    border.color: "#12ffffff"
+                    border.color: Theme.glassInnerRim
 
                     RowLayout {
                         anchors { fill: parent; margins: 9 }
@@ -798,10 +816,8 @@ PanelWindow {
                                 notification: modelData
                                 width: list.width
                                 compact: true
-                                radius: 13
-                                color: "#0bffffff"
-                                border.width: 1
-                                border.color: "#10ffffff"
+                                elevated: false
+                                radius: 14
                             }
                         }
                     }
@@ -1057,8 +1073,8 @@ PanelWindow {
         }
     }
 
-    // Omarchy-inspired tinted glass Control Center tile: glowing per-category
-    // circular icon badge and subtle accent-tinted glass fill when active.
+    // macOS 27 Liquid Glass Control Center tile: luminous circular icon badge,
+    // subtle glass bevel, and accent-tinted optical fill when active.
     component Tile: Rectangle {
         id: tile
         property string glyph: ""
@@ -1072,16 +1088,34 @@ PanelWindow {
 
         Layout.fillWidth: true
         implicitHeight: 62
-        radius: 14
+        radius: 16
         color: on
-            ? Qt.rgba(accentColor.r, accentColor.g, accentColor.b, tileHover.hovered ? 0.22 : 0.15)
-            : (tileHover.hovered ? "#15ffffff" : "#0affffff")
+            ? Qt.rgba(accentColor.r, accentColor.g, accentColor.b, tileHover.hovered ? 0.25 : 0.17)
+            : (tileHover.hovered ? Theme.glassCardHover : Theme.glassCard)
         border.width: 1
         border.color: on
-            ? Qt.rgba(accentColor.r, accentColor.g, accentColor.b, tileHover.hovered ? 0.52 : 0.34)
-            : (tileHover.hovered ? "#22ffffff" : "#12ffffff")
+            ? Qt.rgba(accentColor.r, accentColor.g, accentColor.b, tileHover.hovered ? 0.58 : 0.38)
+            : (tileHover.hovered ? Theme.glassBorder : Theme.glassInnerRim)
+        scale: tileArea.pressed ? 0.97 : 1.0
+        clip: true
 
-        Behavior on color { ColorAnimation { duration: 85 } }
+        Behavior on color { ColorAnimation { duration: 120; easing.type: Easing.OutCubic } }
+        Behavior on border.color { ColorAnimation { duration: 120; easing.type: Easing.OutCubic } }
+        Behavior on scale { NumberAnimation { duration: 100; easing.type: Easing.OutCubic } }
+
+        // Subtle glass catch-light across the top of each tile.
+        Rectangle {
+            anchors {
+                top: parent.top
+                left: parent.left
+                right: parent.right
+                topMargin: 1
+                leftMargin: 14
+                rightMargin: 14
+            }
+            height: 1
+            color: tile.on ? "#28ffffff" : Theme.glassInnerRim
+        }
 
         RowLayout {
             anchors { fill: parent; leftMargin: 11; rightMargin: tile.expandable ? 36 : 11 }
@@ -1092,9 +1126,11 @@ PanelWindow {
                 Layout.preferredWidth: 36
                 Layout.preferredHeight: 36
                 radius: 18
-                color: tile.on ? tile.accentColor : "#14ffffff"
+                color: tile.on ? tile.accentColor : "#18ffffff"
+                border.width: tile.on ? 1 : 0
+                border.color: "#55ffffff"
 
-                Behavior on color { ColorAnimation { duration: 85 } }
+                Behavior on color { ColorAnimation { duration: 120; easing.type: Easing.OutCubic } }
 
                 Text {
                     anchors.centerIn: parent
@@ -1133,6 +1169,7 @@ PanelWindow {
 
         HoverHandler { id: tileHover; cursorShape: Qt.PointingHandCursor }
         MouseArea {
+            id: tileArea
             anchors.fill: parent
             cursorShape: Qt.PointingHandCursor
             onClicked: tile.clicked()
@@ -1230,16 +1267,16 @@ PanelWindow {
         signal clicked()
 
         implicitHeight: tag !== "" ? 54 : 46
-        radius: 11
+        radius: 13
         color: row.highlighted
-            ? (row.interactive && rowArea.containsMouse ? "#2c8cc8f2" : "#208cc8f2")
-            : (row.interactive && rowArea.containsMouse ? "#16ffffff" : "#0bffffff")
+            ? (row.interactive && rowArea.containsMouse ? "#308cc8f2" : "#228cc8f2")
+            : (row.interactive && rowArea.containsMouse ? Theme.glassCardHover : Theme.glassCard)
         border.width: 1
         border.color: row.highlighted
-            ? "#508cc8f2"
-            : (row.interactive && rowArea.containsMouse ? "#22ffffff" : "#10ffffff")
+            ? "#588cc8f2"
+            : (row.interactive && rowArea.containsMouse ? Theme.glassBorder : Theme.glassInnerRim)
 
-        Behavior on color { ColorAnimation { duration: 85 } }
+        Behavior on color { ColorAnimation { duration: 110; easing.type: Easing.OutCubic } }
 
         RowLayout {
             anchors { fill: parent; leftMargin: 11; rightMargin: 11 }
@@ -1315,18 +1352,20 @@ PanelWindow {
         property real minimum: 0
         property bool muted: false
         property color accentColor: Theme.accent
+        property string valueLabel: ""
         signal moved(real v)
         signal glyphClicked()
 
+        readonly property real clamped: Math.max(0, Math.min(1, value))
         spacing: 10
 
         Rectangle {
             Layout.preferredWidth: 28
             Layout.preferredHeight: 28
             radius: 14
-            color: glyphHover.hovered ? "#1effffff" : "transparent"
+            color: glyphHover.hovered ? Theme.glassCardHover : "transparent"
 
-            Behavior on color { ColorAnimation { duration: 85 } }
+            Behavior on color { ColorAnimation { duration: 110; easing.type: Easing.OutCubic } }
 
             Text {
                 anchors.centerIn: parent
@@ -1344,28 +1383,64 @@ PanelWindow {
             }
         }
 
+        // macOS 27 Control Center Liquid Glass capsule slider with luminous
+        // floating glass thumb.
         Item {
             id: track
             Layout.fillWidth: true
-            implicitHeight: 22
+            implicitHeight: 24
 
             Rectangle {
+                id: trackGroove
                 anchors.verticalCenter: parent.verticalCenter
                 width: parent.width
-                height: 10
-                radius: 5
+                height: 20
+                radius: 10
                 color: "#1cffffff"
+                border.width: 1
+                border.color: trackHover.hovered || trackArea.pressed ? Theme.glassBorder : Theme.glassInnerRim
+                clip: true
+
+                Behavior on border.color { ColorAnimation { duration: 110 } }
 
                 Rectangle {
+                    id: fillBar
                     height: parent.height
-                    radius: 5
-                    width: Math.max(height, parent.width * Math.max(0, Math.min(1, slider.value)))
+                    radius: 10
+                    width: Math.max(height, parent.width * slider.clamped)
                     color: slider.muted ? Theme.textDisabled : slider.accentColor
-                    Behavior on width { NumberAnimation { duration: 55; easing.type: Easing.OutCubic } }
+                    Behavior on width { NumberAnimation { duration: 65; easing.type: Easing.OutCubic } }
+
+                    // Glass gloss gradient across the active slider fill.
+                    Rectangle {
+                        anchors.fill: parent
+                        radius: parent.radius
+                        gradient: Gradient {
+                            GradientStop { position: 0.0; color: "#42ffffff" }
+                            GradientStop { position: 0.55; color: "transparent" }
+                            GradientStop { position: 1.0; color: "#14000000" }
+                        }
+                    }
+                }
+
+                // Luminous white macOS circular thumb seated inside the fill tip.
+                Rectangle {
+                    width: 16
+                    height: 16
+                    radius: 8
+                    anchors.verticalCenter: parent.verticalCenter
+                    x: Math.max(2, Math.min(parent.width - width - 2, fillBar.width - width - 2))
+                    color: "#f6f9ff"
+                    border.width: 1
+                    border.color: "#44000000"
+                    scale: trackArea.pressed ? 1.08 : (trackHover.hovered ? 1.04 : 1.0)
+                    Behavior on scale { NumberAnimation { duration: 100; easing.type: Easing.OutCubic } }
                 }
             }
 
+            HoverHandler { id: trackHover; cursorShape: Qt.PointingHandCursor }
             MouseArea {
+                id: trackArea
                 anchors.fill: parent
                 cursorShape: Qt.PointingHandCursor
                 function apply(x) {
@@ -1377,9 +1452,11 @@ PanelWindow {
         }
 
         Text {
-            Layout.preferredWidth: 42
+            Layout.preferredWidth: 56
             horizontalAlignment: Text.AlignRight
-            text: slider.muted ? "Mute" : Math.round(Math.max(0, Math.min(1, slider.value)) * 100) + "%"
+            text: slider.valueLabel !== ""
+                ? slider.valueLabel
+                : (slider.muted ? "Mute" : Math.round(slider.clamped * 100) + "%")
             color: slider.muted ? Theme.textDim : Theme.textMuted
             font.family: "Inter"
             font.pixelSize: 13

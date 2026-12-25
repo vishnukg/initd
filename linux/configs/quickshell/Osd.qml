@@ -55,12 +55,19 @@ PanelWindow {
     WlrLayershell.namespace: "quickshell-osd"
     WlrLayershell.layer: WlrLayer.Overlay
 
-    Rectangle {
+    GlassSurface {
+        id: pill
         anchors.fill: parent
         radius: height / 2
-        color: Theme.menu
-        border.width: 1
-        border.color: "#24ffffff"
+        transformOrigin: Item.Top
+
+        Component.onCompleted: osdEnterAnim.restart()
+
+        ParallelAnimation {
+            id: osdEnterAnim
+            NumberAnimation { target: pill; property: "opacity"; from: 0; to: 1; duration: 115; easing.type: Easing.OutCubic }
+            NumberAnimation { target: pill; property: "scale"; from: 0.94; to: 1.0; duration: 145; easing.type: Easing.OutCubic }
+        }
 
         Row {
             anchors.centerIn: parent
@@ -79,16 +86,28 @@ PanelWindow {
                 visible: osd.kind !== "mic"
                 anchors.verticalCenter: parent.verticalCenter
                 width: 170
-                height: 6
-                radius: 3
-                color: "#24ffffff"
+                height: 8
+                radius: 4
+                color: "#22ffffff"
+                border.width: 1
+                border.color: Theme.glassInnerRim
+                clip: true
 
                 Rectangle {
                     width: parent.width * Math.max(0, Math.min(1, osd.value))
                     height: parent.height
-                    radius: 3
+                    radius: 4
                     color: osd.accentColor
-                    Behavior on width { NumberAnimation { duration: 75; easing.type: Easing.OutCubic } }
+                    Behavior on width { NumberAnimation { duration: 85; easing.type: Easing.OutCubic } }
+
+                    Rectangle {
+                        anchors.fill: parent
+                        radius: parent.radius
+                        gradient: Gradient {
+                            GradientStop { position: 0.0; color: "#44ffffff" }
+                            GradientStop { position: 1.0; color: "transparent" }
+                        }
+                    }
                 }
             }
 

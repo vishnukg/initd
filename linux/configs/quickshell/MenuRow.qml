@@ -18,17 +18,17 @@ Item {
 
     Rectangle {
         anchors.fill: parent
-        radius: 11
+        radius: 13
         color: root.checked
-            ? (rowHover.hovered ? "#2c8cc8f2" : "#208cc8f2")
-            : (rowHover.hovered ? "#16ffffff" : "#0bffffff")
+            ? (rowHover.hovered ? "#308cc8f2" : "#228cc8f2")
+            : (rowHover.hovered ? Theme.glassCardHover : Theme.glassCard)
         border.width: 1
         border.color: root.checked
-            ? "#508cc8f2"
-            : (rowHover.hovered ? "#22ffffff" : "#10ffffff")
+            ? "#588cc8f2"
+            : (rowHover.hovered ? Theme.glassBorder : Theme.glassInnerRim)
 
         Behavior on color {
-            ColorAnimation { duration: 80 }
+            ColorAnimation { duration: 110; easing.type: Easing.OutCubic }
         }
     }
 

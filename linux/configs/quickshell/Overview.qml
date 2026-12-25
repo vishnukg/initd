@@ -28,7 +28,7 @@ PanelWindow {
         shell.overviewOpen = false;
     }
 
-    color: "#66000000"
+    color: "#4a060810"
     exclusionMode: ExclusionMode.Ignore
 
     anchors {
@@ -44,7 +44,16 @@ PanelWindow {
 
     // Window positions come from Hyprland's client list; refresh it once on
     // open so they are current.
-    Component.onCompleted: Hyprland.refreshToplevels()
+    Component.onCompleted: {
+        Hyprland.refreshToplevels();
+        overviewEnterAnim.restart();
+    }
+
+    ParallelAnimation {
+        id: overviewEnterAnim
+        NumberAnimation { target: grid; property: "opacity"; from: 0; to: 1; duration: 140; easing.type: Easing.OutCubic }
+        NumberAnimation { target: grid; property: "scale"; from: 0.94; to: 1.0; duration: 190; easing.type: Easing.OutCubic }
+    }
 
     MouseArea {
         anchors.fill: parent
@@ -74,15 +83,13 @@ PanelWindow {
                 readonly property bool current: overview.monitor && overview.monitor.activeWorkspace === modelData
                 spacing: 8
 
-                Rectangle {
+                GlassSurface {
                     id: screen
                     width: overview.logicalWidth * overview.mini
                     height: overview.logicalHeight * overview.mini
-                    radius: 16
-                    color: Theme.menu
+                    radius: 18
                     border.width: workspaceView.current ? 2 : 1
-                    border.color: workspaceView.current ? overview.shell.workspaceColor(workspaceView.modelData.id) : "#24ffffff"
-                    clip: true
+                    rimColor: workspaceView.current ? overview.shell.workspaceColor(workspaceView.modelData.id) : Theme.glassBorder
 
                     MouseArea {
                         anchors.fill: parent

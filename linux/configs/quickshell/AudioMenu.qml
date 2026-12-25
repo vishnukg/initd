@@ -174,18 +174,17 @@ Scope {
 
         ParallelAnimation {
             id: enterAnim
-            NumberAnimation { target: cardRoot; property: "opacity"; from: 0; to: 1; duration: 85; easing.type: Easing.OutCubic }
-            NumberAnimation { target: cardRoot; property: "y"; from: -4; to: 0; duration: 95; easing.type: Easing.OutCubic }
+            NumberAnimation { target: cardRoot; property: "opacity"; from: 0; to: 1; duration: 115; easing.type: Easing.OutCubic }
+            NumberAnimation { target: cardRoot; property: "scale"; from: 0.97; to: 1.0; duration: 145; easing.type: Easing.OutCubic }
+            NumberAnimation { target: cardRoot; property: "y"; from: -5; to: 0; duration: 145; easing.type: Easing.OutCubic }
         }
 
-        Rectangle {
+        GlassSurface {
             id: cardRoot
             width: parent.width
             height: parent.height
-            color: Theme.menu
-            border.width: 1
-            border.color: "#24ffffff"
-            radius: 16
+            radius: 18
+            transformOrigin: Item.Top
 
             focus: true
             Keys.onEscapePressed: root.close()
@@ -285,11 +284,11 @@ Scope {
                     Rectangle {
                         visible: root.hasAudio
                         width: parent.width
-                        height: visible ? 40 : 0
-                        radius: 11
-                        color: "#0bffffff"
+                        height: visible ? 42 : 0
+                        radius: 13
+                        color: Theme.glassCard
                         border.width: 1
-                        border.color: "#10ffffff"
+                        border.color: Theme.glassInnerRim
 
                         Item {
                             id: sliderTrack
@@ -297,21 +296,46 @@ Scope {
                                 fill: parent
                                 leftMargin: 10
                                 rightMargin: 10
-                                topMargin: 9
-                                bottomMargin: 9
+                                topMargin: 10
+                                bottomMargin: 10
                             }
 
                             Rectangle {
                                 anchors.fill: parent
                                 radius: height / 2
                                 color: "#1cffffff"
+                                border.width: 1
+                                border.color: Theme.glassInnerRim
+                                clip: true
 
                                 Rectangle {
+                                    id: volFill
                                     height: parent.height
                                     radius: height / 2
                                     width: Math.max(height, parent.width * root.volume)
                                     color: root.isMuted ? Theme.textDisabled : Theme.accent
-                                    Behavior on width { NumberAnimation { duration: 60; easing.type: Easing.OutCubic } }
+                                    Behavior on width { NumberAnimation { duration: 65; easing.type: Easing.OutCubic } }
+
+                                    Rectangle {
+                                        anchors.fill: parent
+                                        radius: parent.radius
+                                        gradient: Gradient {
+                                            GradientStop { position: 0.0; color: "#42ffffff" }
+                                            GradientStop { position: 0.6; color: "transparent" }
+                                            GradientStop { position: 1.0; color: "#14000000" }
+                                        }
+                                    }
+                                }
+
+                                Rectangle {
+                                    width: parent.height - 4
+                                    height: parent.height - 4
+                                    radius: height / 2
+                                    anchors.verticalCenter: parent.verticalCenter
+                                    x: Math.max(2, Math.min(parent.width - width - 2, volFill.width - width - 2))
+                                    color: "#f6f9ff"
+                                    border.width: 1
+                                    border.color: "#44000000"
                                 }
                             }
 

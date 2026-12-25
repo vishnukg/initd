@@ -256,18 +256,17 @@ Scope {
 
         ParallelAnimation {
             id: enterAnim
-            NumberAnimation { target: cardRoot; property: "opacity"; from: 0; to: 1; duration: 85; easing.type: Easing.OutCubic }
-            NumberAnimation { target: cardRoot; property: "y"; from: -4; to: 0; duration: 95; easing.type: Easing.OutCubic }
+            NumberAnimation { target: cardRoot; property: "opacity"; from: 0; to: 1; duration: 115; easing.type: Easing.OutCubic }
+            NumberAnimation { target: cardRoot; property: "scale"; from: 0.97; to: 1.0; duration: 145; easing.type: Easing.OutCubic }
+            NumberAnimation { target: cardRoot; property: "y"; from: -5; to: 0; duration: 145; easing.type: Easing.OutCubic }
         }
 
-        Rectangle {
+        GlassSurface {
             id: cardRoot
             width: parent.width
             height: parent.height
-            color: Theme.menu
-            border.width: 1
-            border.color: "#24ffffff"
-            radius: 16
+            radius: 18
+            transformOrigin: Item.Top
 
             focus: true
             Keys.onEscapePressed: root.close()
@@ -511,13 +510,13 @@ Scope {
 
                                 width: listCol.width
                                 height: 60
-                                radius: 11
-                                color: cardHover.hovered ? "#16ffffff" : "#0bffffff"
+                                radius: 13
+                                color: cardHover.hovered ? Theme.glassCardHover : Theme.glassCard
                                 border.width: 1
-                                border.color: cardHover.hovered ? "#1effffff" : "#10ffffff"
+                                border.color: cardHover.hovered ? Theme.glassBorder : Theme.glassInnerRim
 
                                 Behavior on color {
-                                    ColorAnimation { duration: 100 }
+                                    ColorAnimation { duration: 115; easing.type: Easing.OutCubic }
                                 }
 
                                 HoverHandler {

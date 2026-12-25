@@ -52,25 +52,41 @@ once Alt+Tab has fired (`suppressSubChords` in `src/keybinds/Manager.cpp`). A
 release bind inside a submap never matches either, since a release is looked up
 in the submap that was active when the key went down.
 
-## Drawing less
+## Liquid Glass & motion
 
-The GPU is integrated and shares system memory, so the config avoids work that
-does not show.
+The desktop uses Hyprland 0.57's native `haze` blur variant (multi-pass Kawase
+blur with luminance-reactive pearlescent iridescence and live backdrop
+compositing via `xray = false`, avoiding `acrylic`'s bright grey rim over dark
+wallpapers) paired with continuous squircle corners (`rounding = 16`,
+`rounding_power = 3.6`), 1 px specular gradient borders, a subtle inner glass
+edge glow (`decoration.glow`), and 120 Hz spring animations.
 
-- **Windows are opaque and never blurred** (since 2026-11-09). At 0.96 opacity,
-  Hyprland blurred and composited the whole frame behind every window. Only the
-  bar, its panels and rofi blur now.
-- **Blur is two passes with `xray` and no noise.** Three looked the same, and
-  dropping the noise shader avoids extra per-pixel GPU work. `xray` blurs the
-  cached wallpaper instead of the live windows underneath.
-- **Tiled windows have no shadow**, since it would barely show.
-- **Window borders are soft pastel blue** (matching the active workspace pill
-  and accent across the shell) with no animation so nothing repaints at rest.
-- **Left at their defaults on purpose:** `decoration.blur.popups` (app menus
-  would pull in a blur pass), `decoration.motion_blur` (an extra sample on the
-  busiest frames), `misc.animate_manual_resizes` and
-  `misc.animate_mouse_windowdragging` (animating drags/resizes adds input lag),
-  and `decoration.dim_inactive` and the opacities (the border is the focus cue).
+- **Shell, popups, rofi and terminals get Liquid Glass; general apps stay
+  opaque.** `no-blur-apps` keeps browsers and productivity apps crisp and
+  unblurred while `glass-terminals` opts kitty and Ghostty back into `haze`
+  glass blur (their `linux.conf` files set `0.78` background opacity so text
+  stays 100% opaque).
+- **Live Liquid Glass intensity slider.** Quick Settings' Liquid Glass slider
+  adjusts Quickshell surface translucency/specular sheen live at 120 Hz, updates
+  Hyprland's `haze` optical parameters via `hyprctl eval`, and persists
+  `~/.local/state/initd/glass.lua` (sourced before hyprmoncfg's final line).
+- **Tiled windows have no shadow**, while floating windows keep soft ambient
+  shadows (`range = 34`, offset `{ 0, 8 }`).
+- **Nothing animates at rest.** Borders and glows use static 45° specular
+  gradients so idle power draw stays unchanged; springs run only during window,
+  workspace and layer transitions.
+- **Trackpad gestures** mirror macOS: 3-finger horizontal swipe switches
+  workspaces, 3-finger swipe up toggles the Workspace Overview (Mission Control).
+- **Ultra-fast, synchronized tiling & resizing.** `windowsMove` (~90 ms) and
+  `windowsIn` (~100 ms, `popin 92%`) share a steep instant-launch ease-out
+  curve (`macFluid`, `cubic-bezier(0.05, 0.96, 0.10, 1.00)`), so existing tiled
+  panes immediately snap-glide aside as new panes open with zero startup
+  hesitation or trailing tail. `misc.animate_manual_resizes = true` applies the
+  same smooth glide to `$mod+r` and border-drag resizes.
+- **Left at their defaults on purpose:** `decoration.motion_blur` and
+  `decoration.wobble`, `misc.animate_mouse_windowdragging` (keeps floating
+  drags 1:1 with the cursor), and `decoration.dim_inactive` (the specular
+  border + inner glow are the focus cues).
 - **`render.use_fp16` stays on auto.** The panel's `cm = "edid"` makes auto pick
   16-bit buffers. Forcing 8-bit on 2026-12-22 saved 48 MB of GPU memory, but GPU
   load, CPU and battery draw measured the same, and it would also hold back a

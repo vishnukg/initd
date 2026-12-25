@@ -7,11 +7,12 @@ import Quickshell.Services.Notifications
 // action buttons. Used for the banners (Notifications.qml) and the history in
 // the quick settings panel. Clicking the card runs its default action, if the
 // app gave one, and dismisses it.
-Rectangle {
+GlassSurface {
     id: card
 
     required property var notification
     property bool compact: false
+    property bool elevated: true
     // Hovered: the banner timer pauses while the pointer is on the card.
     readonly property bool hovered: hover.hovered
     signal closed()
@@ -38,11 +39,12 @@ Rectangle {
         ? notification.actions.filter(action => action.identifier !== "default" && action.text) : []
 
     implicitHeight: content.implicitHeight + 28
-    radius: 16
-    color: Theme.menu
-    border.width: 1
-    border.color: notification && notification.urgency === NotificationUrgency.Critical
-        ? Theme.bad : "#24ffffff"
+    radius: 18
+    tintColor: elevated ? Theme.glassMenu : Theme.glassCard
+    rimColor: notification && notification.urgency === NotificationUrgency.Critical
+        ? Theme.bad : (elevated ? Theme.glassBorder : Theme.glassInnerRim)
+    sheenScale: elevated ? 1.0 : 0.25
+    showInnerRim: elevated
 
     HoverHandler {
         id: hover

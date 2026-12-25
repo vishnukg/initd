@@ -46,6 +46,8 @@ Scope {
             implicitWidth: bubble.implicitWidth
             implicitHeight: bubble.implicitHeight + root.gap
 
+            Component.onCompleted: enterAnim.restart()
+
             anchor {
                 window: root.barWindow
                 item: root.anchorItem
@@ -54,7 +56,14 @@ Scope {
                 adjustment: PopupAdjustment.SlideX | PopupAdjustment.FlipY
             }
 
-            Rectangle {
+            ParallelAnimation {
+                id: enterAnim
+                NumberAnimation { target: bubble; property: "opacity"; from: 0; to: 1; duration: 110; easing.type: Easing.OutCubic }
+                NumberAnimation { target: bubble; property: "scale"; from: 0.96; to: 1.0; duration: 125; easing.type: Easing.OutCubic }
+                NumberAnimation { target: bubble; property: "y"; from: root.gap - 4; to: root.gap; duration: 125; easing.type: Easing.OutCubic }
+            }
+
+            GlassSurface {
                 id: bubble
 
                 y: root.gap
@@ -62,10 +71,8 @@ Scope {
                 height: parent.height - root.gap
                 implicitWidth: column.implicitWidth + 24
                 implicitHeight: column.implicitHeight + 16
-                radius: 12
-                color: Theme.menu
-                border.width: 1
-                border.color: "#24ffffff"
+                radius: 14
+                transformOrigin: Item.Top
 
                 Column {
                     id: column

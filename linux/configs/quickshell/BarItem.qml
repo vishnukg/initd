@@ -26,11 +26,18 @@ Rectangle {
 
     implicitWidth: content.implicitWidth + horizontalPadding * 2
     implicitHeight: 32
-    radius: 10
-    color: hover.hovered ? "#1affffff" : background
+    radius: 11
+    color: hover.hovered ? Theme.glassCardHover : background
+    border.width: hover.hovered ? 1 : 0
+    border.color: Theme.glassBorder
+    scale: primaryTap.pressed ? 0.95 : 1.0
 
     Behavior on color {
-        ColorAnimation { duration: 80 }
+        ColorAnimation { duration: 120; easing.type: Easing.OutCubic }
+    }
+
+    Behavior on scale {
+        NumberAnimation { duration: 100; easing.type: Easing.OutCubic }
     }
 
     Row {
@@ -72,6 +79,7 @@ Rectangle {
     // Reading an item is hover-only; clicking is reserved for items that
     // actually do something (cycle the power profile, mute, open a menu).
     TapHandler {
+        id: primaryTap
         enabled: root.clickable
         acceptedButtons: Qt.LeftButton
         onTapped: root.clicked()

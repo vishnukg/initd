@@ -116,18 +116,17 @@ Scope {
 
         ParallelAnimation {
             id: enterAnim
-            NumberAnimation { target: cardRoot; property: "opacity"; from: 0; to: 1; duration: 85; easing.type: Easing.OutCubic }
-            NumberAnimation { target: cardRoot; property: "y"; from: -4; to: 0; duration: 95; easing.type: Easing.OutCubic }
+            NumberAnimation { target: cardRoot; property: "opacity"; from: 0; to: 1; duration: 115; easing.type: Easing.OutCubic }
+            NumberAnimation { target: cardRoot; property: "scale"; from: 0.97; to: 1.0; duration: 145; easing.type: Easing.OutCubic }
+            NumberAnimation { target: cardRoot; property: "y"; from: -5; to: 0; duration: 145; easing.type: Easing.OutCubic }
         }
 
-        Rectangle {
+        GlassSurface {
             id: cardRoot
             width: parent.width
             height: parent.height
-            color: Theme.menu
-            border.width: 1
-            border.color: "#24ffffff"
-            radius: 16
+            radius: 18
+            transformOrigin: Item.Top
 
             focus: true
             Keys.onEscapePressed: root.close()
@@ -216,10 +215,10 @@ Scope {
                 Rectangle {
                     width: parent.width
                     height: gridCol.implicitHeight + 18
-                    radius: 12
-                    color: "#09ffffff"
+                    radius: 14
+                    color: Theme.glassCard
                     border.width: 1
-                    border.color: "#10ffffff"
+                    border.color: Theme.glassInnerRim
 
                     Column {
                         id: gridCol

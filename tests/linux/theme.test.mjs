@@ -53,8 +53,8 @@ test('themeFromScheme maps Material roles and keeps status colours fixed', () =>
     assert.equal(theme.onAccent, '#561e16');
     assert.equal(theme.text, '#f1dfdc');
     assert.equal(theme.surface, '#231918');
-    assert.equal(theme.bar, '#66140c0b');
-    assert.equal(theme.menu, '#f2231918');
+    assert.equal(theme.bar, '#52140c0b');
+    assert.equal(theme.menu, '#b8231918');
     assert.equal(theme.bad, DEFAULT_THEME.bad);
     assert.equal(theme.good, DEFAULT_THEME.good);
 });
@@ -79,9 +79,9 @@ test('nearestAccent picks GNOME\'s named accent by hue, slate when grey', () => 
 test('renderers emit the syntax each consumer parses', () => {
     const theme = themeFromScheme(scheme);
     assert.match(renderRofi(theme), /accent:\s+#ffb4a8;/);
-    assert.match(renderRofi(theme), /surface:\s+#231918e0;/);
+    assert.match(renderRofi(theme), /surface:\s+#231918b8;/);
     assert.match(renderHyprlock(theme), /^\$accent = rgba\(ffb4a8ff\)$/m);
-    assert.match(renderHyprlock(theme), /^\$surface = rgba\(231918cc\)$/m);
+    assert.match(renderHyprlock(theme), /^\$surface = rgba\(2319188c\)$/m);
 });
 
 test('ensureTheme writes defaults only for missing files', t => {
@@ -118,7 +118,10 @@ test('applyTheme writes every output from the image\'s scheme', t => {
     assert.equal(json.wallpaper, image);
     assert.equal(json.colors.accent, '#ffb4a8');
     assert.ok(calls.some((c) => c[0] === 'gsettings' && c.includes(nearestAccent('#ffb4a8'))));
-    assert.match(fs.readFileSync(outputs(home).gtk3, 'utf8'), /accent_bg_color #ffb4a8/);
+    const gtk3 = fs.readFileSync(outputs(home).gtk3, 'utf8');
+    assert.match(gtk3, /accent_bg_color #ffb4a8/);
+    assert.match(gtk3, /window_bg_color #231918/);
+    assert.match(gtk3, /popover\.background/);
 });
 
 test('applyTheme leaves the current theme alone when matugen fails', t => {

@@ -354,12 +354,113 @@ export const THEME_DEFAULTS = {
     textMuted: '#aeb4c3',
     textDim: '#6c7282',
     textDisabled: '#52566a',
-    bar: '#720b0c10',
-    menu: '#ed12141a',
+    bar: '#520c0f18',
+    menu: '#b8111520',
     good: '#8fd6b8',
     warn: '#e8b87a',
     bad: '#e0788a',
 };
+
+// --- macOS 27 Liquid Glass intensity (Theme.qml, QuickSettings.qml, glass-state.mjs) ---
+
+// Balanced macOS 27 Liquid Glass sweet spot: unmistakably refractive and
+// translucent with specular bevels while keeping text razor-crisp.
+export const GLASS_DEFAULT_INTENSITY = 0.60;
+
+export function clampGlassIntensity(value) {
+    const num = Number(value);
+    if (!isFinite(num))
+        return GLASS_DEFAULT_INTENSITY;
+    return Math.round(Math.min(1, Math.max(0, num)) * 100) / 100;
+}
+
+export function parseGlassState(text) {
+    let parsed;
+    try {
+        parsed = JSON.parse(text);
+    } catch (error) {
+        return GLASS_DEFAULT_INTENSITY;
+    }
+    if (!parsed || typeof parsed !== 'object' || typeof parsed.intensity !== 'number')
+        return GLASS_DEFAULT_INTENSITY;
+    return clampGlassIntensity(parsed.intensity);
+}
+
+export function glassLabel(intensity) {
+    const t = clampGlassIntensity(intensity);
+    if (t < 0.25) return 'Frosted';
+    if (t < 0.50) return 'Balanced';
+    if (t < 0.82) return 'Liquid';
+    return 'Crystal';
+}
+
+function hexByte(fraction) {
+    const clamped = Math.round(Math.min(1, Math.max(0, fraction)) * 255);
+    return clamped.toString(16).padStart(2, '0');
+}
+
+// Replace or attach an alpha byte on a #rrggbb or #aarrggbb colour string,
+// returning QML-ready #aarrggbb.
+export function colorWithAlpha(hex, alpha) {
+    const value = String(hex || '');
+    const rgb = value.length === 9 ? value.slice(3) : value.length === 7 ? value.slice(1) : '111520';
+    return '#' + hexByte(alpha) + rgb.toLowerCase();
+}
+
+function glassLerp(a, b, t) {
+    return a + (b - a) * t;
+}
+
+function roundTo(value, decimals) {
+    const factor = Math.pow(10, decimals);
+    return Math.round(value * factor) / factor;
+}
+
+// Maps the 0..1 Liquid Glass slider onto Quickshell surface tokens and
+// Hyprland 0.57 `decoration.blur` (`haze`) optical parameters.
+//   0.00 = Frosted  (high-contrast Reduce-Transparency style)
+//   0.60 = Liquid   (macOS 27 default obsidian glass balance)
+//   1.00 = Crystal  (maximum translucency & pearlescent sheen)
+export function glassMetrics(intensity) {
+    const t = clampGlassIntensity(intensity);
+    return {
+        intensity: t,
+        label: glassLabel(t),
+        // Quickshell surface & subtle specular highlight opacities
+        barAlpha: roundTo(glassLerp(0.84, 0.28, t), 2),
+        menuAlpha: roundTo(glassLerp(0.94, 0.56, t), 2),
+        cardAlpha: roundTo(glassLerp(0.05, 0.09, t), 2),
+        cardHoverAlpha: roundTo(glassLerp(0.11, 0.17, t), 2),
+        borderAlpha: roundTo(glassLerp(0.10, 0.20, t), 2),
+        innerRimAlpha: roundTo(glassLerp(0.05, 0.11, t), 2),
+        specTopAlpha: roundTo(glassLerp(0.02, 0.08, t), 2),
+        specMidAlpha: roundTo(glassLerp(0.00, 0.02, t), 2),
+        specBottomAlpha: roundTo(glassLerp(0.00, 0.03, t), 2),
+        highlightAlpha: roundTo(glassLerp(0.06, 0.20, t), 2),
+        highlightPeakAlpha: roundTo(glassLerp(0.10, 0.34, t), 2),
+        // Hyprland 0.57 native haze blur parameters
+        blurSize: Math.round(glassLerp(11, 6, t)),
+        blurPasses: t < 0.20 ? 2 : 3,
+        vibrancy: roundTo(glassLerp(0.12, 0.38, t), 2),
+        hazeIntensity: roundTo(glassLerp(0.08, 0.62, t), 2),
+        hazeIridescence: roundTo(glassLerp(0.0, 0.38, t), 2),
+    };
+}
+
+// Single-line Hyprland 0.57 Lua expression valid for both `hyprctl eval` and
+// ~/.local/state/initd/glass.lua sourced from hyprland.lua.
+export function renderGlassLua(intensity) {
+    const m = glassMetrics(intensity);
+    return 'hl.config({ decoration = { blur = {'
+        + ' variant = "haze"'
+        + ', size = ' + m.blurSize
+        + ', passes = ' + m.blurPasses
+        + ', vibrancy = ' + m.vibrancy
+        + ', haze = {'
+        + ' intensity = ' + m.hazeIntensity
+        + ', iridescence = ' + m.hazeIridescence
+        + ' } } } })';
+}
 
 export function themeColors(text) {
     const result = Object.assign({}, THEME_DEFAULTS);

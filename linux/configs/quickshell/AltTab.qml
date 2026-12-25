@@ -38,16 +38,20 @@ PanelWindow {
         onClicked: switcher.shell.altTabCancel()
     }
 
-    Rectangle {
+    GlassSurface {
         id: card
         anchors.centerIn: parent
         width: Math.min(switcher.width - 80, row.implicitWidth + 32)
         height: row.implicitHeight + 32
-        radius: 22
-        color: Theme.menu
-        border.width: 1
-        border.color: "#24ffffff"
-        clip: true
+        radius: 24
+
+        Component.onCompleted: switcherEnterAnim.restart()
+
+        ParallelAnimation {
+            id: switcherEnterAnim
+            NumberAnimation { target: card; property: "opacity"; from: 0; to: 1; duration: 105; easing.type: Easing.OutCubic }
+            NumberAnimation { target: card; property: "scale"; from: 0.96; to: 1.0; duration: 135; easing.type: Easing.OutCubic }
+        }
 
         Flow {
             id: row
@@ -68,10 +72,12 @@ PanelWindow {
 
                     width: switcher.thumbWidth
                     height: switcher.thumbHeight + 44
-                    radius: 14
-                    color: selected ? "#248cc8f2" : (entryHover.hovered ? "#12ffffff" : "transparent")
-                    border.width: selected ? 2 : 0
-                    border.color: Theme.accent
+                    radius: 16
+                    color: selected ? "#2c8cc8f2" : (entryHover.hovered ? Theme.glassCardHover : "transparent")
+                    border.width: selected ? 2 : 1
+                    border.color: selected ? Theme.accent : (entryHover.hovered ? Theme.glassBorder : "transparent")
+
+                    Behavior on color { ColorAnimation { duration: 100; easing.type: Easing.OutCubic } }
 
                     Rectangle {
                         id: frame

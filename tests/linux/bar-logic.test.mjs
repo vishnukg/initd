@@ -873,3 +873,46 @@ test('filterApplications skips noDisplay, dedupes by id, sorts when empty and ra
     // Limit is respected.
     assert.equal(BarLogic.filterApplications(apps, '', 2).length, 2);
 });
+
+test('clampGlassIntensity clamps 0..1 and falls back on invalid inputs', () => {
+    assert.equal(BarLogic.clampGlassIntensity(0), 0);
+    assert.equal(BarLogic.clampGlassIntensity(0.6), 0.6);
+    assert.equal(BarLogic.clampGlassIntensity(1.5), 1);
+    assert.equal(BarLogic.clampGlassIntensity(-0.2), 0);
+    assert.equal(BarLogic.clampGlassIntensity('bad'), BarLogic.GLASS_DEFAULT_INTENSITY);
+    assert.equal(BarLogic.clampGlassIntensity(NaN), BarLogic.GLASS_DEFAULT_INTENSITY);
+});
+
+test('parseGlassState reads JSON safely and falls back to the Liquid default', () => {
+    assert.equal(BarLogic.parseGlassState('{"intensity": 0.85}'), 0.85);
+    assert.equal(BarLogic.parseGlassState('{"intensity": 2.0}'), 1);
+    assert.equal(BarLogic.parseGlassState(''), BarLogic.GLASS_DEFAULT_INTENSITY);
+    assert.equal(BarLogic.parseGlassState('{bad'), BarLogic.GLASS_DEFAULT_INTENSITY);
+    assert.equal(BarLogic.parseGlassState('{"intensity": "high"}'), BarLogic.GLASS_DEFAULT_INTENSITY);
+});
+
+test('glassLabel names the four macOS 27 Liquid Glass tiers', () => {
+    assert.equal(BarLogic.glassLabel(0.0), 'Frosted');
+    assert.equal(BarLogic.glassLabel(0.35), 'Balanced');
+    assert.equal(BarLogic.glassLabel(0.60), 'Liquid');
+    assert.equal(BarLogic.glassLabel(0.95), 'Crystal');
+});
+
+test('colorWithAlpha formats #aarrggbb for both 6-digit and 8-digit hex inputs', () => {
+    assert.equal(BarLogic.colorWithAlpha('#ffffff', 0.5), '#80ffffff');
+    assert.equal(BarLogic.colorWithAlpha('#520c0f18', 1.0), '#ff0c0f18');
+    assert.equal(BarLogic.colorWithAlpha('#b8111520', 0.0), '#00111520');
+});
+
+test('glassMetrics scales pearlescent haze and surface translucency monotonically', () => {
+    const frosted = BarLogic.glassMetrics(0.0);
+    const liquid = BarLogic.glassMetrics(0.6);
+    const crystal = BarLogic.glassMetrics(1.0);
+
+    assert.ok(frosted.barAlpha > liquid.barAlpha && liquid.barAlpha > crystal.barAlpha);
+    assert.ok(frosted.menuAlpha > liquid.menuAlpha && liquid.menuAlpha > crystal.menuAlpha);
+    assert.ok(frosted.hazeIntensity < liquid.hazeIntensity && liquid.hazeIntensity < crystal.hazeIntensity);
+    assert.ok(frosted.hazeIridescence < liquid.hazeIridescence && liquid.hazeIridescence < crystal.hazeIridescence);
+    assert.ok(frosted.vibrancy < liquid.vibrancy && liquid.vibrancy < crystal.vibrancy);
+    assert.match(BarLogic.renderGlassLua(0.6), /^hl\.config\(\{ decoration = \{ blur = \{ variant = "haze".*haze = \{ intensity = [0-9.]+, iridescence = [0-9.]+ \} \} \} \}\)$/);
+});
