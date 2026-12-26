@@ -88,8 +88,9 @@ test('mise install dirs left in the universal fish_user_paths are dropped, other
     shell.run(`set -U fish_user_paths '${kept}' '${stale}'`, false);
 
     // Act
-    const interactive = shell.run('string join \\n $fish_user_paths');
-    const noninteractive = shell.run('string join \\n $fish_user_paths', false);
+    // printf, not `string join`, which exits 1 when one entry is all there is.
+    const interactive = shell.run('printf "%s\\n" $fish_user_paths');
+    const noninteractive = shell.run('printf "%s\\n" $fish_user_paths', false);
 
     // Assert
     for (const paths of [interactive, noninteractive]) {

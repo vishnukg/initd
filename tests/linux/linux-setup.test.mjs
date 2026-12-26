@@ -981,14 +981,16 @@ test('fisher is not left waiting on a scripted bootstrap stdin that never closes
     // Arrange
     // fisher reads plugin names from any non-tty stdin until EOF. The stub fish
     // reads stdin the same way, and the fifo keeps a writer open, so without
-    // the redirect this run would block until the spawn timeout.
+    // the redirect this run would block until the spawn timeout. The stub sudo
+    // drains what is piped to tee: exiting first would kill printf with SIGPIPE
+    // now and then, which pipefail turns into a failed bootstrap.
     const f = fixture(t);
 
     // Act
     const result = f.run(`
 fish() { cat > /dev/null; printf 'fisher-synced\\n'; }
 getent() { printf '%s:x:1000:1000::/home/u:fish\\n' "$2"; }
-sudo() { :; }
+sudo() { [[ "$1" != tee ]] || cat > /dev/null; }
 gh() { return 1; }
 mkfifo "$HOME/stdin"
 exec 3<> "$HOME/stdin" 0< "$HOME/stdin"
