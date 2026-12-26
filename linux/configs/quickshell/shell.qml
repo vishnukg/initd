@@ -256,13 +256,21 @@ ShellRoot {
             brightnessLevelFile.reload();
     }
     property bool nightLightOn: false
-    // Straight off NetworkManager's D-Bus signals, so the tray icon flips the
-    // moment the link does -- this used to be `nmcli device status` every 3s.
-    // nm-applet stays for everything interactive (it is NetworkManager's
-    // secret agent: the Wi-Fi password and VPN prompts are its dialogs).
-    readonly property bool wifiConnected: Networking.devices.values.some(function (device) {
-        return device.type === DeviceType.Wifi && device.connected;
-    })
+    // Straight off NetworkManager's D-Bus signals, so the bar's Wi-Fi item flips
+    // the moment the link does -- this used to be `nmcli device status` every 3s.
+    // nm-applet stays, headless, as NetworkManager's secret agent: the Wi-Fi
+    // password and VPN prompts are its dialogs.
+    readonly property var wifiDevice: Networking.devices.values.find(d => d.type === DeviceType.Wifi) || null
+    readonly property var wifiNetwork: wifiDevice
+        ? wifiDevice.networks.values.find(n => n.connected) || null : null
+
+    function wifiTooltip() {
+        const status = !Networking.wifiEnabled ? "Off"
+            : !wifiNetwork ? "Not connected"
+            : wifiNetwork.name + "\nSignal: "
+                + Math.round(BarLogic.signalFraction(wifiNetwork.signalStrength) * 100) + "%";
+        return status + "\nClick to pick a network";
+    }
     // Last /proc/stat reading; CPU load is the delta to the next one.
     property var cpuSample: null
     property var sink: Pipewire.defaultAudioSink
@@ -1377,6 +1385,35 @@ ShellRoot {
                                     sink: root.sink
                                     ports: root.audioPorts
                                     onRefreshPorts: root.refreshAudioPorts()
+                                }
+                            }
+                        }
+
+                        // Wi-Fi: arcs by signal; dimmed while not connected, struck
+                        // through while off.
+                        BarGroup {
+                            visible: root.wifiDevice !== null
+
+                            BarItem {
+                                id: wifiItem
+
+                                drawnIcon: WifiIcon {
+                                    color: wifiItem.foreground
+                                    strength: root.wifiNetwork ? root.wifiNetwork.signalStrength : 1
+                                    off: !Networking.wifiEnabled
+                                }
+                                barWindow: panel
+                                foreground: root.wifiNetwork ? Theme.text : Theme.textDisabled
+                                tooltipTitle: "Wi-Fi"
+                                tooltipBody: root.wifiTooltip()
+                                clickable: true
+                                onClicked: wifiMenu.open()
+
+                                WifiMenu {
+                                    id: wifiMenu
+                                    anchorItem: wifiItem
+                                    barWindow: panel
+                                    device: root.wifiDevice
                                 }
                             }
                         }

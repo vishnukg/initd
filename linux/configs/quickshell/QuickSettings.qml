@@ -4,7 +4,6 @@ import Quickshell
 import Quickshell.Bluetooth
 import Quickshell.Hyprland
 import Quickshell.Io
-import Quickshell.Networking
 import Quickshell.Services.Mpris
 import Quickshell.Services.UPower
 import Quickshell.Wayland
@@ -38,18 +37,11 @@ PanelWindow {
     }
     readonly property var adapter: Bluetooth.defaultAdapter
 
-    // "main", or a detail page opened by a tile's arrow: "wifi" | "bluetooth" | "displays".
+    // "main", or a detail page opened by a tile's arrow: "bluetooth" | "displays".
     property string page: "main"
-    readonly property var wifiDevice: Networking.devices.values.find(d => d.type === DeviceType.Wifi) || null
-    readonly property var wifiNetworks: wifiDevice ? BarLogic.wifiNetworkList(wifiDevice.networks.values) : []
     readonly property var btDevices: Bluetooth.devices.values
         .filter(d => d.paired || d.bonded)
         .sort(BarLogic.compareBluetoothDevices)
-
-    // Scan for networks only while the Wi-Fi page is open, never in the
-    // background, and stop when the sheet goes away.
-    onPageChanged: if (wifiDevice) wifiDevice.scannerEnabled = page === "wifi"
-    Component.onDestruction: if (wifiDevice) wifiDevice.scannerEnabled = false
 
     function back() {
         if (page !== "main")
@@ -79,14 +71,6 @@ PanelWindow {
             device.disconnect();
         else
             device.connect();
-    }
-
-    function wifiTag(network) {
-        if (network.connected)
-            return "Connected";
-        if (network.stateChanging)
-            return "Connecting…";
-        return network.known ? "Saved" : "";
     }
 
     // Power actions need a second click within 3 s, so a stray click never
@@ -327,17 +311,8 @@ PanelWindow {
                     columnSpacing: 8
 
                     Tile {
-                        glyph: Networking.wifiEnabled ? "\u{f05a9}" : "\u{f05aa}"
-                        title: "Wi-Fi"
-                        detail: !Networking.wifiEnabled ? "Off" : sheet.shell.wifiConnected ? "Connected" : "Not connected"
-                        on: Networking.wifiEnabled
-                        accentColor: Theme.accent
-                        expandable: true
-                        onClicked: Networking.wifiEnabled = !Networking.wifiEnabled
-                        onExpanded: sheet.page = "wifi"
-                    }
-
-                    Tile {
+                        // Five tiles in two columns: this one takes a full row.
+                        Layout.columnSpan: 2
                         glyph: sheet.adapter && sheet.adapter.enabled ? "\u{f00af}" : "\u{f00b2}"
                         title: "Bluetooth"
                         detail: !sheet.adapter ? "Unavailable" : sheet.adapter.enabled ? "On" : "Off"
@@ -825,76 +800,6 @@ PanelWindow {
             }
 
             // =================================================================
-            // WI-FI SUBPAGE
-            // =================================================================
-            ColumnLayout {
-                Layout.fillWidth: true
-                visible: sheet.page === "wifi"
-                spacing: 8
-
-                PageHeader {
-                    title: "Wi-Fi"
-                    on: Networking.wifiEnabled
-                    onToggled: Networking.wifiEnabled = !Networking.wifiEnabled
-                    onBack: sheet.page = "main"
-                }
-
-                Text {
-                    Layout.fillWidth: true
-                    visible: !Networking.wifiEnabled || sheet.wifiNetworks.length === 0
-                    topPadding: 12
-                    bottomPadding: 12
-                    horizontalAlignment: Text.AlignHCenter
-                    text: !Networking.wifiEnabled ? "Wi-Fi is off" : "Looking for networks…"
-                    color: Theme.textDim
-                    font.family: "Inter"
-                    font.pixelSize: 12
-                }
-
-                Flickable {
-                    Layout.fillWidth: true
-                    visible: Networking.wifiEnabled && sheet.wifiNetworks.length > 0
-                    implicitHeight: Math.min(networkList.implicitHeight, 360)
-                    contentHeight: networkList.implicitHeight
-                    clip: true
-                    boundsBehavior: Flickable.StopAtBounds
-
-                    Column {
-                        id: networkList
-                        width: parent.width
-                        spacing: 6
-
-                        Repeater {
-                            model: ScriptModel {
-                                values: sheet.wifiNetworks
-                            }
-
-                            delegate: ListRow {
-                                required property var modelData
-                                width: networkList.width
-                                glyph: BarLogic.wifiSignalIcon(modelData.signalStrength)
-                                label: modelData.name
-                                tag: sheet.wifiTag(modelData)
-                                trailing: modelData.security === WifiSecurityType.Open ? "" : "\u{f033e}"
-                                highlighted: modelData.connected
-                                // A secured network not yet saved: NetworkManager
-                                // asks nm-applet (still running as its secret
-                                // agent) for the password in a dialog.
-                                onClicked: modelData.connected ? modelData.disconnect() : modelData.connect()
-                            }
-                        }
-                    }
-                }
-
-                ListRow {
-                    Layout.fillWidth: true
-                    glyph: "\u{f0493}"
-                    label: "Network settings…"
-                    onClicked: sheet.run(["nm-connection-editor"])
-                }
-            }
-
-            // =================================================================
             // BLUETOOTH SUBPAGE
             // =================================================================
             ColumnLayout {
@@ -1229,30 +1134,10 @@ PanelWindow {
             font.weight: Font.DemiBold
         }
 
-        Rectangle {
+        ToggleSwitch {
             visible: header.showSwitch
-            implicitWidth: 44
-            implicitHeight: 24
-            radius: 12
-            color: header.on ? Theme.accent : "#24ffffff"
-
-            Behavior on color { ColorAnimation { duration: 95 } }
-
-            Rectangle {
-                width: 18
-                height: 18
-                radius: 9
-                y: 3
-                x: header.on ? parent.width - width - 3 : 3
-                color: header.on ? Theme.onAccent : Theme.textMuted
-                Behavior on x { NumberAnimation { duration: 100; easing.type: Easing.OutCubic } }
-            }
-
-            MouseArea {
-                anchors.fill: parent
-                cursorShape: Qt.PointingHandCursor
-                onClicked: header.toggled()
-            }
+            on: header.on
+            onToggled: header.toggled()
         }
     }
 
@@ -1261,7 +1146,6 @@ PanelWindow {
         property string glyph: ""
         property string label: ""
         property string tag: ""
-        property string trailing: ""
         property bool highlighted: false
         property bool interactive: true
         signal clicked()
@@ -1314,14 +1198,6 @@ PanelWindow {
                     font.family: "Inter"
                     font.pixelSize: 12
                 }
-            }
-
-            Text {
-                visible: row.trailing !== ""
-                text: row.trailing
-                color: Theme.textDim
-                font.family: "FiraCode Nerd Font"
-                font.pixelSize: 14
             }
         }
 

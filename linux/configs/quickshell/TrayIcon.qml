@@ -4,8 +4,8 @@ import Quickshell
 
 // One StatusNotifierItem in the bar's tray group. shell.qml hands it only the
 // items trayRole() calls "other": nm-applet and blueman keep running headless
-// (NetworkManager's secret agent, BlueZ's pairing agent), and Wi-Fi and
-// Bluetooth live in quick settings instead.
+// (NetworkManager's secret agent, BlueZ's pairing agent); Wi-Fi has its own bar
+// item (WifiMenu.qml) and Bluetooth lives in quick settings.
 Item {
     id: trayItem
 

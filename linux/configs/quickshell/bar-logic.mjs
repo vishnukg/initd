@@ -230,8 +230,8 @@ export function compareBluetoothDevices(a, b) {
     return (a.name || "").localeCompare(b.name || "");
 }
 
-// Which slot a StatusNotifierItem takes in the bar. nm-applet gets the custom
-// Wi-Fi icon and menu; blueman's is dropped, because the bar draws Bluetooth
+// Which slot a StatusNotifierItem takes in the bar. nm-applet is dropped for the
+// bar's own Wi-Fi item. blueman is dropped because quick settings draws Bluetooth
 // natively and blueman-applet runs headless as BlueZ's pairing agent - the
 // filter covers a session still running blueman-tray from before that change,
 // which would otherwise show a second Bluetooth icon until the next login.
@@ -525,24 +525,15 @@ export function bannerTimeout(expireTimeout, critical) {
     return Math.round(Math.min(8, Math.max(2, seconds)) * 1000);
 }
 
-// --- Wi-Fi page (QuickSettings.qml) ---
+// --- Wi-Fi dropdown (WifiMenu.qml) ---
 
 // Signal strength as a 0..1 fraction; Quickshell reports 0..1, but a 0..100
-// reading is accepted too so a backend change cannot zero every bar.
+// reading is accepted too so a backend change cannot max out or zero the icon.
 export function signalFraction(strength) {
     const value = Number(strength);
     if (!isFinite(value) || value <= 0)
         return 0;
     return Math.min(1, value > 1 ? value / 100 : value);
-}
-
-// nf-md-wifi_strength_1..4 by signal.
-export function wifiSignalIcon(strength) {
-    const s = signalFraction(strength);
-    if (s >= 0.75) return "\u{f0928}";
-    if (s >= 0.5) return "\u{f0925}";
-    if (s >= 0.25) return "\u{f0922}";
-    return "\u{f091f}";
 }
 
 // The networks to list: one row per name (several access points broadcast the

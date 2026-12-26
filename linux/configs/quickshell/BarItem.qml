@@ -5,6 +5,8 @@ Rectangle {
 
     property string text: ""
     property string icon: ""
+    // A drawn icon in place of the `icon` glyph (WifiIcon.qml).
+    property Component drawnIcon: null
     property color foreground: Theme.text
     // Optional distinct icon tint (defaults to foreground).
     property color iconColor: foreground
@@ -43,7 +45,14 @@ Rectangle {
     Row {
         id: content
         anchors.centerIn: parent
-        spacing: root.icon !== "" ? root.iconSpacing : 0
+        spacing: root.icon !== "" || root.drawnIcon ? root.iconSpacing : 0
+
+        Loader {
+            active: root.drawnIcon !== null
+            visible: active
+            anchors.verticalCenter: parent.verticalCenter
+            sourceComponent: root.drawnIcon
+        }
 
         Text {
             visible: root.icon !== ""

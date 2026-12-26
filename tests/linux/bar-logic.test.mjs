@@ -721,13 +721,13 @@ test('wifiNetworkList dedupes by name and orders connected, saved, then signal',
     assert.deepEqual(BarLogic.wifiNetworkList(null), []);
 });
 
-test('wifiSignalIcon picks one of four bars and accepts 0-100 readings', () => {
-    assert.equal(BarLogic.wifiSignalIcon(0.9), '\u{f0928}');
-    assert.equal(BarLogic.wifiSignalIcon(90), '\u{f0928}');
-    assert.equal(BarLogic.wifiSignalIcon(0.6), '\u{f0925}');
-    assert.equal(BarLogic.wifiSignalIcon(0.3), '\u{f0922}');
-    assert.equal(BarLogic.wifiSignalIcon(0.05), '\u{f091f}');
-    assert.equal(BarLogic.wifiSignalIcon(undefined), '\u{f091f}');
+test('signalFraction reads 0-1 and 0-100 alike and treats an unreadable signal as none', () => {
+    assert.equal(BarLogic.signalFraction(0.6), 0.6);
+    assert.equal(BarLogic.signalFraction(60), 0.6);
+    assert.equal(BarLogic.signalFraction(1), 1);
+    assert.equal(BarLogic.signalFraction(250), 1);
+    assert.equal(BarLogic.signalFraction(-5), 0);
+    assert.equal(BarLogic.signalFraction(undefined), 0);
 });
 
 for (const { image, expected } of [
