@@ -50,6 +50,7 @@ The individual files are organized as follows:
 | `linux/audio-ports.test.mjs` | Audio parsing and command-line behavior |
 | `macos/brewinstall.test.mjs` | Argument validation, Brewfile updates and failure handling |
 | `macos/bootstrap.test.mjs` | Fresh/repeat bootstrap ordering, existing apps, font migration, terminfo, Colima service ownership, gh auth, Git identity, and update orchestration |
+| `shared/bootstrap-steps.test.mjs` | Each platform's `main` and `linux/setup.sh` run every step in order; every config in the repo is linked or installed by something |
 | `shared/kitty-start-tmux.test.mjs` | What a kitty window opens: tmux, or fish when tmux is off or fails |
 | `shared/fonts.test.mjs` | Private font sync: clone, update, and every warn-and-continue path |
 | `linux/bar-logic.test.mjs` | Weather icons and colours, load colours, audio device classification, QML call sites |

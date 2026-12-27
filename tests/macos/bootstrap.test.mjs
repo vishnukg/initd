@@ -742,7 +742,7 @@ apply_macos_defaults() { printf 'defaults\\n' >> "$HOME/order"; }
 setup_git_profile() { :; }
 ensure_docker_config() { :; }
 ensure_colima_service() { :; }
-run_update() { printf 'update\\n' >> "$HOME/order"; }
+run_update() { printf 'update %s\\n' "$1" >> "$HOME/order"; }
 main
 `;
 
@@ -751,7 +751,7 @@ main
 
     assert.equal(first.status, 0, first.stderr);
     assert.equal(repeated.status, 0, repeated.stderr);
-    const cycle = ['fonts', 'links', 'ssh-keys', 'trust', 'install', 'hooks', 'fish', 'defaults', 'update'];
+    const cycle = ['fonts', 'links', 'ssh-keys', 'trust', 'install', 'hooks', 'fish', 'defaults', 'update macos'];
     assert.deepEqual(fs.readFileSync(path.join(f.home, 'order'), 'utf8').trim().split('\n'), [...cycle, ...cycle]);
 });
 

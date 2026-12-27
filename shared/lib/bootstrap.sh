@@ -405,11 +405,15 @@ update_shared_tools() {
 }
 
 # Every bootstrap ends with a full upgrade (OS packages, mise tools):
-# bootstrap itself only installs what is missing. Runs in a subshell so a
-# failing upgrade still leaves a set-up machine.
+# bootstrap itself only installs what is missing. Not fatal, so a failed
+# upgrade still leaves a set-up machine. A separate process, not a function or
+# subshell: bash ignores set -e in anything before `||`, so update_platform
+# would run past a failed upgrade and still report success.
 run_update() {
+  local platform="$1"
   log "Running platform updates..."
-  ( update_platform 1 ) || log_warn "Platform update failed; re-run update.sh on its own."
+  "${ROOT_DIR}/${platform}/bootstrap.sh" --update --from-bootstrap \
+    || log_warn "Platform update failed; re-run update.sh ${platform} on its own."
 }
 
 # Shared CLI entry point for <platform>/bootstrap.sh (bootstrap and --update).

@@ -58,7 +58,7 @@ function fixture({ installed, latest = '3.8', age = DAY, server = '', arch = 'x8
 
     return {
         dest,
-        run: () => spawnSync('bash', ['-c', 'source "$1"\ninstall_tmux', 'tmux-install', script], {
+        run: (entry = 'install_tmux') => spawnSync('bash', ['-c', `source "$1"\n${entry}`, 'tmux-install', script], {
             encoding: 'utf8',
             env: { PATH: `${bin}:/usr/bin:/bin:/sbin`, HOME: home, INITD_TMUX_ARCH: arch, NO_COLOR: '1' },
         }),
@@ -120,6 +120,23 @@ test('a tampered archive is refused and the installed binary kept', () => {
     // Assert
     assert.notEqual(result.status, 0);
     assert.equal(f.version(), 'tmux 3.7c');
+});
+
+// bash ignores set -e inside a function called before `||`, which is how
+// bootstrap and update reach the installer; calling install_tmux alone hides it.
+test('a tampered archive is refused through ensure_tmux too, as a warning', () => {
+    // Arrange
+    const f = fixture({ installed: '3.7c', digest: `sha256:${'0'.repeat(64)}` });
+
+    // Act
+    const result = f.run('ensure_tmux');
+
+    // Assert
+    assert.equal(result.status, 0, result.stderr);
+    assert.equal(f.version(), 'tmux 3.7c');
+    assert.match(result.stderr, /does not match its published checksum/);
+    assert.match(result.stderr, /tmux install failed/);
+    assert.doesNotMatch(result.stdout, /OK tmux/);
 });
 
 test('a release without a sha256 digest is not installed', () => {

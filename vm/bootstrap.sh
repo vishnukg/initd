@@ -65,10 +65,12 @@ apt_install() {
 }
 
 install_packages() {
-  local packages=() missing=() pkg
+  local packages=() missing=() pkg list
+  # Captured first: a failure inside `< <(...)` would not stop bootstrap.
+  list="$(read_package_list "${PACKAGES_FILE}")"
   while IFS= read -r pkg; do
     packages+=("${pkg}")
-  done < <(read_package_list "${PACKAGES_FILE}")
+  done <<< "${list}"
 
   for pkg in "${packages[@]}"; do
     apt_installed "${pkg}" || missing+=("${pkg}")
@@ -313,6 +315,8 @@ ensure_fish() {
 
 # Install or upgrade tmux from tmux-builds into ~/.local/bin (Ubuntu 24.04 apt
 # has 3.4 without synchronized output; mise shims cost ~34 ms per call).
+# Every install step stops explicitly: ensure_tmux calls this before `||`, where
+# bash ignores set -e, so a failed checksum would otherwise install anyway.
 install_tmux() (
   local dest="${HOME}/.local/bin/tmux"
   local minimum_release_age=$((8 * 3600))
@@ -369,14 +373,16 @@ install_tmux() (
   fi
 
   log "Installing tmux ${latest} (installed: ${installed:-none})..."
-  work="$(mktemp -d)"
-  curl -fsSL --max-time 120 -o "${work}/tmux.tar.gz" "${url}"
-  printf '%s  %s\n' "${digest#sha256:}" "${work}/tmux.tar.gz" | sha256sum -c --quiet -
-  tar -xzf "${work}/tmux.tar.gz" -C "${work}" tmux
-  mkdir -p "$(dirname "${dest}")"
+  work="$(mktemp -d)" || return 1
+  curl -fsSL --max-time 120 -o "${work}/tmux.tar.gz" "${url}" \
+    || { log_error "Could not download tmux ${latest}."; return 1; }
+  printf '%s  %s\n' "${digest#sha256:}" "${work}/tmux.tar.gz" | sha256sum -c --quiet - \
+    || { log_error "tmux ${latest} does not match its published checksum; not installing it."; return 1; }
+  tar -xzf "${work}/tmux.tar.gz" -C "${work}" tmux || return 1
+  mkdir -p "$(dirname "${dest}")" || return 1
   # Renamed into place so a running server never fails with "Text file busy".
-  install -m 755 "${work}/tmux" "${dest}.new"
-  mv -f "${dest}.new" "${dest}"
+  install -m 755 "${work}/tmux" "${dest}.new" || return 1
+  mv -f "${dest}.new" "${dest}" || return 1
   log_success "tmux ${latest} installed to ${dest}."
   warn_running_server "${latest}"
 )
@@ -454,7 +460,7 @@ main() {
   log "Ensuring fish shell is configured..."
   ensure_fish
 
-  run_update
+  run_update vm
 
   echo
   log_success "initd finished for the VM (profile: $(initd_profile)). Reconnect to land in fish + tmux."

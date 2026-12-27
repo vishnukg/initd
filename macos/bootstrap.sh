@@ -397,7 +397,7 @@ main() {
   log "Ensuring colima runs as a login service..."
   ensure_colima_service
 
-  run_update
+  run_update macos
 
   echo
   log_success "initd finished for macOS (profile: $(initd_profile))."

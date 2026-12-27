@@ -36,7 +36,7 @@ function fixture(t, { installed = '1.17.0', copr = true, daemonActive = true, ch
     stub('sudo', 'exit 0');
     stub('dnf', copr ? 'echo copr.fedorainfracloud.org/paolino/hyprmoncfg' : 'exit 0');
     stub('systemctl', `[ "$2" = is-active ] && exit ${daemonActive ? 0 : 3}; exit 0`);
-    const run = () => spawnSync('bash', ['-c', 'source "$1"\ninstall_hyprmoncfg', 'hyprmoncfg', script], {
+    const run = (entry = 'install_hyprmoncfg') => spawnSync('bash', ['-c', `source "$1"\n${entry}`, 'hyprmoncfg', script], {
         encoding: 'utf8',
         // /sbin: where macOS keeps sha256sum, so the suite also runs on a Mac.
         env: { PATH: `${bin}:/usr/bin:/bin:/sbin`, HYPRMONCFG_RELEASE_BASE: 'https://example.invalid/latest', HYPRMONCFG_ARCH: 'x86_64', HOME: root },
@@ -75,6 +75,21 @@ test('a checksum mismatch fails before dnf sees the file', t => {
     const result = f.run();
     assert.notEqual(result.status, 0);
     assert.ok(!f.calls().some((c) => c.includes('dnf install')), f.calls().join('\n'));
+});
+
+// bash ignores set -e inside a function called before `||`, which is how
+// bootstrap and update reach the installer; calling it alone hides that.
+test('a checksum mismatch never reaches dnf through ensure_hyprmoncfg either, and only warns', t => {
+    // Arrange
+    const f = fixture(t, { checksum: 'deadbeef'.repeat(8) });
+    // Act
+    const result = f.run('ensure_hyprmoncfg');
+    // Assert
+    assert.equal(result.status, 0, result.stderr);
+    assert.ok(!f.calls().some((c) => c.includes('dnf install')), f.calls().join('\n'));
+    assert.match(result.stderr, /does not match its published checksum/);
+    assert.match(result.stderr, /hyprmoncfg install failed/);
+    assert.doesNotMatch(result.stdout, /OK hyprmoncfg/);
 });
 
 test('an unreachable release page is a warning, not a failure, and a missing daemon is not restarted', t => {

@@ -26,11 +26,13 @@ prepend_local_bin
 
 # ── Shared helper for root-owned /etc drop-ins ────────────────────────────────
 # Copies src to dst only when it differs (so configured re-runs need no sudo).
-# Returns 0 if installed/updated, 1 if already identical.
+# Returns 0 if installed/updated, 1 if already identical. A failed install exits:
+# callers test this with `if`, which would read it as "already identical".
 install_etc_file() {
   local mode="$1" src="$2" dst="$3"
   cmp -s "${src}" "${dst}" && return 1
-  sudo install -D -m "${mode}" "${src}" "${dst}"
+  sudo install -D -m "${mode}" "${src}" "${dst}" \
+    || { log_error "Could not install ${dst} — check sudo access."; exit 1; }
 }
 
 # ── Fonts & icon theme ────────────────────────────────────────────────────────

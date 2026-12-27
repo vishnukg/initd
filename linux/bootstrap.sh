@@ -169,10 +169,12 @@ ensure_video_codecs() {
 queue_listed_packages() {
   ensure_coprs "sdegler/hyprland" "scottames/ghostty"
 
-  local packages=() pkg before="${#DNF_QUEUE[@]}"
+  local packages=() pkg list before="${#DNF_QUEUE[@]}"
+  # Captured first: a failure inside `< <(...)` would not stop bootstrap.
+  list="$(read_package_list "${PACKAGES_FILE}")"
   while IFS= read -r pkg; do
     packages+=("${pkg}")
-  done < <(read_package_list "${PACKAGES_FILE}")
+  done <<< "${list}"
 
   queue_packages "${packages[@]}"
   if [[ "${#DNF_QUEUE[@]}" -eq "${before}" ]]; then
@@ -244,6 +246,8 @@ ensure_fish() {
 
 # Install or upgrade hyprmoncfg from its upstream GitHub release rpm (the old
 # paolino/hyprmoncfg COPR stalled at 1.17.0, before wake-recovery fixes).
+# Every install step stops explicitly: ensure_hyprmoncfg calls this before `||`,
+# where bash ignores set -e, so a failed checksum would otherwise reach dnf.
 install_hyprmoncfg() (
   local release_base="${HYPRMONCFG_RELEASE_BASE:-https://github.com/crmne/hyprmoncfg/releases/latest/download}"
   local arch="${HYPRMONCFG_ARCH:-$(uname -m)}"
@@ -258,7 +262,7 @@ install_hyprmoncfg() (
   }
 
   require_command curl "to download hyprmoncfg releases"
-  work="$(mktemp -d)"
+  work="$(mktemp -d)" || return 1
 
   log "Checking the latest hyprmoncfg release..."
   if ! curl -fsSL --max-time 120 -o "${work}/checksums" "${release_base}/packaging-checksums.txt"; then
@@ -284,13 +288,15 @@ install_hyprmoncfg() (
   fi
 
   log "Installing hyprmoncfg ${latest} (installed: ${installed:-none})..."
-  curl -fsSL --max-time 120 -o "${work}/${rpm_name}" "${release_base}/${rpm_name}"
-  (cd "${work}" && awk -v f="${rpm_name}" '$2 == f { print; found = 1 } END { exit !found }' checksums | sha256sum -c --quiet -)
-  sudo dnf install -y "${work}/${rpm_name}"
+  curl -fsSL --max-time 120 -o "${work}/${rpm_name}" "${release_base}/${rpm_name}" \
+    || { log_error "Could not download ${rpm_name}."; return 1; }
+  (cd "${work}" && awk -v f="${rpm_name}" '$2 == f { print; found = 1 } END { exit !found }' checksums | sha256sum -c --quiet -) \
+    || { log_error "${rpm_name} does not match its published checksum; not installing it."; return 1; }
+  sudo dnf install -y "${work}/${rpm_name}" || return 1
   retire_copr
   if systemctl --user is-active --quiet hyprmoncfgd.service 2>/dev/null; then
-    systemctl --user daemon-reload
-    systemctl --user restart hyprmoncfgd.service
+    systemctl --user daemon-reload || return 1
+    systemctl --user restart hyprmoncfgd.service || return 1
   fi
   log_success "hyprmoncfg ${latest} installed."
 )
@@ -450,7 +456,7 @@ main() {
   log "Ensuring fish shell is configured..."
   ensure_fish
 
-  run_update
+  run_update linux
 
   echo
   log_success "initd finished for Linux (profile: $(initd_profile))."

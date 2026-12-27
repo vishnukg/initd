@@ -137,6 +137,23 @@ test('install_packages installs only the missing packages, after one apt update'
     ]);
 });
 
+test('a missing packages.txt stops the VM bootstrap', () => {
+    // Arrange
+    const env = fixture();
+    env.stub('sudo');
+
+    // Act
+    const result = env.run('PACKAGES_FILE="$HOME/absent.txt"; install_packages; echo reached-the-next-step');
+
+    // Assert
+    assert.notEqual(result.status, 0);
+    assert.match(result.stderr, /Missing .*absent\.txt/);
+    // bash 3.2 would stop anyway, on the empty array; bash 5 (Linux) would carry on.
+    assert.doesNotMatch(result.stderr, /unbound variable/);
+    assert.doesNotMatch(result.stdout, /reached-the-next-step/);
+    assert.deepEqual(env.calls(), []);
+});
+
 test('install_packages makes no apt calls when everything is installed', () => {
     // Arrange
     const env = fixture();

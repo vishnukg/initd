@@ -850,6 +850,9 @@ printf 'queued=%s\\n' "\${DNF_QUEUE[*]}"
     assert.match(result.stdout, /queued=1password/);
     const written = fs.readFileSync(repoFile, 'utf8');
     assert.match(written, /^gpgkey=https:\/\/downloads\.1password\.com\/linux\/keys\/1password\.asc$/m);
+    // Without these dnf installs unsigned packages from the repo.
+    assert.match(written, /^gpgcheck=1$/m);
+    assert.match(written, /^repo_gpgcheck=1$/m);
 });
 
 test('ZRAM config installs once, reloads systemd, and is idempotent', { skip: noGnuInstall }, t => {
@@ -1160,3 +1163,91 @@ test('linux/bootstrap.sh --update converges links, mise tools, hooks, and launch
     assert.ok(fbLog.includes(`mise -C ${fakeRoot} upgrade --yes`), fbLog.join('\n'));
     assert.ok(fbLog.includes(`mise -C ${fakeRoot} exec node@lts -- node ${fakeRoot}/shared/lib/dotnet-prune.mjs`), fbLog.join('\n'));
 });
+
+test('a failed /etc install stops setup instead of reporting the drop-in as already configured', t => {
+    // Arrange
+    const shell = fixture(t);
+    const script = `
+export ZRAM_CONF_TARGET=${JSON.stringify(path.join(shell.home, 'zram-generator.conf'))}
+sudo() { return 1; }
+configure_zram
+echo reached-the-next-step
+`;
+
+    // Act
+    const result = shell.run(script);
+
+    // Assert
+    assert.notEqual(result.status, 0);
+    assert.match(result.stderr, /Could not install .*zram-generator\.conf/);
+    assert.doesNotMatch(result.stdout, /already configured|reached-the-next-step/);
+});
+
+test('a missing packages.txt stops the Linux bootstrap', t => {
+    // Arrange
+    const shell = fixture(t);
+    const script = `
+PACKAGES_FILE="$HOME/absent.txt"
+ensure_coprs() { :; }
+queue_listed_packages
+echo reached-the-next-step
+`;
+
+    // Act
+    const result = shell.run(script, 'bootstrap.sh');
+
+    // Assert
+    assert.notEqual(result.status, 0);
+    assert.match(result.stderr, /Missing .*absent\.txt/);
+    // bash 3.2 would stop anyway, on the empty array; bash 5 (Linux) would carry on.
+    assert.doesNotMatch(result.stderr, /unbound variable/);
+    assert.doesNotMatch(result.stdout, /already installed|reached-the-next-step/);
+});
+
+test('a failed dnf upgrade at the end of bootstrap stops the update there and warns', t => {
+    // Arrange
+    const f = fixture(t);
+    const bin = path.join(f.home, 'bin');
+    const calls = path.join(f.home, 'calls.log');
+    fs.mkdirSync(bin);
+    const stub = (name, body) => fs.writeFileSync(path.join(bin, name),
+        `#!/bin/bash\nprintf '%s\\n' "${name} $*" >> ${JSON.stringify(calls)}\n${body}\n`, { mode: 0o755 });
+    stub('sudo', '"$@"');
+    stub('dnf', 'exit 1');
+    stub('mise', 'exit 0');
+
+    // Act
+    const result = spawnSync('bash', ['-c', 'source "$1"\nrun_update linux', 'run-update', path.join(root, 'linux/bootstrap.sh')], {
+        env: { PATH: `${bin}:/usr/bin:/bin`, HOME: f.home, NO_COLOR: '1' }, encoding: 'utf8',
+    });
+
+    // Assert
+    assert.equal(result.status, 0, result.stderr);
+    assert.match(result.stderr, /Platform update failed; re-run update\.sh linux/);
+    assert.doesNotMatch(result.stdout, /Machine update complete/);
+    const log = fs.readFileSync(calls, 'utf8');
+    assert.match(log, /^dnf upgrade /m);
+    assert.doesNotMatch(log, /autoremove|^mise /m);
+});
+
+for (const [status, message] of [[0, /Firmware updated/], [2, /already up to date/], [1, /Firmware update failed \(exit 1\)/]]) {
+    test(`fwupdmgr exiting ${status} is reported, never reboots mid-run, and lets the update carry on`, t => {
+        // Arrange
+        const shell = fixture(t);
+        const script = `
+fwupdmgr() { :; }
+sudo() { echo "$*" >> "$HOME/calls"; [[ "$2" == refresh ]] || return ${status}; }
+update_firmware
+echo continued
+`;
+
+        // Act
+        const result = shell.run(script, 'bootstrap.sh');
+
+        // Assert
+        assert.equal(result.status, 0, result.stderr);
+        assert.match(result.stdout + result.stderr, message);
+        assert.match(result.stdout, /continued/);
+        assert.match(fs.readFileSync(path.join(shell.home, 'calls'), 'utf8'), /^fwupdmgr update .*--no-reboot-check/m);
+    });
+}

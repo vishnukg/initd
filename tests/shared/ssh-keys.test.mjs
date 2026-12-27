@@ -180,7 +180,10 @@ test('a work machine gets no key, no ~/.ssh and no output', t => {
     assert.deepEqual(fs.readdirSync(path.join(f.home, '.ssh')), ['config']);
 });
 
-test('dev box SSH config resolves a 10s keepalive budget for videv', () => {
+// The dev box config is for the desktops; Ubuntu 24.04's OpenSSH 9.6 predates its key exchange.
+const oldSsh = !spawnSync('ssh', ['-Q', 'kex'], { encoding: 'utf8' }).stdout?.includes('mlkem768x25519-sha256')
+    && 'ssh does not support mlkem768x25519-sha256';
+test('dev box SSH config resolves a 10s keepalive budget for videv', { skip: oldSsh }, () => {
     // Arrange
     const sshConfig = path.join(root, 'shared/configs/ssh/.ssh/config');
 
