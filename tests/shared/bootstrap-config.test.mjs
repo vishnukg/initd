@@ -10,10 +10,9 @@ import { DatabaseSync } from 'node:sqlite';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { readJsonFile, sameFlatObject, updateJsonFile } from '../../shared/lib/json-file.mjs';
-import { configureStatusLine } from '../../shared/lib/claude-statusline.mjs';
-import { configureAgyStatusLine } from '../../shared/lib/agy-statusline.mjs';
+import { configureStatusLine, configureAgyStatusLine } from '../../shared/lib/agent-statuslines.mjs';
 import { configureDocker } from '../../macos/docker-config.mjs';
-import { profilePath, setDefaultZoom } from '../../linux/scripts/firefox-profile.mjs';
+import { profilePath, setDefaultZoom } from '../../linux/setup-apps.mjs';
 
 const root = fileURLToPath(new URL('../..', import.meta.url));
 const temporaryDir = t => {

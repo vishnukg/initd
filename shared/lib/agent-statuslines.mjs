@@ -1,22 +1,19 @@
 #!/usr/bin/env node
-// Points Claude Code's statusLine hook at shared/configs/tmux's
-// claude-statusline-hook.mjs, which is what feeds the Claude pill in the tmux
-// status line with server-authoritative rate-limit data (see that script's
-// header for why), and registers the hooks that drive agent-state.sh - the
-// blocked/working/done dot on each tmux tab. Run standalone or from a platform bootstrap, AFTER link.sh so
-// the hook's path already resolves through the ~/.config/tmux symlink.
+// Configures both Claude Code (~/.claude/settings.json) and the Antigravity CLI
+// (~/.gemini/antigravity-cli/settings.json) to feed the tmux status pills via
+// shared/configs/tmux/{claude,agy}-statusline-hook.mjs, plus Claude Code's
+// agent-state.sh hooks for the blocked/working/done tab dots.
 //
-// Not a MANAGED_LINKS symlink: ~/.claude/settings.json also holds
-// user/machine-specific Claude Code settings (modelSettings, theme, ...) this
-// repo has no business overwriting, so its keys are merged in place instead. Lives
-// in shared/ rather than per-platform because ~/.claude sits at the same path
-// under $HOME on macOS and Linux and nothing here is platform-specific.
+// Neither file is a managed symlink because each app stores user/machine-local
+// settings (model, theme, permissions) there; keys are merged in place via
+// shared/lib/json-file.mjs. Run standalone or from bootstrap/update AFTER
+// link.mjs so the ~/.config/tmux symlink already resolves.
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { sameFlatObject, updateJsonFile } from './json-file.mjs';
 
-const STATUS_LINE = {
+const CLAUDE_STATUS_LINE = {
     type: 'command',
     command: '~/.config/tmux/claude-statusline-hook.mjs',
     refreshInterval: 60,
@@ -75,25 +72,53 @@ export function mergeAgentHooks(config) {
 }
 
 export function configureStatusLine({
-    file = path.join(process.env.HOME, '.claude/settings.json'),
+    home = process.env.HOME,
+    file = path.join(home, '.claude/settings.json'),
     log = console.log,
 } = {}) {
     const changed = updateJsonFile(file, config => {
         const hooksChanged = mergeAgentHooks(config);
-        if (sameFlatObject(config.statusLine, STATUS_LINE)) return hooksChanged;
-        config.statusLine = STATUS_LINE;
+        if (sameFlatObject(config.statusLine, CLAUDE_STATUS_LINE)) return hooksChanged;
+        config.statusLine = CLAUDE_STATUS_LINE;
         return true;
     });
     log(`OK Claude Code statusLine and agent-state hooks ${changed ? 'configured' : 'already configured'} (${file}).`);
     return changed;
 }
 
+// The command is an absolute path, not ~/...: agy rewrites a ~ path to an
+// absolute one itself, which would read as a change on every bootstrap.
+// `enabled` is written for the same reason — agy adds it when it saves.
+export function configureAgyStatusLine({
+    home = process.env.HOME,
+    file = path.join(home, '.gemini/antigravity-cli/settings.json'),
+    log = console.log,
+} = {}) {
+    const statusLine = {
+        type: 'command',
+        command: path.join(home, '.config/tmux/agy-statusline-hook.mjs'),
+        enabled: true,
+    };
+    const changed = updateJsonFile(file, config => {
+        if (sameFlatObject(config.statusLine, statusLine)) return false;
+        config.statusLine = statusLine;
+        return true;
+    });
+    log(`OK Antigravity CLI statusLine ${changed ? 'configured' : 'already configured'} (${file}).`);
+    return changed;
+}
+
+export function configureAgentStatusLines(options = {}) {
+    configureStatusLine(options);
+    configureAgyStatusLine(options);
+}
+
 const filename = fileURLToPath(import.meta.url);
 if (process.argv[1] && fs.realpathSync(process.argv[1]) === filename) {
     try {
-        configureStatusLine();
+        configureAgentStatusLines();
     } catch (error) {
-        console.error(`ERR Failed to update Claude Code settings: ${error.message}`);
+        console.error(`ERR Failed to update agent statusLine settings: ${error.message}`);
         process.exitCode = 1;
     }
 }

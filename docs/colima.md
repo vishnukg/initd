@@ -52,8 +52,8 @@ no extra Homebrew dependency, and pairs with `virtiofs` for the fastest
 mount driver. Rosetta is also enabled for amd64 emulation. No flags needed.
 
 - Managed file: `shared/configs/colima/.colima/_templates/default.yaml`
-- Linked to: `~/.colima/_templates/default.yaml` (via `MANAGED_LINKS` in
-  `macos/managed-links.sh`, same mechanism as the nvim/git/fish configs)
+- Linked to: `~/.colima/_templates/default.yaml` (via `macos/links.json`,
+  same mechanism as the nvim/git/fish configs)
 
 Edit the repo file and re-run `colima start` on any profile that doesn't
 exist yet to pick up changes — the template only applies at profile
@@ -65,7 +65,7 @@ the current profile's live config: `colima list`.
 
 `bootstrap.sh` runs `ensure_docker_config` on every bootstrap, which merges
 two keys into `~/.docker/config.json` without touching `currentContext`,
-plugin hints, or existing `auths` (that file isn't a `MANAGED_LINKS`
+plugin hints, or existing `auths` (that file isn't a managed
 symlink, since it can hold live credentials and shouldn't ever end up in
 git):
 

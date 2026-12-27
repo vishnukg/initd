@@ -1,5 +1,5 @@
-// shared/lib/profile.sh: the OS/profile summary every bootstrap prints first,
-// and the personal/work answer shared/managed-links.sh gates dev box links on.
+// shared/lib/bootstrap.sh: the OS/profile summary every bootstrap prints first,
+// and the personal/work detection shared with link.mjs.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -17,15 +17,13 @@ function fixture(t, email) {
     const repo = path.join(home, '.config/initd');
     fs.mkdirSync(path.join(repo, 'shared/configs/git'), { recursive: true });
     fs.mkdirSync(path.join(repo, 'shared/lib'), { recursive: true });
-    for (const name of ['logging.sh', 'profile.sh']) {
-        fs.copyFileSync(path.join(root, 'shared/lib', name), path.join(repo, 'shared/lib', name));
-    }
+    fs.copyFileSync(path.join(root, 'shared/lib/bootstrap.sh'), path.join(repo, 'shared/lib/bootstrap.sh'));
     if (email) fs.writeFileSync(path.join(repo, 'shared/configs/git/local.gitconfig'), `[user]\n\temail = ${email}\n`);
     return {
         repo,
         summary: (rootDir = repo) => spawnSync('bash', ['-c', [
             'set -euo pipefail', 'ROOT_DIR=$1',
-            'source "$ROOT_DIR/shared/lib/logging.sh"', 'source "$ROOT_DIR/shared/lib/profile.sh"',
+            'source "$ROOT_DIR/shared/lib/bootstrap.sh"',
             'log_bootstrap_summary linux',
         ].join('\n'), 'profile', rootDir], { env: { PATH: process.env.PATH, HOME: home, NO_COLOR: '1' }, encoding: 'utf8' }),
     };
@@ -78,7 +76,7 @@ test('initd_email does not invoke git when local.gitconfig is absent', t => {
     // Act
     const result = spawnSync('bash', ['-c', [
         'set -euo pipefail', 'ROOT_DIR=$1',
-        'source "$ROOT_DIR/shared/lib/profile.sh"',
+        'source "$ROOT_DIR/shared/lib/bootstrap.sh"',
         'initd_profile',
     ].join('\n'), 'profile', f.repo], {
         env: { PATH: `${bin}:${process.env.PATH}`, HOME: path.dirname(path.dirname(f.repo)), NO_COLOR: '1' },

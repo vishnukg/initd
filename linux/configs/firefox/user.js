@@ -1,6 +1,6 @@
 // The managed Firefox prefs; the default page zoom is separate (it lives in
-// content-prefs.sqlite, see linux/scripts/firefox-profile.mjs:setDefaultZoom).
-// Linked into the active profile by `firefox-profile.mjs setup`; read at
+// content-prefs.sqlite, see linux/setup-apps.mjs:setDefaultZoom).
+// Linked into the active profile by `linux/setup-apps.mjs firefox`; read at
 // startup, so it needs a Firefox restart.
 //
 // Toolbar text size is NOT set here: ui.textScaleFactor scales the toolbar's

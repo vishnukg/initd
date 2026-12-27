@@ -1,3 +1,4 @@
+#!/usr/bin/env node
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -5,7 +6,7 @@ import { randomUUID } from 'node:crypto';
 import { spawnSync } from 'node:child_process';
 
 const defaultBrewfile = fileURLToPath(new URL('./Brewfile', import.meta.url));
-const usage = `Usage: brewinstall [--formula|--cask] <package>
+const usage = `Usage: brewinstall.mjs [--formula|--cask] <package>
 
 Add a Homebrew formula or cask to Brewfile, then install it with brew install.
 
@@ -83,4 +84,14 @@ export function main(args, { file = defaultBrewfile, run = spawnSync, log = cons
     if (result.error) throw result.error;
     if (result.status !== 0) throw new Error(`brew install failed (${result.signal || result.status}); Brewfile entry retained for retry`);
     log(`Installed ${name}.`);
+}
+
+const filename = fileURLToPath(import.meta.url);
+if (process.argv[1] && fs.realpathSync(process.argv[1]) === filename) {
+    try {
+        main(process.argv.slice(2));
+    } catch (error) {
+        console.error(`brewinstall: ${error.message}`);
+        process.exitCode = 1;
+    }
 }

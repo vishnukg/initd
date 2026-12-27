@@ -13,23 +13,19 @@ developer can follow like a checklist.
 | File | Purpose |
 |---|---|
 | `bootstrap.sh` | Dispatcher: execs `<platform>/bootstrap.sh` for `macos`, `linux` or `vm`, or detects the OS from `uname -s` when none is named. |
-| `macos/bootstrap.sh` | macOS setup: Xcode CLT → Homebrew → Brewfile → links → mise → hooks → fish → macOS defaults. |
-| `linux/bootstrap.sh` | Linux setup: dnf packages (+ COPRs) → gh/1Password/Docker/mise → links → mise → hooks → linux/setup.sh → fish. |
-| `vm/bootstrap.sh` | Headless Ubuntu VM setup: apt packages → trust store/security updates → fish 4/Docker/gh/mise → links → mise → hooks → tmux → fish. |
-| `linux/setup.sh` | Linux system tweaks (fonts, GTK theme, session-script links, Firefox profile glue). |
-| `shared/lib/bootstrap.sh` | OS-agnostic helpers shared by macOS, Linux, and VM bootstrap and update scripts. |
-| `shared/lib/link.sh` | Obtain Node through mise and launch `link.mjs`. Takes a platform argument. |
-| `shared/lib/cleanup.mjs` | Remove only the symlinks that initd created. Takes platform arg. |
+| `update.sh` | Updater dispatcher: delegates to `bootstrap.sh --update [macos\|linux\|vm]`. |
+| `test.sh` | Runs platform + shared tests (or `test.sh all`). |
+| `macos/bootstrap.sh` | macOS bootstrap & `--update`: Xcode CLT → Homebrew → Brewfile → links → mise → hooks → fish → defaults → Colima. |
+| `linux/bootstrap.sh` | Fedora bootstrap & `--update`: dnf packages (+ COPRs) → gh/1Password/Brave/Docker/mise → links → mise → hooks → `linux/setup.sh` → fish. |
+| `vm/bootstrap.sh` | Headless Ubuntu VM bootstrap & `--update`: apt packages → trust store/security updates → fish 4/Docker/gh/mise → links → mise → hooks → tmux → fish. |
+| `linux/setup.sh` | Linux system tweaks (fonts, `/etc` drop-ins, gsettings, user units, and `linux/setup-apps.mjs`). |
+| `shared/lib/bootstrap.sh` | Logging, profile summary, and OS-agnostic helpers shared by all platforms. |
+| `shared/lib/link.mjs` | Managed symlink installer, `--cleanup`, backups, and JSON manifest loader. |
 | `shared/lib/git-profile.mjs` | Set the Git identity: personal and work both write this machine's email to `local.gitconfig`. |
-| `macos/brewinstall` | JavaScript entry point: add a formula or cask to the curated Brewfile and apply it locally; requires Node. |
-| `shared/lib/fs.mjs` | JavaScript filesystem helpers shared by installation, cleanup, and Linux config setup. |
-| `shared/managed-links.sh` | Universal CLI `MANAGED_LINKS` array (all platforms) + `INITD_PROFILE`. |
-| `shared/desktop-managed-links.sh` | Cross-platform desktop links (sourced by `macos/` and `linux/` only). |
-| `<platform>/managed-links.sh` | Appends platform-specific entries to `MANAGED_LINKS` and marks retired/inactive links. |
-| `macos/defaults.sh` | Apply macOS system defaults (key repeat, hushlogin). |
-| `macos/update.sh` / `linux/update.sh` / `vm/update.sh` | Upgrade OS packages and mise tools, and converge links, hooks, and plugins; accept `--from-bootstrap` when called from bootstrap. |
-| `shared/lib/logging.sh` | Colored log helpers: `log`, `log_info`, `log_success`, `log_warn`, `log_error`. |
-| `tests/shared/install.test.mjs` | Behavior tests for installation, backups, cleanup, and the bootstrap launcher. |
+| `macos/brewinstall.mjs` | JavaScript CLI: add a formula or cask to the curated Brewfile and apply it locally; requires Node. |
+| `shared/links.json` | Universal CLI + cross-platform desktop symlink manifest. |
+| `<platform>/links.json` | Platform-only symlink manifest and retirement rules. |
+| `tests/shared/install.test.mjs` | Behavior tests for installation, backups, cleanup, and Git profiles. |
 
 ## How to read a script
 
@@ -43,15 +39,15 @@ main() {
   ensure_homebrew
 
   # install packages...
-  brew bundle --file "${work_brewfile}"
+  brew bundle --no-upgrade --file "${brewfile_tmp}"
 
-  "${SHARED_DIR}/lib/link.sh" macos
+  link_managed_configs macos
+
+  ensure_mise_tools
 
   ensure_fish
 
-  mise install --yes
-
-  "${MACOS_DIR}/defaults.sh"
+  apply_macos_defaults
 }
 ```
 
@@ -60,11 +56,11 @@ open the helper function whose name matches the step you care about.
 
 ## Design rules used here
 
-1. **Keep policy data in one place per scope.** `shared/managed-links.sh` defines
-   the cross-platform `MANAGED_LINKS`; each `<platform>/managed-links.sh` appends
-   its OS-only entries to the same array.
-2. **Keep filesystem mechanics in one place.** `shared/lib/fs.mjs` owns
-   `pathStat`, `pointsTo`, `backupPath`, `installLink`, and `removeLink`.
+1. **Keep policy data in declarative JSON per scope.** `shared/links.json` defines
+   universal CLI and cross-platform desktop links; each `<platform>/links.json`
+   adds its OS-only entries and retirement rules.
+2. **Keep filesystem mechanics in one place.** `shared/lib/link.mjs` owns
+   `pathStat`, `pointsTo`, `backupPath`, `installLink`, `removeLink`, and manifest resolution.
 3. **Do not delete user files.** Existing unmanaged files are moved to
    `~/.config/initd-backups/<timestamp>/` before initd takes ownership.
 4. **Only remove links initd owns.** Cleanup checks where each symlink points
@@ -72,38 +68,16 @@ open the helper function whose name matches the step you care about.
 5. **Test with temporary homes.** The behavior tests exercise install, backup,
    cleanup, and Git profile switching without touching your real `$HOME`.
 
-## The MANAGED_LINKS list
+## The `links.json` manifests
 
-`shared/managed-links.sh` defines the universal CLI ownership list (all platforms):
+`shared/links.json` declares universal CLI (`"cli"`) and cross-platform desktop
+(`"desktop"`) symlinks, while each `<platform>/links.json` sets `"desktop": true|false`
+and lists platform-only `"links"` and `"retire"` entries. `shared/lib/link.mjs`
+reads both JSON files directly without spawning Bash.
 
-```bash
-MANAGED_LINKS=(
-  "${HOME}/.gitconfig:${ROOT_DIR}/shared/configs/git/gitconfig"
-  "${HOME}/.config/fish:${ROOT_DIR}/shared/configs/fish/.config/fish"
-  "${HOME}/.config/mise:${ROOT_DIR}/shared/configs/mise/.config/mise"
-  "${HOME}/.config/nvim:${ROOT_DIR}/shared/configs/nvim/.config/nvim"
-  "${HOME}/.config/starship.toml:${ROOT_DIR}/shared/configs/starship/.config/starship.toml"
-  "${HOME}/.config/tmux:${ROOT_DIR}/shared/configs/tmux/.config/tmux"
-)
-```
-
-`shared/desktop-managed-links.sh` (sourced by `macos/managed-links.sh` and
-`linux/managed-links.sh`, omitted by `vm/managed-links.sh`) appends cross-platform
-desktop terminals (`ghostty`, `kitty`) and personal dev-box configs.
-`macos/managed-links.sh` adds the Colima template and (on personal Macs) commit
-signing; `linux/managed-links.sh` appends Hyprland, Quickshell, rofi, dunst,
-fontconfig, GTK, and session services; `vm/managed-links.sh` marks desktop and
-Colima links inactive so they never leak onto a headless box.
-
-Each entry is `home path:repo path`. `shared/lib/managed-links.mjs` evaluates
-the manifests with Bash and reads NUL-separated entries. The JavaScript
-installer consumes objects with `home` and `source` fields, preserving spaces
-and newlines in paths.
-
-**Adding a new managed config:** add one line to the appropriate `MANAGED_LINKS`
-(`shared/managed-links.sh` for universal CLI, `shared/desktop-managed-links.sh`
-for desktop-shared, `<platform>/managed-links.sh` for OS-only) and re-run
-`node --test tests/shared/install.test.mjs`.
+**Adding a new managed config:** add one entry to the appropriate `links.json`
+(`shared/links.json` for CLI or desktop-shared, `<platform>/links.json` for OS-only)
+and re-run `node --test tests/shared/install.test.mjs`.
 
 ## Bash syntax used most often
 
@@ -144,7 +118,7 @@ ln -s $source $path           # breaks if path contains spaces
 ### Filesystem work
 
 Bash still uses `[[ -f path ]]` and `[[ -d path ]]` for simple checks.
-Installation and backup operations live in `shared/lib/fs.mjs`; its
+Installation and backup operations live in `shared/lib/link.mjs`; its
 `pathStat` handles broken symlinks and propagates filesystem errors.
 `installLink` backs up unmanaged paths, and `removeLink` verifies ownership
 before deleting. See [JavaScript in initd](javascript.md) for those helpers.
@@ -207,7 +181,7 @@ managed link, it moves it to a timestamped backup directory first:
 backupPath(file, { home, backupRoot });
 ```
 
-`backupPath` in `shared/lib/fs.mjs` keeps the home-relative path under one shared `BACKUP_ROOT` so
+`backupPath` in `shared/lib/link.mjs` keeps the home-relative path under one shared `BACKUP_ROOT` so
 all backups from a single bootstrap run are grouped in one folder. For example:
 
 ```text
@@ -242,33 +216,30 @@ because the risky thing is filesystem state, not individual functions.
 After editing a script, verify there are no syntax errors:
 
 ```bash
-for file in bootstrap.sh \
-  shared/lib/logging.sh shared/lib/bootstrap.sh shared/lib/profile.sh \
-  shared/lib/fonts.sh shared/lib/ssh-keys.sh shared/lib/link.sh \
-  shared/managed-links.sh shared/desktop-managed-links.sh \
-  macos/bootstrap.sh macos/brewfile.sh macos/defaults.sh macos/update.sh macos/managed-links.sh \
-  linux/bootstrap.sh linux/setup.sh linux/update.sh linux/managed-links.sh \
-  linux/scripts/*.sh \
-  vm/bootstrap.sh vm/update.sh vm/managed-links.sh vm/scripts/*.sh; do
+for file in bootstrap.sh update.sh test.sh \
+  shared/lib/bootstrap.sh \
+  macos/bootstrap.sh \
+  linux/bootstrap.sh linux/setup.sh linux/scripts/*.sh \
+  vm/bootstrap.sh; do
   bash -n "$file" || exit
 done
 ```
 
 Run `bash -n` separately for each file: additional arguments to a single call
 are script arguments, so Bash only checks the first file. Check the JavaScript
-helpers with `node --check`, including the extensionless `macos/brewinstall`.
+helpers with `node --check`.
 
 ## How to safely change these scripts
 
-1. **To add a new managed config:** add one line to the appropriate
-   `MANAGED_LINKS` (`shared/managed-links.sh` for cross-platform,
-   `<platform>/managed-links.sh` for OS-only) and re-run `node --test tests/shared/install.test.mjs`.
-2. **To add a new Homebrew package:** run `macos/brewinstall <package>`. It
+1. **To add a new managed config:** add one entry to the appropriate
+   `links.json` (`shared/links.json` for cross-platform,
+   `<platform>/links.json` for OS-only) and re-run `node --test tests/shared/install.test.mjs`.
+2. **To add a new Homebrew package:** run `macos/brewinstall.mjs <package>`. It
    updates `macos/Brewfile` and installs it locally.
 3. **To add a new dnf package:** append it to `linux/packages.txt`, then re-run
    `linux/bootstrap.sh`.
 4. **Keep `main` readable as a checklist.** Put filesystem logic in
-   `shared/lib/fs.mjs` and path knowledge in the `managed-links.sh` files.
+   `shared/lib/link.mjs` and path knowledge in the `links.json` files.
 5. **Don't branch on OS inside `shared/`.** If shared code would need to, push
    the branch into the platform bootstrap script instead.
 6. **Run the behavior tests** after any filesystem-related change.

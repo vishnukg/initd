@@ -19,14 +19,18 @@ function fixture(t, uname) {
     fs.mkdirSync(bin);
     fs.writeFileSync(path.join(bin, 'uname'), `#!/bin/sh\necho ${uname}\n`, { mode: 0o755 });
     fs.copyFileSync(path.join(root, 'bootstrap.sh'), path.join(dir, 'bootstrap.sh'));
+    fs.copyFileSync(path.join(root, 'update.sh'), path.join(dir, 'update.sh'));
     for (const platform of ['macos', 'linux', 'vm']) {
         fs.mkdirSync(path.join(dir, platform));
         fs.writeFileSync(path.join(dir, platform, 'bootstrap.sh'),
-            `#!/bin/sh\necho "ran ${platform} $#"\n`, { mode: 0o755 });
+            `#!/bin/sh\necho "ran ${platform} $# $*"\n`, { mode: 0o755 });
     }
-    return (...args) => spawnSync('bash', [path.join(dir, 'bootstrap.sh'), ...args], {
+    const invoke = (script, args) => spawnSync('bash', [path.join(dir, script), ...args], {
         env: { PATH: `${bin}:/usr/bin:/bin` }, encoding: 'utf8', timeout: 10000,
     });
+    const run = (...args) => invoke('bootstrap.sh', args);
+    run.update = (...args) => invoke('update.sh', args);
+    return run;
 }
 
 for (const [uname, args, expected] of [
@@ -106,4 +110,26 @@ test('--help prints the usage and runs nothing', t => {
     assert.equal(result.status, 0);
     assert.match(result.stdout, /Usage: bootstrap\.sh \[macos\|linux\|vm\]/);
     assert.doesNotMatch(result.stdout, /^ran /m);
+});
+
+test('update.sh dispatches --update to the matching platform bootstrap and prints its own usage', t => {
+    // Arrange
+    const mac = fixture(t, 'Darwin');
+    const linux = fixture(t, 'Linux');
+
+    // Act
+    const macRun = mac.update();
+    const vmRun = linux.update('vm');
+    const help = mac.update('--help');
+    const mismatch = mac.update('vm');
+
+    // Assert
+    assert.equal(macRun.status, 0, macRun.stderr);
+    assert.equal(macRun.stdout.trim(), 'ran macos 1 --update');
+    assert.equal(vmRun.status, 0, vmRun.stderr);
+    assert.equal(vmRun.stdout.trim(), 'ran vm 1 --update');
+    assert.equal(help.status, 0);
+    assert.match(help.stdout, /Usage: update\.sh \[macos\|linux\|vm\]/);
+    assert.equal(mismatch.status, 1);
+    assert.match(mismatch.stderr, /'vm' needs Linux/);
 });

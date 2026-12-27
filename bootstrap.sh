@@ -4,12 +4,14 @@ set -euo pipefail
 # Top-level dispatcher: hands off to the platform bootstrap named on the
 # command line, or detects one from the OS when none is given. Each platform
 # directory is self-contained — delete one without touching the others.
+# Also backs update.sh via `--update`.
 
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 
 usage() {
+  local prog="${1:-bootstrap.sh}"
   cat <<EOF
-Usage: ${0##*/} [macos|linux|vm]
+Usage: ${prog} [macos|linux|vm]
 
   macos   macOS on Apple Silicon (alias: mac)
   linux   Fedora Workstation desktop (Hyprland)
@@ -21,11 +23,18 @@ EOF
 }
 
 main() {
+  local mode=bootstrap prog="bootstrap.sh"
+  if [[ "${1:-}" == --update ]]; then
+    mode=update
+    prog="update.sh"
+    shift
+  fi
+
   local os target expected
   os="$(uname -s)"
 
   case "${1:-}" in
-    -h|--help) usage; return ;;
+    -h|--help) usage "${prog}"; return ;;
     macos|mac) target=macos; expected=Darwin ;;
     linux) target=linux; expected=Linux ;;
     vm) target=vm; expected=Linux ;;
@@ -42,10 +51,16 @@ main() {
       ;;
     *)
       printf 'Unknown platform: %s\n\n' "$1" >&2
-      usage >&2
+      usage "${prog}" >&2
       exit 1
       ;;
   esac
+
+  if [[ "$#" -gt 1 ]]; then
+    printf 'Unexpected argument: %s\n\n' "$2" >&2
+    usage "${prog}" >&2
+    exit 1
+  fi
 
   # Catch the obvious mix-up before any installs: running the macOS bootstrap
   # on Linux, or a Linux one on a Mac. Fedora vs Ubuntu is checked by the
@@ -55,6 +70,9 @@ main() {
     exit 1
   fi
 
+  if [[ "${mode}" == update ]]; then
+    exec "${ROOT_DIR}/${target}/bootstrap.sh" --update
+  fi
   exec "${ROOT_DIR}/${target}/bootstrap.sh"
 }
 

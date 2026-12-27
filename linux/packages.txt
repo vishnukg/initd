@@ -5,7 +5,7 @@
 # from scottames/ghostty — neither is in Fedora's official repos.
 # queue_listed_packages() enables both COPRs before resolving this list.
 # hyprmoncfg is deliberately NOT here: it is installed from its upstream
-# release rpm by linux/scripts/hyprmoncfg-install.sh (the paolino COPR that
+# release rpm by install_hyprmoncfg in linux/bootstrap.sh (the paolino COPR that
 # used to carry it stopped at 1.17.0, before the wake-recovery fixes).
 #
 # kitty is the one package here that exists in BOTH: Fedora ships 0.47.1 in
@@ -84,10 +84,7 @@ lv2-zam-plugins
 adw-gtk3-theme
 google-noto-sans-fonts
 rsms-inter-fonts
-# Wallpaper-driven colour theme (linux/scripts/theme.mjs): matugen extracts a
-# Material You palette from the wallpaper; ImageMagick pre-scales wallpapers
-# to the monitor and makes the picker's thumbnails (wallpaper.mjs).
-matugen
+# ImageMagick pre-scales wallpapers to the monitor and generates picker thumbnails (wallpaper.mjs).
 ImageMagick
 # Cursor: KDE's Breeze, a cleaner modern cursor than Adwaita (any toolkit).
 breeze-cursor-theme

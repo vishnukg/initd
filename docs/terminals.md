@@ -21,8 +21,8 @@ closing.
 | `shared/configs/ghostty/dev-box.conf` | The `ssh dev` loop, linked on personal machines only |
 
 The includes stay on the last lines, because a later value wins. Ghostty cannot
-choose a file by platform, so `linux/setup.sh` links `linux.conf` next to the
-shared config and `config-file = ?linux.conf` skips it when it is missing.
+choose a file by platform, so `linux/links.json` links `linux.conf` to
+`~/.config/ghostty-linux.conf` and `config-file = ?~/.config/ghostty-linux.conf` skips it when it is missing.
 Options for the other platform (`macos_*`, `gtk-*`) are ignored, so those can
 sit in the shared files.
 
@@ -44,7 +44,7 @@ same for other terminals.
 ## Fonts
 
 Both run Berkeley Mono 16 with ligatures. It is a paid font from the private
-`vishnukg/fonts` repo, fetched by `shared/lib/fonts.sh`. Without it, both fall
+`vishnukg/fonts` repo, fetched by `shared/lib/bootstrap.sh fonts`. Without it, both fall
 back to the platform's default.
 
 - **kitty needs exact names** (`postscript_name=`). In the italic files the
@@ -59,7 +59,7 @@ back to the platform's default.
   monospaced and kitty never sees them. Without that rule, bold and italic
   silently turn into FiraCode.
 - **Icons** come from Symbols Nerd Font: a cask on macOS,
-  `install_symbols_nerd_font` in `linux/setup.sh` on Linux. If icons change
+  `install_nerd_font` in `linux/setup.sh` on Linux. If icons change
   width, that font has gone missing.
 - **kitty rejects patched Nerd Fonts on macOS** and silently uses Menlo. If it
   ever moves to one, address the faces by `postscript_name` again: matching
@@ -118,6 +118,6 @@ accessibility and shell integration all measured 640–690 ms.
 
 - Fedora's desktop entry starts Ghostty with `--gtk-single-instance=true`, which
   beats the config file, and D-Bus activation ignores the command line entirely.
-  `linux/scripts/ghostty-launcher.mjs` replaces that entry with one that has
+  `linux/setup-apps.mjs` replaces that entry with one that has
   neither.
 - A shared instance also drops flags passed by later launches.

@@ -1,0 +1,6 @@
+{
+  "desktop": false,
+  "retire": [
+    [".colima/_templates/default.yaml", "shared/configs/colima/.colima/_templates/default.yaml"]
+  ]
+}

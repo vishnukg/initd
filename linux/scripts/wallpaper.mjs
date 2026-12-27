@@ -1,9 +1,8 @@
 #!/usr/bin/env node
-// Wallpapers: switching, a picker, hourly rotation, and the colour theme that
-// follows (theme.mjs). The image collections are the vishnukg/wallpapers
-// clone in ~/.local/share/wallpapers (linux/scripts/wallpapers.sh).
+// Wallpapers: switching, a picker, and hourly rotation. The image collections
+// live in ~/.local/share/wallpapers (synced by linux/bootstrap.sh).
 //
-//   set <image>        show <image> and re-theme the desktop from it
+//   set <image>        show <image>
 //   next | prev        the next/previous image in the current one's collection
 //   random             a random image from the current collection
 //   pick               rofi picker: a collection, then an image, with thumbnails
@@ -24,7 +23,6 @@ import os from 'node:os';
 import path from 'node:path';
 import { realpathSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
-import { applyDefaultTheme, ensureTheme } from './theme.mjs';
 
 const HOME = os.homedir();
 export const LIBRARY = path.join(HOME, '.local/share/wallpapers');
@@ -158,17 +156,10 @@ export function setWallpaper(source) {
         // hyprpaper not running: the link is right for its next start.
         console.error(`wallpaper: hyprpaper did not take it (${error.message.split('\n')[0]})`);
     }
-    try {
-        // The palette stays blue; this only records the new image (hyprlock).
-        applyDefaultTheme(image);
-    } catch (error) {
-        console.error(`wallpaper: theme not updated (${error.message})`);
-    }
     return image;
 }
 
 export function ensureWallpaper() {
-    ensureTheme();
     let target = null;
     try {
         target = fs.readlinkSync(LINK);

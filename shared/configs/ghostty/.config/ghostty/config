@@ -30,7 +30,7 @@ cursor-text = #141414
 bell-features = no-system,no-audio,no-attention,no-title,no-border
 
 # --- Font ---
-# Berkeley Mono is licensed: shared/lib/fonts.sh fetches it.
+# Berkeley Mono is licensed: shared/lib/bootstrap.sh fonts fetches it.
 font-family = "Berkeley Mono"
 font-style = Regular
 font-style-bold = Bold
@@ -96,7 +96,7 @@ keybind = super+arrow_left=text:\x1b[H
 keybind = super+arrow_right=text:\x1b[F
 
 # --- Last, so these override anything above. `?` skips a missing file. ---
-# Linked by linux/setup.sh, on Linux only.
-config-file = ?linux.conf
+# Linked on Linux only (linux/links.json).
+config-file = ?~/.config/ghostty-linux.conf
 # Linked on personal machines only: every window is the dev box.
 config-file = ?~/.config/ghostty-dev-box.conf

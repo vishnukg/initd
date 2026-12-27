@@ -1,11 +1,4 @@
 /* Launcher: one centred frosted card, Spotlight / ChromeOS style.
- *
- * The colours below are the defaults; ~/.local/state/initd/rofi.rasi
- * (written by linux/scripts/theme.mjs from the wallpaper) overrides them.
- * The import is absolute on purpose: a relative one resolves against rofi's
- * working directory, not this file. rofi still opens if it is missing, but
- * shows a warning banner, so theme.mjs `ensure` writes the defaults at every
- * login and in setup.sh -- the file always exists.
  * Hyprland blurs behind it (the "rofi" layer rule in hyprland.lua).
  * Used by every rofi here: apps, windows, the exit prompt, the Docker menu
  * and the wallpaper picker. */
@@ -49,8 +42,6 @@ configuration {
     text-color:       @text;
     border-color:     transparent;
 }
-
-@import "~/.local/state/initd/rofi.rasi"
 
 window {
     location:         center;

@@ -1,4 +1,4 @@
-// vm/scripts/tmux-install.sh: tmux from the tmux project's release builds
+// vm/bootstrap.sh install_tmux: tmux from the tmux project's release builds
 // instead of Ubuntu's 3.4. gh is a stub printing the one release row the
 // script asks for, and curl a stub serving the archive, so nothing is
 // downloaded. tar, sha256sum and install are real: the checksum verification
@@ -13,7 +13,7 @@ import crypto from 'node:crypto';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 
-const script = fileURLToPath(new URL('../../vm/scripts/tmux-install.sh', import.meta.url));
+const script = fileURLToPath(new URL('../../vm/bootstrap.sh', import.meta.url));
 const testRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'initd-tmux-install-'));
 after(() => fs.rmSync(testRoot, { recursive: true, force: true }));
 
@@ -58,7 +58,7 @@ function fixture({ installed, latest = '3.8', age = DAY, server = '', arch = 'x8
 
     return {
         dest,
-        run: () => spawnSync('bash', [script], {
+        run: () => spawnSync('bash', ['-c', 'source "$1"\ninstall_tmux', 'tmux-install', script], {
             encoding: 'utf8',
             env: { PATH: `${bin}:/usr/bin:/bin:/sbin`, HOME: home, INITD_TMUX_ARCH: arch, NO_COLOR: '1' },
         }),

@@ -342,10 +342,7 @@ export function trackTime(seconds) {
 
 // --- Theme (Theme.qml) ---
 
-// The roles Theme.qml exposes, with the hand-tuned dark palette the bar had
-// before wallpaper theming. A role missing from theme.json, or holding
-// anything but a #rrggbb / #aarrggbb colour, keeps its default -- so a
-// half-written or corrupt file degrades to the old look, never to black.
+// The hand-tuned dark Liquid Glass palette exposed by Theme.qml.
 export const THEME_DEFAULTS = {
     accent: '#8cc8f2',
     accentAlt: '#8fd6b8',
@@ -457,25 +454,6 @@ export function renderGlassLua(intensity) {
         + ', passes = ' + m.blurPasses
         + ', vibrancy = ' + m.vibrancy
         + ' } } })';
-}
-
-export function themeColors(text) {
-    const result = Object.assign({}, THEME_DEFAULTS);
-    let parsed;
-    try {
-        parsed = JSON.parse(text);
-    } catch (error) {
-        return result;
-    }
-    const colors = parsed && typeof parsed === 'object' ? parsed.colors : null;
-    if (!colors || typeof colors !== 'object')
-        return result;
-    for (const role of Object.keys(THEME_DEFAULTS)) {
-        const value = colors[role];
-        if (typeof value === 'string' && /^#([0-9a-f]{6}|[0-9a-f]{8})$/i.test(value))
-            result[role] = value.toLowerCase();
-    }
-    return result;
 }
 
 // --- Window switcher (AltTab.qml) ---

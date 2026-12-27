@@ -192,7 +192,7 @@ hyprmoncfg 1.20–1.25: the wake is retried while a display still reports off,
 the laptop panel is lit with a real mode when no external shows a picture
 (that is what brought another lid-closed Intel laptop's external back), and an
 enabled display that never wakes rolls the apply back. The paolino COPR stopped
-at 1.17.0, so `linux/scripts/hyprmoncfg-install.sh` now installs the upstream
+at 1.17.0, so `install_hyprmoncfg` in `linux/bootstrap.sh` now installs the upstream
 release rpm. If it happens again on 1.28+, the next step is diagnosis, not a
 workaround: `ddcutil detect` / `ddcutil getvcp D6` from the laptop panel
 (a monitor that answers DDC has a live link and a standby problem of its own),
@@ -434,7 +434,7 @@ timeouts in `hypridle.conf` are the schedule, not workarounds.
 
 | Shim | Where | Why it exists | Remove when |
 | --- | --- | --- | --- |
-| `initd-hyprland-session.service` and the `systemctl --user start` of it in the `hyprland.start` block | `linux/configs/systemd/user/`, `hyprland.lua` | 0.57 starts `hyprland-session.target` itself, but the sdegler COPR installs it under `/usr/lib64/systemd/user/`, which is not on the user manager's unit path (`systemd-analyze --user unit-paths`). Without the shim `graphical-session.target` is never reached and hyprmoncfgd, Quickshell and the portals never start. | `systemctl --user list-unit-files hyprland-session.target` finds the unit after a package update. Then drop the service, its `MANAGED_LINKS` entry, the start line, and the extra variables in the import. |
+| `initd-hyprland-session.service` and the `systemctl --user start` of it in the `hyprland.start` block | `linux/configs/systemd/user/`, `hyprland.lua` | 0.57 starts `hyprland-session.target` itself, but the sdegler COPR installs it under `/usr/lib64/systemd/user/`, which is not on the user manager's unit path (`systemd-analyze --user unit-paths`). Without the shim `graphical-session.target` is never reached and hyprmoncfgd, Quickshell and the portals never start. | `systemctl --user list-unit-files hyprland-session.target` finds the unit after a package update. Then drop the service, its `linux/links.json` entry, the start line, and the extra variables in the import. |
 | Fixed `hl.monitor` rules for the Dell and the BenQ at their profiles' mode and scale | `hyprland.lua`, Monitors section | hyprmoncfg's generated file names only the active profile's outputs, so a monitor hotplugged after `laptop` arrived through the catch-all at 60 Hz and was switched to 120 Hz seconds later; hyprlock loses its surface on that mode change. | hyprmoncfg emits rules for every saved profile's monitors (worth a feature request), or hyprlock survives a mode change. No issue tracks that (the nearest is [hyprwm/hyprlock#779](https://github.com/hyprwm/hyprlock/issues/779)), so test it on a new hyprlock release: drop the two rules, lock on the `laptop` profile, plug the Dell in, and the lock screen must still draw on it once it switches to 120 Hz. Until then, a mode or scale change in `hyprmoncfg tui` must be mirrored in the rule. |
 
 Retired so far: `hl.env("HYPRLAND_NO_RT", "1")` (Hyprland 0.57.2 includes PR #16843 dropping realtime scheduling), the `--wake-settle 8s` override (1.17 → 1.28, 2026-11-05;

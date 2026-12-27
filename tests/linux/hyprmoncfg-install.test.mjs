@@ -1,4 +1,4 @@
-// linux/scripts/hyprmoncfg-install.sh: the upstream release rpm replaces the
+// linux/bootstrap.sh install_hyprmoncfg: the upstream release rpm replaces the
 // stale COPR build. curl is a stub serving files by URL basename, and rpm,
 // sudo, dnf and systemctl are stubs that log their arguments, so nothing is
 // downloaded or installed. sha256sum is real: the checksum verification is
@@ -12,7 +12,7 @@ import crypto from 'node:crypto';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 
-const script = fileURLToPath(new URL('../../linux/scripts/hyprmoncfg-install.sh', import.meta.url));
+const script = fileURLToPath(new URL('../../linux/bootstrap.sh', import.meta.url));
 const RPM = 'hyprmoncfg-1.28.0-1.x86_64.rpm';
 
 function fixture(t, { installed = '1.17.0', copr = true, daemonActive = true, checksum, unreachable = false } = {}) {
@@ -36,7 +36,7 @@ function fixture(t, { installed = '1.17.0', copr = true, daemonActive = true, ch
     stub('sudo', 'exit 0');
     stub('dnf', copr ? 'echo copr.fedorainfracloud.org/paolino/hyprmoncfg' : 'exit 0');
     stub('systemctl', `[ "$2" = is-active ] && exit ${daemonActive ? 0 : 3}; exit 0`);
-    const run = () => spawnSync('bash', [script], {
+    const run = () => spawnSync('bash', ['-c', 'source "$1"\ninstall_hyprmoncfg', 'hyprmoncfg', script], {
         encoding: 'utf8',
         // /sbin: where macOS keeps sha256sum, so the suite also runs on a Mac.
         env: { PATH: `${bin}:/usr/bin:/bin:/sbin`, HYPRMONCFG_RELEASE_BASE: 'https://example.invalid/latest', HYPRMONCFG_ARCH: 'x86_64', HOME: root },

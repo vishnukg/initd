@@ -6,7 +6,7 @@ with one binary that handles all of them. It also manages CLI tools and LSP
 servers — anything that needs a pinned version.
 
 This repo's tool inventory lives in `shared/configs/mise/.config/mise/config.toml`, symlinked
-to `~/.config/mise/config.toml` by `shared/lib/link.sh`.
+to `~/.config/mise/config.toml` by `shared/lib/link.mjs`.
 
 ## How mise manages versions
 

@@ -11,11 +11,27 @@ const usage = 'Usage: git-profile.mjs [personal|work]';
 // The shared gitconfig carries no email: every machine, personal included, gets
 // its identity from local.gitconfig, and user.useConfigOnly refuses to commit
 // without one.
-const personalEmail = 'vishnukg@gmail.com';
+export const PERSONAL_EMAIL = 'vishnukg@gmail.com';
 // Ignore global/system git config: git parses them even with --file, so an
 // unreadable or malformed ~/.gitconfig would otherwise block reading or
-// writing local.gitconfig (matching shared/lib/profile.sh).
+// writing local.gitconfig (matching shared/lib/bootstrap.sh).
 const isolatedGitEnv = { ...process.env, GIT_CONFIG_GLOBAL: '/dev/null', GIT_CONFIG_NOSYSTEM: '1' };
+
+export function readEmail(override = path.join(root, 'shared/configs/git/local.gitconfig')) {
+    if (!fs.existsSync(override)) return '';
+    const existing = spawnSync('git', ['config', '--file', override, '--get', 'user.email'], {
+        encoding: 'utf8', env: isolatedGitEnv,
+    });
+    if (existing.error) throw existing.error;
+    if (![0, 1].includes(existing.status)) throw new Error('Cannot read Git identity configuration');
+    return existing.stdout.trim();
+}
+
+export function readProfile(repoRoot = root) {
+    const email = readEmail(path.join(repoRoot, 'shared/configs/git/local.gitconfig'));
+    if (!email) return 'unset';
+    return email === PERSONAL_EMAIL ? 'personal' : 'work';
+}
 
 function writeOverride(override, args) {
     fs.mkdirSync(path.dirname(override), { recursive: true });
@@ -47,12 +63,7 @@ export async function configureProfile(args, {
         return prompt.question(text);
     });
     try {
-        const existing = spawnSync('git', ['config', '--file', override, '--get', 'user.email'], {
-            encoding: 'utf8', env: isolatedGitEnv,
-        });
-        if (existing.error) throw existing.error;
-        if (![0, 1].includes(existing.status)) throw new Error('Cannot read Git identity configuration');
-        const current = existing.stdout.trim();
+        const current = readEmail(override);
 
         // No default profile: pressing Enter on a work machine must not quietly
         // commit as the personal identity.
@@ -67,11 +78,11 @@ export async function configureProfile(args, {
         if (!['personal', 'work'].includes(profile)) throw new Error(usage);
 
         if (profile === 'personal') {
-            if (current === personalEmail) return log(`OK Personal git email already set: ${current}`);
-            writeOverride(override, ['user.email', personalEmail]);
-            return log(`OK Personal git email set to: ${personalEmail}`);
+            if (current === PERSONAL_EMAIL) return log(`OK Personal git email already set: ${current}`);
+            writeOverride(override, ['user.email', PERSONAL_EMAIL]);
+            return log(`OK Personal git email set to: ${PERSONAL_EMAIL}`);
         }
-        if (current && current !== personalEmail) return log(`OK Work git email already set: ${current}`);
+        if (current && current !== PERSONAL_EMAIL) return log(`OK Work git email already set: ${current}`);
         if (!interactive) return log('!! No work git email set — run shared/lib/git-profile.mjs work interactively to configure it.');
         const email = (await question(':: Work git email for this machine: ')).trim();
         if (!email) return log('!! No email entered — work identity unchanged.');

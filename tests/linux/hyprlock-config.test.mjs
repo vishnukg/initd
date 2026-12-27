@@ -9,7 +9,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
-import { DEFAULT_THEME, renderHyprlock, themeFromScheme } from '../../linux/scripts/theme.mjs';
+import { THEME_DEFAULTS } from '../../linux/configs/quickshell/bar-logic.mjs';
 
 const root = fileURLToPath(new URL('../..', import.meta.url));
 const config = path.join(root, 'linux/configs/hypr/hyprlock.conf');
@@ -25,32 +25,29 @@ function parse(file, home) {
     return `${result.stdout}\n${result.stderr}`;
 }
 
-test('hyprlock.conf parses with no config errors, theme file present', { skip: !hasHyprlock && 'hyprlock not installed' }, t => {
-    // Arrange: a home with a generated theme file, as after any wallpaper change.
+test('hyprlock.conf parses with no config errors', { skip: !hasHyprlock && 'hyprlock not installed' }, t => {
+    // Arrange
     const home = fs.mkdtempSync(path.join(os.tmpdir(), 'initd-lock-'));
     t.after(() => fs.rmSync(home, { recursive: true, force: true }));
-    const state = path.join(home, '.local/state/initd');
-    fs.mkdirSync(state, { recursive: true });
-    fs.writeFileSync(path.join(state, 'hyprlock.conf'), renderHyprlock(themeFromScheme({ primary: '#ffb4a8', surface: '#1a1110' })));
     // Act
     const output = parse(config, home);
     // Assert
     assert.doesNotMatch(output, /Config error/, output);
 });
 
-test('hyprlock.conf still parses when the theme file is missing', { skip: !hasHyprlock && 'hyprlock not installed' }, t => {
-    // A fresh machine before the first theme run: only the missing source is
-    // reported, and hyprlock carries on with the defaults.
-    const home = fs.mkdtempSync(path.join(os.tmpdir(), 'initd-lock-'));
-    t.after(() => fs.rmSync(home, { recursive: true, force: true }));
-    const output = parse(config, home);
-    const errors = output.split('\n').filter((line) => /Config error/.test(line));
-    assert.ok(errors.every((line) => /source=/.test(line)), errors.join('\n'));
-    assert.match(output, /Proceeding ignoring faulty entries|^\s*$/m);
-});
-
-test('the default hyprlock palette matches the theme defaults', () => {
+test('the static hyprlock and GTK3 palettes match the Quickshell palette', () => {
     const lock = fs.readFileSync(config, 'utf8');
-    for (const line of renderHyprlock(DEFAULT_THEME).split('\n').filter((l) => l.startsWith('$')))
-        assert.ok(lock.includes(line), `hyprlock.conf default missing: ${line}`);
+    const gtk3 = fs.readFileSync(path.join(root, 'linux/configs/gtk-3.0/gtk.css'), 'utf8');
+    const rgba = hex => `rgba(${hex.slice(1, 7)}ff)`;
+    for (const [name, hex] of [
+        ['accent', THEME_DEFAULTS.accent],
+        ['on_accent', THEME_DEFAULTS.onAccent],
+        ['text', THEME_DEFAULTS.text],
+        ['text_muted', THEME_DEFAULTS.textMuted],
+        ['bad', THEME_DEFAULTS.bad],
+    ]) {
+        assert.ok(lock.includes(`$${name} = ${rgba(hex)}`), `hyprlock.conf missing $${name}`);
+    }
+    assert.ok(gtk3.includes(`@define-color accent_color ${THEME_DEFAULTS.accent};`));
+    assert.ok(gtk3.includes(`@define-color window_fg_color ${THEME_DEFAULTS.text};`));
 });

@@ -12,9 +12,8 @@ Read the small config helpers before the long-running tmux watcher:
    and writes through a temporary file. Invalid JSON is an error because
    replacing it would lose the user's settings. Config symlinks are preserved.
 2. `macos/docker-config.mjs` shows a concrete caller: change two managed
-   settings while preserving other keys. `shared/lib/claude-statusline.mjs`
-   and `shared/lib/agy-statusline.mjs` follow the same pattern for one hook
-   setting each.
+   settings while preserving other keys. `shared/lib/agent-statuslines.mjs`
+   follows the same pattern for both Claude Code and the Antigravity CLI.
 3. `linux/scripts/audio-ports.mjs` separates parsing from running a command.
    The parser is easy to exercise with an ordinary array in a test.
 4. `linux/scripts/night-light-toggle.mjs` shows `async`/`await`: check service
@@ -26,24 +25,16 @@ Read the small config helpers before the long-running tmux watcher:
 | Files | Responsibility |
 |---|---|
 | `shared/lib/json-file.mjs` | Read and safely update JSON config objects |
-| `shared/lib/managed-links.mjs` | Read the Bash symlink manifests without treating paths as shell code |
-| `shared/lib/fs.mjs` | Back up paths, install links, and remove only owned links |
-| `shared/lib/link.mjs` | Install the selected platform's managed links |
-| `shared/lib/cleanup.mjs` | Remove only symlinks pointing at their expected managed source |
+| `shared/lib/link.mjs` | Load JSON symlink manifests, install links with backups, and run `--cleanup` |
 | `shared/lib/git-profile.mjs` | Write this machine's Git email while preserving unrelated config |
-| `shared/lib/claude-statusline.mjs` | Configure the Claude status-line hook |
-| `shared/lib/agy-statusline.mjs` | Configure the Antigravity CLI status-line hook |
+| `shared/lib/agent-statuslines.mjs` | Configure the Claude Code and Antigravity CLI status-line and agent-state hooks |
 | `shared/lib/dotnet-prune.mjs` | Remove unused .NET runtimes/packs/templates from mise's shared root |
 | `macos/docker-config.mjs` | Configure Docker credentials and plugin search paths |
-| `macos/brewinstall`, `macos/brewinstall.mjs` | Validate a package, update Brewfile, and run Homebrew |
+| `macos/brewinstall.mjs` | Validate a package, update Brewfile, and run Homebrew |
+| `linux/setup-apps.mjs` | Configure Firefox profile/zoom, Brave launcher/profile, and Ghostty's separate-process launcher |
 | `linux/scripts/audio-ports.mjs` | Read sound-card port availability |
 | `linux/scripts/screenshot.mjs` | Capture the screen or a slurp region to ~/Pictures/Screenshots (region also to the clipboard) |
-| `linux/scripts/firefox-profile.mjs` | Set Firefox as default browser, discover/init a profile, link user.js, and update default zoom transactionally |
-| `linux/scripts/brave-profile.mjs` | Shadow Brave's launcher for native Wayland scaling and merge profile settings |
-| `linux/scripts/ghostty-launcher.mjs` | Shadow Ghostty's desktop entry without single-instance or D-Bus activation |
-| `linux/scripts/theme.mjs` | Extract wallpaper palette via matugen and apply theme templates |
 | `linux/scripts/wallpaper.mjs` | Pick, rotate, and pre-scale wallpapers for hyprpaper/hyprlock |
-| `linux/scripts/config-links.mjs` | Install Linux's special-case config and session-script links |
 | `linux/scripts/night-light-toggle.mjs` | Apply the night-light schedule and safely start/stop gamma control |
 | `shared/configs/tmux/.config/tmux/tmux.mjs` | Leave each agent's model and quota on its pane, and publish the status pills |
 | `shared/configs/tmux/.config/tmux/status-renderer.mjs` | Format status pills, quotas, Git branches, and battery values |
@@ -85,19 +76,21 @@ more caches or concurrency.
 
 ## Bootstrap and desktop entry points
 
-`shared/lib/link.sh` is a small launcher. It requests `node@lts` explicitly
-through mise, so installation works before the managed mise configuration or
-Node exists. Both platform bootstraps install mise before calling it.
-`link.mjs`, `cleanup.mjs`, and the Linux config helpers share `fs.mjs`.
-Backups preserve broken symlinks and avoid replacing earlier backups.
+All bootstraps, updates, and `linux/setup.sh` invoke Node helpers through
+`run_node` (`mise -C "$ROOT_DIR" exec node@lts -- node ...`) in
+`shared/lib/bootstrap.sh`, so Node is available on demand before the managed
+mise configuration exists. `link.mjs` owns manifest loading, installation,
+cleanup (`--cleanup [--dry-run]`), and backup helpers shared with
+`linux/setup-apps.mjs`. Backups preserve broken symlinks and avoid replacing
+earlier backups.
 
-`linux/setup.sh` calls `config-links.mjs` once before enabling session services,
-then `firefox-profile.mjs setup` for profile discovery, the user.js link, and zoom.
-Firefox's profile is resolved once per setup call, with no shell-global cache.
+`linux/setup.sh` invokes `linux/setup-apps.mjs all` once for Firefox, Brave,
+and Ghostty desktop configuration (and `update.sh` invokes `setup-apps.mjs update`
+for Firefox + Ghostty).
 
 The night-light helper accepts `toggle`, `on`, `off`, and `auto`. Hyprland,
-Quickshell, and the systemd timer invoke the `.mjs` entry point directly.
-Run `linux/setup.sh` on Linux to install the updated session-script links.
+Quickshell, and the systemd timer invoke `~/.config/night-light-toggle.mjs`
+directly (linked via `linux/links.json`).
 
 ## Keeping changes readable
 

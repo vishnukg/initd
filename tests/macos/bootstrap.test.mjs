@@ -247,7 +247,7 @@ test('only a stale font is refreshed, and the current one is left where it is', 
 
 test('a machine without the private fonts skips the step and creates no font directory', t => {
     // Arrange
-    // The fonts repo is gitignored and absent until shared/lib/fonts.sh has run
+    // The fonts repo is gitignored and absent until sync_fonts has run
     // with gh auth, so this is the state of every unauthenticated bootstrap.
     const f = fixture(t);
     const shared = path.join(f.home, 'repo/shared');
@@ -521,7 +521,7 @@ test('an authenticated gh is reported without opening a login flow', t => {
 
 test('an unauthenticated non-interactive bootstrap warns and carries on', t => {
     // Arrange
-    // This is the path that pairs with fonts.sh skipping the private repo:
+    // This is the path that pairs with sync_fonts skipping the private repo:
     // neither step may block or fail a scripted bootstrap.
     const f = fixture(t);
     f.stub('gh', `case "$*" in "auth token --hostname github.com") exit 1 ;; esac`);
@@ -622,16 +622,16 @@ ensure_fish
     assert.ok(f.calls().some(call => call.startsWith('fish -c')), 'fisher sync ran');
 });
 
-// --- macos/update.sh --------------------------------------------------------
-// CLI argument checks exit before any machine setup; the guarded main also
+// --- macos/bootstrap.sh --update --------------------------------------------
+// CLI argument checks exit before any machine setup; the guarded CLI also
 // permits testing update orchestration with command stubs.
 
 function update(...args) {
-    return spawnSync('bash', [path.join(root, 'macos/update.sh'), ...args],
+    return spawnSync('bash', [path.join(root, 'macos/bootstrap.sh'), '--update', ...args],
         { encoding: 'utf8', env: { ...process.env, NO_COLOR: '1' }, timeout: 10000 });
 }
 
-test('update.sh explains itself without updating anything', () => {
+test('macos/bootstrap.sh --update explains itself without updating anything', () => {
     // Arrange
     const args = ['--help'];
 
@@ -640,11 +640,11 @@ test('update.sh explains itself without updating anything', () => {
 
     // Assert
     assert.equal(result.status, 0, result.stderr);
-    assert.match(result.stdout, /Usage: update\.sh/);
+    assert.match(result.stdout, /Usage: bootstrap\.sh/);
     assert.doesNotMatch(result.stdout, /Updating Homebrew metadata/);
 });
 
-test('update.sh rejects an unknown argument before running a single update', () => {
+test('macos/bootstrap.sh --update rejects an unknown argument before running a single update', () => {
     // Arrange
     const args = ['upgrade'];
 
@@ -654,7 +654,7 @@ test('update.sh rejects an unknown argument before running a single update', () 
     // Assert
     assert.equal(result.status, 1);
     assert.match(result.stderr, /Unknown argument: upgrade/);
-    assert.match(result.stderr, /Usage: update\.sh/);
+    assert.match(result.stderr, /Usage: bootstrap\.sh/);
     assert.doesNotMatch(result.stdout, /Updating Homebrew metadata/);
 });
 
@@ -710,19 +710,16 @@ test('fresh bootstrap installs trusted runtimes before hooks and Fish plugins, a
     const macos = path.join(f.home, 'macos');
     fs.mkdirSync(path.join(shared, 'lib'), { recursive: true });
     fs.mkdirSync(macos);
-    for (const [file, event] of [
-        [path.join(shared, 'lib/fonts.sh'), 'fonts'],
-        [path.join(shared, 'lib/link.sh'), 'links'],
-        [path.join(shared, 'lib/ssh-keys.sh'), 'ssh-keys'],
-        [path.join(macos, 'defaults.sh'), 'defaults'],
-    ]) {
-        fs.writeFileSync(file, `#!/bin/sh\nprintf '%s\\n' '${event}' >> "$HOME/order"\n`, { mode: 0o755 });
-    }
     f.stub('mise', `
 case "$3" in
   trust) printf 'trust\\n' >> "$HOME/order"; touch "$HOME/trusted" ;;
   install) [[ -f "$HOME/trusted" ]] || exit 90; printf 'install\\n' >> "$HOME/order"; touch "$HOME/installed" ;;
-  exec) [[ -f "$HOME/installed" ]] || exit 91; printf 'hook\\n' >> "$HOME/order" ;;
+  exec)
+    case "$7" in
+      */link.mjs) printf 'links\\n' >> "$HOME/order" ;;
+      */agent-statuslines.mjs) [[ -f "$HOME/installed" ]] || exit 91; printf 'hooks\\n' >> "$HOME/order" ;;
+      *) exit 92 ;;
+    esac ;;
   *) exit 92 ;;
 esac
 `);
@@ -734,11 +731,14 @@ ensure_supported_platform() { :; }
 ensure_xcode_clt() { :; }
 ensure_homebrew() { :; }
 ensure_gh_auth() { :; }
+sync_fonts() { printf 'fonts\\n' >> "$HOME/order"; }
+sync_ssh_keys() { printf 'ssh-keys\\n' >> "$HOME/order"; }
 prepare_brewfile() { cp "$BREWFILE" "$brewfile_tmp"; }
 brew() { :; }
 ensure_local_fonts() { :; }
 ensure_tmux_terminfo() { :; }
 ensure_fish() { [[ -f "$HOME/installed" ]] || return 93; printf 'fish\\n' >> "$HOME/order"; }
+apply_macos_defaults() { printf 'defaults\\n' >> "$HOME/order"; }
 setup_git_profile() { :; }
 ensure_docker_config() { :; }
 ensure_colima_service() { :; }
@@ -751,8 +751,7 @@ main
 
     assert.equal(first.status, 0, first.stderr);
     assert.equal(repeated.status, 0, repeated.stderr);
-    // Two status-line hooks, one `run_node` each: Claude's, then agy's.
-    const cycle = ['fonts', 'links', 'ssh-keys', 'trust', 'install', 'hook', 'hook', 'fish', 'defaults', 'update'];
+    const cycle = ['fonts', 'links', 'ssh-keys', 'trust', 'install', 'hooks', 'fish', 'defaults', 'update'];
     assert.deepEqual(fs.readFileSync(path.join(f.home, 'order'), 'utf8').trim().split('\n'), [...cycle, ...cycle]);
 });
 
@@ -760,9 +759,6 @@ test('updates converge links, mise tools, and hooks from the prepared Brewfile, 
     const f = fixture(t);
     const shared = path.join(f.home, 'shared');
     fs.mkdirSync(path.join(shared, 'lib'), { recursive: true });
-    const linkLog = path.join(f.home, 'link.log');
-    fs.writeFileSync(path.join(shared, 'lib/link.sh'),
-        `#!/bin/sh\nprintf '%s\\n' "$*" >> ${JSON.stringify(linkLog)}\n`, { mode: 0o755 });
     const prepared = path.join(f.home, 'prepared-path');
     f.stub('brew', `
 if [[ "$1" == bundle && "$2" == --no-upgrade && "$3" == --file ]]; then
@@ -774,50 +770,45 @@ fi
     f.stub('fish', 'exit 1');
 
     const result = f.run(`
-source "${path.join(root, 'macos/update.sh')}"
 SHARED_DIR="${shared}"
 ensure_homebrew_env() { :; }
 prepare_brewfile() { printf 'brew "mise"\\n' > "$brewfile_tmp"; }
-main
+update_platform 0
 `);
 
     assert.equal(result.status, 0, result.stderr);
     const temporary = fs.readFileSync(prepared, 'utf8');
     assert.notEqual(temporary, path.join(root, 'macos/Brewfile'));
     assert.equal(fs.existsSync(temporary), false);
-    assert.equal(fs.readFileSync(linkLog, 'utf8').trim(), 'macos');
     assert.ok(f.calls().includes('brew update'));
     assert.ok(f.calls().includes('brew upgrade'));
+    assert.ok(f.calls().includes(`mise -C ${root.replace(/\/$/, '')} exec node@lts -- node ${shared}/lib/link.mjs macos`));
     assert.ok(f.calls().includes(`mise -C ${root.replace(/\/$/, '')} trust ${shared}/configs/mise/.config/mise/config.toml`));
     assert.ok(f.calls().includes(`mise -C ${root.replace(/\/$/, '')} install --yes`));
     assert.ok(f.calls().includes(`mise -C ${root.replace(/\/$/, '')} upgrade --yes`));
     assert.ok(f.calls().includes(`mise -C ${root.replace(/\/$/, '')} exec node@lts -- node ${shared}/lib/dotnet-prune.mjs`),
         `dotnet-prune must run with mise -C repoRoot: ${f.calls().join(', ')}`);
-    assert.ok(f.calls().includes(`mise -C ${root.replace(/\/$/, '')} exec node@lts -- node ${shared}/lib/claude-statusline.mjs`));
-    assert.ok(f.calls().includes(`mise -C ${root.replace(/\/$/, '')} exec node@lts -- node ${shared}/lib/agy-statusline.mjs`));
+    assert.ok(f.calls().includes(`mise -C ${root.replace(/\/$/, '')} exec node@lts -- node ${shared}/lib/agent-statuslines.mjs`));
 
-    // Now test --from-bootstrap: skips brew bundle --no-upgrade, link.sh, mise trust/install, and statuslines.
+    // Now test --from-bootstrap: skips brew bundle --no-upgrade, link.mjs, mise trust/install, and statuslines.
     const fb = fixture(t);
     const fbShared = path.join(fb.home, 'shared');
     fs.mkdirSync(path.join(fbShared, 'lib'), { recursive: true });
-    const fbLinkMarker = path.join(fb.home, 'link-ran');
-    fs.writeFileSync(path.join(fbShared, 'lib/link.sh'), `#!/bin/sh\ntouch ${JSON.stringify(fbLinkMarker)}\n`, { mode: 0o755 });
     fb.stub('brew');
     fb.stub('mise');
     fb.stub('fish');
 
     const fbResult = fb.run(`
-source "${path.join(root, 'macos/update.sh')}"
 SHARED_DIR="${fbShared}"
 ensure_homebrew_env() { :; }
-main --from-bootstrap
+update_platform 1
 `);
 
     assert.equal(fbResult.status, 0, fbResult.stderr);
-    assert.equal(fs.existsSync(fbLinkMarker), false, '--from-bootstrap skips link.sh');
+    assert.equal(fb.calls().some(call => call.includes('link.mjs')), false, '--from-bootstrap skips link.mjs');
     assert.equal(fb.calls().some(call => call.startsWith('brew bundle --no-upgrade')), false);
     assert.equal(fb.calls().some(call => call.includes(' trust ') || call.includes(' install --yes')), false);
-    assert.equal(fb.calls().some(call => call.includes('statusline.mjs') || call.startsWith('fish ')), false);
+    assert.equal(fb.calls().some(call => call.includes('agent-statuslines.mjs') || call.startsWith('fish ')), false);
     assert.ok(fb.calls().includes('brew upgrade'));
     assert.ok(fb.calls().includes(`mise -C ${root.replace(/\/$/, '')} upgrade --yes`));
     assert.ok(fb.calls().includes(`mise -C ${root.replace(/\/$/, '')} exec node@lts -- node ${fbShared}/lib/dotnet-prune.mjs`));
@@ -828,7 +819,7 @@ for (const { name, claude, warns } of [
     { name: 'survives a Claude Code that will not run', claude: 'exit 1', warns: true },
     { name: 'survives a missing Claude Code', claude: null, warns: true },
 ]) {
-    test(`update.sh ${name}`, t => {
+    test(`macos update ${name}`, t => {
         // Arrange: claude is outside PATH, as it is in a shell without mise.
         const f = fixture(t);
         const shared = path.join(f.home, 'shared');
@@ -840,10 +831,9 @@ for (const { name, claude, warns } of [
 
         // Act
         const result = f.run(`
-source "${path.join(root, 'macos/update.sh')}"
 SHARED_DIR="${shared}"
 ensure_homebrew_env() { :; }
-main --from-bootstrap
+update_platform 1
 `);
 
         // Assert

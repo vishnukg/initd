@@ -123,7 +123,7 @@ In the session picker (`C-a s`): navigate with `j/k`, expand/collapse with `Ente
 
 ### Agents
 
-Claude Code hooks (merged into `~/.claude/settings.json` by `shared/lib/claude-statusline.mjs`) call `~/.config/tmux/agent-state.sh`, which sets `@agent-state` on the agent's own pane. Each window tab shows its most urgent pane:
+Claude Code hooks (merged into `~/.claude/settings.json` by `shared/lib/agent-statuslines.mjs`) call `~/.config/tmux/agent-state.sh`, which sets `@agent-state` on the agent's own pane. Each window tab shows its most urgent pane:
 
 | Dot | State | Set by |
 |---|---|---|
@@ -272,10 +272,9 @@ the picker reads). If that process has quit, its data is ignored, so a new agent
 same pane starts with just its icon.
 
 Claude Code and Antigravity CLI (`agy`) panes get a pill. The hooks
-are `claude-statusline-hook.mjs` (wired into `~/.claude/settings.json`
-by `shared/lib/claude-statusline.mjs`) and `agy-statusline-hook.mjs` (wired
-into `~/.gemini/antigravity-cli/settings.json` by
-`shared/lib/agy-statusline.mjs`). Both hooks also print the same summary,
+are `claude-statusline-hook.mjs` and `agy-statusline-hook.mjs` (both wired
+into `~/.claude/settings.json` and `~/.gemini/antigravity-cli/settings.json`
+by `shared/lib/agent-statuslines.mjs`). Both hooks also print the same summary,
 with context usage appended, as that agent's own status line.
 
 The five-hour window is preferred. A fuller week or budget can take its place

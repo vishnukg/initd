@@ -1,16 +1,14 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-# Headless VM bootstrap: the dev toolchain with no desktop. Targets Ubuntu
-# 24.04+ (apt) — exe.dev's default "exeuntu" image in particular. The
-# top-level dispatcher only runs it when named, since a VM and the Fedora
-# desktop are both just Linux to uname:
+# Headless VM bootstrap & updater: the dev toolchain with no desktop. Targets
+# Ubuntu 24.04+ (apt) — exe.dev's default "exeuntu" image in particular.
 #
-#   bash bootstrap.sh vm      # or directly: bash vm/bootstrap.sh
+#   bash bootstrap.sh vm          # full bootstrap
+#   bash update.sh vm             # update packages, tmux, mise, links, hooks
 #
-# Run it interactively (`ssh -t`), so gh auth and the Git identity can prompt:
-# mise resolves its ~50 GitHub-hosted tools through `gh auth token`, and an
-# unauthenticated install runs into GitHub's 60-requests-an-hour API limit.
+# Run bootstrap interactively (`ssh -t`), so gh auth and the Git identity can
+# prompt: mise resolves its GitHub-hosted tools through `gh auth token`.
 
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 VM_DIR="${ROOT_DIR}/vm"
@@ -21,13 +19,21 @@ PACKAGES_FILE="${VM_DIR}/packages.txt"
 export BACKUP_ROOT="${BACKUP_ROOT:-${HOME}/.config/initd-backups/$(date +%Y%m%d%H%M%S).$$}"
 
 # shellcheck disable=SC1091
-source "${SHARED_DIR}/lib/logging.sh"
-# shellcheck disable=SC1091
-source "${SHARED_DIR}/lib/profile.sh"
-# shellcheck disable=SC1091
 source "${SHARED_DIR}/lib/bootstrap.sh"
 
 APT_UPDATED=0
+
+usage() {
+  cat <<EOF
+Usage: ${0##*/} [--update]
+
+Bootstrap or update a headless Ubuntu VM (apt, tmux, mise, links, hooks).
+
+Options:
+  --update    Update apt packages, tmux, mise tools, links, hooks, and plugins only.
+  -h, --help  Show this help.
+EOF
+}
 
 ensure_ubuntu() {
   local id=""
@@ -59,16 +65,10 @@ apt_install() {
 }
 
 install_packages() {
-  [[ -f "${PACKAGES_FILE}" ]] || { log_error "Missing ${PACKAGES_FILE}"; exit 1; }
-
   local packages=() missing=() pkg
-  # Strip comments and blank lines.
   while IFS= read -r pkg; do
-    pkg="${pkg%%#*}"
-    pkg="${pkg//[[:space:]]/}"
-    [[ -z "${pkg}" ]] && continue
     packages+=("${pkg}")
-  done < "${PACKAGES_FILE}"
+  done < <(read_package_list "${PACKAGES_FILE}")
 
   for pkg in "${packages[@]}"; do
     apt_installed "${pkg}" || missing+=("${pkg}")
@@ -84,17 +84,13 @@ install_packages() {
 }
 
 # Roots distrusted after a CA key compromise, by their /etc/ssl/certs name.
-# eMudhra intermediates whose private keys can be recovered from the public
-# certificates (https://emudhra.we-have-a-problem.com/, LP #2171507) chain to
-# emSign ECC Root CA - G3 and, through Sectigo cross-signs, to AAA Certificate
-# Services (Comodo_AAA_Services_root) - both paths, so both roots. Ubuntu
-# dropped both in ca-certificates 20260816ubuntu0.24.04.1.
+# eMudhra intermediates (LP #2171507) chain to emSign ECC Root CA - G3 and,
+# through Sectigo cross-signs, to AAA Certificate Services.
 DISTRUSTED_ROOTS=(emSign_ECC_Root_CA_-_G3 Comodo_AAA_Services_root)
 CERTS_DIR=/etc/ssl/certs
 
 # install_packages skips anything already present, and every image ships
-# ca-certificates - so without this a new VM keeps whatever trust store its
-# image was built with, however stale. Runs before the first curl.
+# ca-certificates — upgrade it before the first curl.
 ensure_trust_store() {
   log "Upgrading ca-certificates to the archive's latest..."
   apt_update
@@ -112,13 +108,8 @@ ensure_trust_store() {
   log_success "System trust store is current."
 }
 
-# exe.dev's image masks the apt timers and unattended-upgrades, so without this
-# a VM gets security fixes only when vm/update.sh is run by hand. #clear drops
-# the stock origin list (which also carries the release pocket) so only the
-# security pockets install unattended; everything else still waits for
-# vm/update.sh. apt reads apt.conf.d in name order, digits before letters, so
-# the zz- prefix is what puts this after the image's docker-disable-periodic-update,
-# whose APT::Periodic::Enable "0" would otherwise switch the timers off again.
+# exe.dev's image masks apt timers and unattended-upgrades; re-enable them for
+# security pockets only. zz- sorts after docker-disable-periodic-update.
 SECURITY_UPDATES_CONF=/etc/apt/apt.conf.d/zz-initd-security-updates
 SECURITY_UPDATE_UNITS=(apt-daily.timer apt-daily-upgrade.timer unattended-upgrades.service)
 
@@ -232,15 +223,10 @@ ensure_gh() {
   log_success "gh CLI installed."
 }
 
-# GitHub's published ed25519 host key fingerprint:
-# https://docs.github.com/en/authentication/keeping-your-account-and-data-secure/githubs-ssh-key-fingerprints
+# GitHub's published ed25519 host key fingerprint.
 GITHUB_ED25519_FINGERPRINT="SHA256:+DiY3wvvV6TuJJhbpZisF/zLDA0zPMSvHdkr4UvCOqU"
 
-# admin:public_key is needed once, to register this box's key. Kept, it would
-# let anyone who got into the box (gh's token is plain text here, with no
-# keyring) add their own key to the account and outlive a rebuild, so it is
-# handed back as soon as the key works. gh refresh is a browser device-code
-# flow, so a non-interactive run only warns.
+# Hand back admin:public_key as soon as the VM's SSH key is registered.
 drop_key_scope() {
   gh auth status -h github.com 2>&1 | grep -q "admin:public_key" || return 0
   if ! is_interactive; then
@@ -252,10 +238,7 @@ drop_key_scope() {
     || log_warn "Could not drop admin:public_key; run: gh auth refresh -h github.com -r admin:public_key"
 }
 
-# Git over SSH with a key that belongs to this box alone, so it can be revoked
-# on GitHub without touching any other machine. `gh auth login` alone is not
-# enough: ~/.gitconfig is the tracked shared config, so gh's credential helper
-# never lands in it and HTTPS git stays read-only.
+# Per-box GitHub SSH key so it can be revoked without touching other machines.
 ensure_github_ssh() {
   local key="${HOME}/.ssh/id_ed25519"
   mkdir -p -m 700 "${HOME}/.ssh"
@@ -268,8 +251,6 @@ ensure_github_ssh() {
   if ! ssh-keygen -F github.com >/dev/null 2>&1; then
     local scanned fingerprint
     scanned="$(ssh-keyscan -t ed25519 github.com 2>/dev/null || true)"
-    # Both `|| true`: offline, keyscan and keygen fail, and under pipefail that
-    # would end the run here with no message instead of the error below.
     fingerprint="$(ssh-keygen -lf - <<< "${scanned}" 2>/dev/null | awk '{print $2}' || true)"
     if [[ "${fingerprint}" != "${GITHUB_ED25519_FINGERPRINT}" ]]; then
       log_error "github.com host key fingerprint ${fingerprint:-<none>} does not match GitHub's published one."
@@ -279,10 +260,6 @@ ensure_github_ssh() {
     log_success "Trusted github.com's verified host key."
   fi
 
-  # GitHub answers -T with exit 1 either way; only the greeting proves the key
-  # works. Pin -i and IdentitiesOnly=yes so we test THIS VM's key rather than a
-  # forwarded laptop agent. Captured first, not piped: under pipefail ssh's 1
-  # would sink grep's 0.
   local greeting
   greeting="$(ssh -T -i "${key}" -o IdentitiesOnly=yes -o BatchMode=yes git@github.com </dev/null 2>&1 || true)"
   if [[ "${greeting}" == *'successfully authenticated'* ]]; then
@@ -322,41 +299,122 @@ ensure_github_ssh() {
   fi
 }
 
+get_login_shell() {
+  getent passwd "$1" | cut -d: -f7
+}
+
+set_login_shell() {
+  sudo chsh -s "$2" "$1"
+}
+
 ensure_fish() {
-  require_command fish "after the fish install"
+  ensure_fish_shell "after the fish install"
+}
 
-  local fish_path
-  fish_path="$(command -v fish)"
-  local account_name="${USER:-$(id -un)}"
+# Install or upgrade tmux from tmux-builds into ~/.local/bin (Ubuntu 24.04 apt
+# has 3.4 without synchronized output; mise shims cost ~34 ms per call).
+install_tmux() (
+  local dest="${HOME}/.local/bin/tmux"
+  local minimum_release_age=$((8 * 3600))
+  local arch="${INITD_TMUX_ARCH:-$(uname -m)}"
+  local work=""
+  trap '[[ -z "${work}" ]] || rm -rf "${work}"' EXIT
 
-  ensure_fish_in_shells "${fish_path}"
+  warn_running_server() {
+    local running
+    running="$("${dest}" display-message -p '#{version}' 2>/dev/null || true)"
+    if [[ -n "${running}" && "${running}" != "$1" ]]; then
+      log_warn "The running tmux server is still ${running}. To switch: tmux kill-server (ends its sessions), then reconnect."
+    fi
+  }
 
-  local login_shell
-  login_shell="$(getent passwd "${account_name}" | cut -d: -f7)"
-  if [[ "${login_shell}" != "${fish_path}" ]]; then
-    log "Setting fish as default shell for ${account_name}."
-    sudo chsh -s "${fish_path}" "${account_name}"
-  else
-    log_success "fish is already the default shell."
+  require_command gh "to look up the latest tmux release"
+  require_command curl "to download tmux"
+
+  case "${arch}" in
+    x86_64) ;;
+    aarch64|arm64) arch=arm64 ;;
+    *) log_warn "tmux-builds has no linux-${arch} build; keeping the installed tmux."; return 0 ;;
+  esac
+
+  log "Checking the latest tmux release..."
+  local release
+  release="$(gh api repos/tmux/tmux-builds/releases/latest --hostname github.com --jq '
+    .tag_name as $tag
+    | (now - (.published_at | fromdateiso8601) | floor) as $age
+    | .assets[]
+    | select(.name == "tmux-\($tag | ltrimstr("v"))-linux-'"${arch}"'.tar.gz")
+    | [$tag, $age, (.digest // "none"), .browser_download_url] | @tsv' 2>/dev/null || true)"
+  if [[ -z "${release}" ]]; then
+    log_warn "Could not read the tmux release (gh not signed in, or GitHub unreachable); keeping the installed tmux."
+    return 0
   fi
 
-  sync_fisher_plugins
-}
+  local tag age digest url latest installed
+  IFS=$'\t' read -r tag age digest url <<< "${release}"
+  latest="${tag#v}"
+  installed="$("${dest}" -V 2>/dev/null | awk '{print $2}' || true)"
+  if [[ "${installed}" == "${latest}" ]]; then
+    log_success "tmux ${latest} already installed."
+    warn_running_server "${latest}"
+    return 0
+  fi
+  if [[ "${age}" -lt "${minimum_release_age}" ]]; then
+    log_info "tmux ${latest} was released under 8 hours ago; waiting, as mise does. Keeping ${installed:-the apt tmux}."
+    return 0
+  fi
+  if [[ "${digest}" != sha256:* ]]; then
+    log_warn "The tmux ${latest} release carries no sha256 digest; keeping ${installed:-the apt tmux}."
+    return 0
+  fi
+
+  log "Installing tmux ${latest} (installed: ${installed:-none})..."
+  work="$(mktemp -d)"
+  curl -fsSL --max-time 120 -o "${work}/tmux.tar.gz" "${url}"
+  printf '%s  %s\n' "${digest#sha256:}" "${work}/tmux.tar.gz" | sha256sum -c --quiet -
+  tar -xzf "${work}/tmux.tar.gz" -C "${work}" tmux
+  mkdir -p "$(dirname "${dest}")"
+  # Renamed into place so a running server never fails with "Text file busy".
+  install -m 755 "${work}/tmux" "${dest}.new"
+  mv -f "${dest}.new" "${dest}"
+  log_success "tmux ${latest} installed to ${dest}."
+  warn_running_server "${latest}"
+)
 
 ensure_tmux() {
-  # tmux comes from tmux-builds, not apt (3.4) and not mise (shim cost).
-  # Installed directly in bootstrap so a failing apt upgrade in vm/update.sh
-  # cannot leave a fresh VM on tmux 3.4. Not fatal.
-  "${VM_DIR}/scripts/tmux-install.sh" \
-    || log_warn "tmux install failed; re-run vm/scripts/tmux-install.sh."
+  install_tmux || log_warn "tmux install failed; re-run vm/bootstrap.sh."
 }
 
-run_update() {
-  # Every bootstrap ends with a full upgrade (OS packages, mise tools; see
-  # vm/update.sh): bootstrap itself only installs what is missing. Not
-  # fatal, so a failed upgrade still leaves a set-up machine.
-  log "Running vm/update.sh..."
-  "${ROOT_DIR}/vm/update.sh" --from-bootstrap || log_warn "vm/update.sh failed; re-run it on its own."
+update_platform() {
+  local from_bootstrap="${1:-0}"
+
+  require_command apt-get "to update Ubuntu packages"
+
+  log "Upgrading apt packages..."
+  sudo apt-get -o DPkg::Lock::Timeout=300 update -q
+  # confdef/confold: keep a locally edited config file (sshd_config, say)
+  # instead of stopping at dpkg's "keep or replace?" prompt.
+  sudo env DEBIAN_FRONTEND=noninteractive apt-get -o DPkg::Lock::Timeout=300 \
+    -o Dpkg::Options::=--force-confdef -o Dpkg::Options::=--force-confold full-upgrade -y -q
+
+  log "Removing obsolete packages..."
+  sudo env DEBIAN_FRONTEND=noninteractive apt-get -o DPkg::Lock::Timeout=300 autoremove -y -q
+
+  if [[ "${from_bootstrap}" -eq 0 ]]; then
+    log "Updating tmux from its upstream release..."
+    ensure_tmux
+  fi
+
+  # mise.run installs to ~/.local/bin; non-interactive ssh commands may omit it.
+  prepend_local_bin
+
+  if [[ "${from_bootstrap}" -eq 1 ]]; then
+    update_shared_tools vm --self-update --from-bootstrap
+  else
+    update_shared_tools vm --self-update
+  fi
+
+  log_success "Machine update complete."
 }
 
 main() {
@@ -381,13 +439,11 @@ main() {
   log "Checking GitHub SSH access..."
   ensure_github_ssh
 
-  # Before linking, as on macOS and Linux, and before the long mise install so
-  # every prompt (gh auth, the SSH key, this) comes first and the rest runs
-  # unattended. Gets node through mise exec, so it needs no mise install yet.
+  # Before linking and before mise install so every prompt comes first.
   setup_git_profile
 
   log "Linking managed configs into ${HOME}..."
-  "${SHARED_DIR}/lib/link.sh" vm
+  link_managed_configs vm
 
   ensure_mise_tools
   configure_agent_statuslines
@@ -405,5 +461,5 @@ main() {
 }
 
 if [[ "${BASH_SOURCE[0]}" == "$0" ]]; then
-  main "$@"
+  dispatch_bootstrap_cli "$@"
 fi

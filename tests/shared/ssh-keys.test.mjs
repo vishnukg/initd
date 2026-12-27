@@ -32,9 +32,7 @@ function fixture(t) {
     fs.mkdirSync(lib, { recursive: true });
     fs.mkdirSync(home);
     fs.mkdirSync(bin);
-    for (const name of ['ssh-keys.sh', 'logging.sh']) {
-        fs.symlinkSync(path.join(root, 'shared/lib', name), path.join(lib, name));
-    }
+    fs.symlinkSync(path.join(root, 'shared/lib/bootstrap.sh'), path.join(lib, 'bootstrap.sh'));
     const managed = path.join(dir, 'repo/shared/configs/ssh/.ssh/config');
     fs.mkdirSync(path.dirname(managed), { recursive: true });
     fs.writeFileSync(managed, 'Host dev\n');
@@ -54,7 +52,7 @@ cat "${keys}"
             fs.mkdirSync(path.join(home, '.ssh'), { recursive: true });
             fs.symlinkSync(managed, path.join(home, '.ssh/config'));
         },
-        run: () => spawnSync('bash', [path.join(lib, 'ssh-keys.sh')], {
+        run: () => spawnSync('bash', [path.join(lib, 'bootstrap.sh'), 'ssh-keys'], {
             cwd: dir, env: { PATH: `${bin}:/usr/bin:/bin`, HOME: home, NO_COLOR: '1' },
             encoding: 'utf8', timeout: 10000,
         }),

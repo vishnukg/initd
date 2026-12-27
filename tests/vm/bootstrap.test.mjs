@@ -9,7 +9,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
-import { managedLinks } from '../../shared/lib/managed-links.mjs';
+import { managedLinks, installManagedLinks } from '../../shared/lib/link.mjs';
 
 const root = path.resolve(fileURLToPath(new URL('../..', import.meta.url)));
 const testRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'initd-vm-'));
@@ -65,7 +65,7 @@ test('vm links keep the shell and editor configs and drop the desktop ones even 
     // Arrange: scratch manifest copy with explicit personal email so this test
     // catches desktop/personal leaks regardless of the checkout's local.gitconfig.
     const copy = newHome('vm-profile-root');
-    for (const file of ['shared/managed-links.sh', 'shared/lib/profile.sh', 'vm/managed-links.sh']) {
+    for (const file of ['shared/links.json', 'vm/links.json']) {
         fs.mkdirSync(path.join(copy, path.dirname(file)), { recursive: true });
         fs.copyFileSync(path.join(root, file), path.join(copy, file));
     }
@@ -97,9 +97,12 @@ test('vm links point only into shared configs', () => {
     for (const entry of entries) assert.ok(entry.source.startsWith(shared), `out-of-scope link: ${entry.source}`);
 });
 
-test('link.mjs vm creates exactly the vm links', () => {
+test('link.mjs vm creates exactly the vm links and retires desktop links', () => {
     // Arrange
     const home = newHome('install');
+    const desktopLink = path.join(home, '.config/kitty');
+    fs.mkdirSync(path.dirname(desktopLink), { recursive: true });
+    fs.symlinkSync(path.join(root, 'shared/configs/kitty/.config/kitty'), desktopLink);
 
     // Act
     const result = spawnSync(process.execPath, [path.join(root, 'shared/lib/link.mjs'), 'vm'], {
@@ -109,7 +112,7 @@ test('link.mjs vm creates exactly the vm links', () => {
     // Assert
     assert.equal(result.status, 0, result.stderr);
     for (const entry of managedLinks(root, 'vm', home)) assert.equal(fs.readlinkSync(entry.home), entry.source);
-    assert.equal(fs.existsSync(path.join(home, '.config/kitty')), false);
+    assert.equal(fs.lstatSync(desktopLink, { throwIfNoEntry: false }), undefined);
 });
 
 test('install_packages installs only the missing packages, after one apt update', () => {
@@ -430,7 +433,7 @@ setup_git_profile
     assert.match(result.stdout, /already configured \(email: me@work\.example\)/);
 });
 
-test('vm/update.sh converges links, mise tools, and hooks, and --from-bootstrap skips duplicates', () => {
+test('vm/bootstrap.sh --update converges links, mise tools, and hooks, and --from-bootstrap skips duplicates', () => {
     // Arrange
     const home = newHome('vm-update');
     const localBin = path.join(home, '.local/bin');
@@ -445,19 +448,18 @@ test('vm/update.sh converges links, mise tools, and hooks, and --from-bootstrap 
     );
     stub(stubBin, 'sudo', '"$@"');
     stub(stubBin, 'apt-get');
-    // Fail self-update to verify it warns rather than aborting the rest of update.sh.
+    stub(stubBin, 'curl');
+    stub(stubBin, 'gh', 'exit 1');
+    // Fail self-update to verify it warns rather than aborting the rest of update.
     stub(localBin, 'mise', '[[ "$3" == self-update ]] && exit 1; exit 0');
     const fakeRoot = path.join(home, 'repo');
-    fs.mkdirSync(path.join(fakeRoot, 'vm/scripts'), { recursive: true });
+    fs.mkdirSync(path.join(fakeRoot, 'vm'), { recursive: true });
     fs.mkdirSync(path.join(fakeRoot, 'shared/lib'), { recursive: true });
-    fs.copyFileSync(path.join(root, 'vm/update.sh'), path.join(fakeRoot, 'vm/update.sh'));
-    fs.copyFileSync(path.join(root, 'shared/lib/logging.sh'), path.join(fakeRoot, 'shared/lib/logging.sh'));
+    fs.copyFileSync(path.join(root, 'vm/bootstrap.sh'), path.join(fakeRoot, 'vm/bootstrap.sh'));
     fs.copyFileSync(path.join(root, 'shared/lib/bootstrap.sh'), path.join(fakeRoot, 'shared/lib/bootstrap.sh'));
-    stub(path.join(fakeRoot, 'shared/lib'), 'link.sh');
-    stub(path.join(fakeRoot, 'vm/scripts'), 'tmux-install.sh');
 
     // Act: PATH deliberately omits ~/.local/bin (as non-interactive SSH does).
-    const result = spawnSync('bash', [path.join(fakeRoot, 'vm/update.sh')], {
+    const result = spawnSync('bash', [path.join(fakeRoot, 'vm/bootstrap.sh'), '--update'], {
         env: { PATH: `${stubBin}:/usr/bin:/bin`, HOME: home, NO_COLOR: '1' },
         encoding: 'utf8',
     });
@@ -466,19 +468,18 @@ test('vm/update.sh converges links, mise tools, and hooks, and --from-bootstrap 
     assert.equal(result.status, 0, result.stderr);
     assert.match(result.stderr, /mise self-update failed/);
     const log = fs.readFileSync(calls, 'utf8').trim().split('\n');
-    assert.ok(log.includes('tmux-install.sh '), log.join('\n'));
-    assert.ok(log.includes('link.sh vm'), log.join('\n'));
+    assert.ok(log.some(line => line.startsWith('gh api repos/tmux/tmux-builds/releases/latest')), log.join('\n'));
+    assert.ok(log.includes(`mise -C ${fakeRoot} exec node@lts -- node ${fakeRoot}/shared/lib/link.mjs vm`), log.join('\n'));
     assert.ok(log.includes(`mise -C ${fakeRoot} self-update --yes`), log.join('\n'));
     assert.ok(log.includes(`mise -C ${fakeRoot} trust ${fakeRoot}/shared/configs/mise/.config/mise/config.toml`), log.join('\n'));
     assert.ok(log.includes(`mise -C ${fakeRoot} install --yes`), log.join('\n'));
     assert.ok(log.includes(`mise -C ${fakeRoot} upgrade --yes`), log.join('\n'));
     assert.ok(log.includes(`mise -C ${fakeRoot} exec node@lts -- node ${fakeRoot}/shared/lib/dotnet-prune.mjs`), log.join('\n'));
-    assert.ok(log.includes(`mise -C ${fakeRoot} exec node@lts -- node ${fakeRoot}/shared/lib/claude-statusline.mjs`), log.join('\n'));
-    assert.ok(log.includes(`mise -C ${fakeRoot} exec node@lts -- node ${fakeRoot}/shared/lib/agy-statusline.mjs`), log.join('\n'));
+    assert.ok(log.includes(`mise -C ${fakeRoot} exec node@lts -- node ${fakeRoot}/shared/lib/agent-statuslines.mjs`), log.join('\n'));
 
-    // Act: --from-bootstrap skips tmux-install, link.sh, mise trust/install, and hooks.
+    // Act: --from-bootstrap skips tmux install, link.mjs, mise trust/install, and hooks.
     fs.rmSync(calls, { force: true });
-    const fb = spawnSync('bash', [path.join(fakeRoot, 'vm/update.sh'), '--from-bootstrap'], {
+    const fb = spawnSync('bash', [path.join(fakeRoot, 'vm/bootstrap.sh'), '--update', '--from-bootstrap'], {
         env: { PATH: `${stubBin}:/usr/bin:/bin`, HOME: home, NO_COLOR: '1' },
         encoding: 'utf8',
     });
@@ -486,8 +487,8 @@ test('vm/update.sh converges links, mise tools, and hooks, and --from-bootstrap 
     // Assert
     assert.equal(fb.status, 0, fb.stderr);
     const fbLog = fs.readFileSync(calls, 'utf8').trim().split('\n');
-    assert.equal(fbLog.some(line => line.startsWith('tmux-install.sh') || line.startsWith('link.sh')), false, fbLog.join('\n'));
-    assert.equal(fbLog.some(line => line.includes(' trust ') || line.includes(' install --yes') || line.includes('statusline.mjs')), false, fbLog.join('\n'));
+    assert.equal(fbLog.some(line => line.startsWith('gh ') || line.includes('link.mjs')), false, fbLog.join('\n'));
+    assert.equal(fbLog.some(line => line.includes(' trust ') || line.includes(' install --yes') || line.includes('agent-statuslines.mjs')), false, fbLog.join('\n'));
     assert.ok(fbLog.includes(`mise -C ${fakeRoot} upgrade --yes`), fbLog.join('\n'));
     assert.ok(fbLog.includes(`mise -C ${fakeRoot} exec node@lts -- node ${fakeRoot}/shared/lib/dotnet-prune.mjs`), fbLog.join('\n'));
 });

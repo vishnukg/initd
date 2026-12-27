@@ -1,10 +1,95 @@
 #!/usr/bin/env bash
 
-# OS-agnostic helpers shared by macos/, linux/, and vm/ bootstrap and update
-# scripts. Sourced (needs ROOT_DIR and shared/lib/logging.sh). Keep this file
+# OS-agnostic logging, profile, bootstrap, and update helpers shared by macos/,
+# linux/, and vm/. Sourced (honors ROOT_DIR if already set). Keep this file
 # free of OS branching and compatible with macOS's /bin/bash 3.2.
 
-: "${ROOT_DIR:?ROOT_DIR must be set before sourcing shared/lib/bootstrap.sh}"
+ROOT_DIR="${ROOT_DIR:-$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)}"
+
+# ── Logging ───────────────────────────────────────────────────────────────────
+# Colors via ANSI escapes; honors NO_COLOR (https://no-color.org).
+# log_warn/log_error write to stderr so they surface even when stdout is redirected.
+INITD_RESET="" INITD_BLUE="" INITD_GREEN="" INITD_YELLOW="" INITD_RED="" INITD_CYAN=""
+
+if [[ -t 1 && -z "${NO_COLOR:-}" ]]; then
+  INITD_RESET=$'\033[0m'   INITD_BLUE=$'\033[34m'  INITD_GREEN=$'\033[32m'
+  INITD_YELLOW=$'\033[33m' INITD_RED=$'\033[31m'   INITD_CYAN=$'\033[36m'
+fi
+
+log()         { printf '%b==>%b %s\n' "${INITD_BLUE}"   "${INITD_RESET}" "$*"; }
+log_info()    { printf '%b::%b %s\n'  "${INITD_CYAN}"   "${INITD_RESET}" "$*"; }
+log_success() { printf '%bOK %s%b\n'  "${INITD_GREEN}" "$*" "${INITD_RESET}"; }
+log_warn()    { printf '%b!!%b %s\n'  "${INITD_YELLOW}" "${INITD_RESET}" "$*" >&2; }
+log_error()   { printf '%bERR%b %s\n' "${INITD_RED}"    "${INITD_RESET}" "$*" >&2; }
+
+require_command() {
+  local command_name="$1"
+  local context="$2"
+  command -v "${command_name}" >/dev/null || {
+    log_error "${command_name} is required ${context}."
+    exit 1
+  }
+}
+
+# ── Machine profile & summary ─────────────────────────────────────────────────
+# Must match PERSONAL_EMAIL in shared/lib/git-profile.mjs.
+INITD_PERSONAL_EMAIL="vishnukg@gmail.com"
+
+# The email git-profile.mjs wrote into local.gitconfig, or nothing.
+# Guard on file existence so a fresh CLT-less Mac never invokes /usr/bin/git
+# before ensure_xcode_clt runs. Global/system git config are ignored: git
+# parses them even with --file, and an unreadable ~/.gitconfig would otherwise
+# read as "no email".
+initd_email() {
+  local file="${SHARED_DIR:-${ROOT_DIR}/shared}/configs/git/local.gitconfig"
+  [[ -f "${file}" ]] || return 0
+  GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1 \
+    git config --file "${file}" user.email 2>/dev/null || true
+}
+
+# personal | work | unset
+initd_profile() {
+  local email
+  email="$(initd_email)"
+  if [[ -z "${email}" ]]; then
+    echo unset
+  elif [[ "${email}" == "${INITD_PERSONAL_EMAIL}" ]]; then
+    echo personal
+  else
+    echo work
+  fi
+}
+
+# "macOS 27.2 (arm64)", "Fedora Linux 44 (Workstation Edition) (x86_64)", ...
+initd_os() {
+  local name
+  if [[ "$(uname -s)" == Darwin ]]; then
+    name="macOS $(sw_vers -productVersion 2>/dev/null || echo unknown)"
+  else
+    # shellcheck disable=SC1091
+    name="$(. /etc/os-release 2>/dev/null && echo "${PRETTY_NAME:-${NAME:-Linux}}")" || name="Linux"
+  fi
+  echo "${name} ($(uname -m))"
+}
+
+log_bootstrap_summary() {
+  local profile email
+  profile="$(initd_profile)"
+  email="$(initd_email)"
+  log "initd ${1} bootstrap"
+  log_info "OS:       $(initd_os)"
+  case "${profile}" in
+    unset) log_info "Profile:  not set yet (bootstrap asks for personal or work)" ;;
+    *)     log_info "Profile:  ${profile} (${email})" ;;
+  esac
+  # shared/configs/git/gitconfig includes local.gitconfig by this literal path,
+  # so a clone elsewhere links fine but git then refuses to commit.
+  if [[ "${ROOT_DIR}" != "${HOME}/.config/initd" ]]; then
+    log_warn "initd is at ${ROOT_DIR}, not ~/.config/initd: git will not find local.gitconfig (no email, so no commits)."
+  fi
+}
+
+# ── Shared bootstrap / update helpers ─────────────────────────────────────────
 
 # mise.run installs to ~/.local/bin; non-fish or SSH shells may omit it.
 prepend_local_bin() {
@@ -26,6 +111,17 @@ ensure_user_context() {
     log_error "Do not run bootstrap with sudo. It manages files and login shell settings for your normal user."
     exit 1
   fi
+}
+
+read_package_list() {
+  local file="$1" pkg
+  [[ -f "${file}" ]] || { log_error "Missing ${file}"; exit 1; }
+  while IFS= read -r pkg; do
+    pkg="${pkg%%#*}"
+    pkg="${pkg//[[:space:]]/}"
+    [[ -z "${pkg}" ]] && continue
+    printf '%s\n' "${pkg}"
+  done < "${file}"
 }
 
 ensure_mise_local() {
@@ -70,12 +166,8 @@ ensure_gh_auth() {
 
 setup_git_profile() {
   local shared_dir="${SHARED_DIR:-${ROOT_DIR}/shared}"
-  local local_gitconfig="${shared_dir}/configs/git/local.gitconfig"
-  local existing_email=""
-  if [[ -f "${local_gitconfig}" ]]; then
-    existing_email="$(GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1 \
-      git config --file "${local_gitconfig}" user.email 2>/dev/null || true)"
-  fi
+  local existing_email
+  existing_email="$(initd_email)"
 
   if [[ -n "${existing_email}" ]]; then
     log_success "Git identity already configured (email: ${existing_email})."
@@ -90,6 +182,92 @@ setup_git_profile() {
 
   log "Setting up Git identity..."
   run_node "${shared_dir}/lib/git-profile.mjs"
+}
+
+# Syncs licensed fonts from the PRIVATE github.com/vishnukg/fonts repo into
+# shared/fonts/ (gitignored). Optional: every failure warns and returns 0 so
+# machines without gh auth still bootstrap. Run BEFORE link_managed_configs.
+sync_fonts() {
+  local shared_dir="${SHARED_DIR:-${ROOT_DIR}/shared}"
+  local fonts_dir="${shared_dir}/fonts"
+  local fonts_repo="vishnukg/fonts"
+
+  if [[ -d "${fonts_dir}/.git" ]]; then
+    log "Updating fonts from private repo (${fonts_repo})..."
+    # Credentials straight from gh: link.mjs swaps ~/.gitconfig for the tracked
+    # one, and this repo is private.
+    if GIT_TERMINAL_PROMPT=0 git -c credential.helper= -c 'credential.helper=!gh auth git-credential' \
+      -C "${fonts_dir}" pull --ff-only --quiet; then
+      log_success "Fonts up to date."
+    else
+      log_warn "Could not update ${fonts_dir} (offline?) — keeping existing fonts."
+    fi
+    return 0
+  fi
+
+  if [[ -d "${fonts_dir}" ]]; then
+    log_warn "${fonts_dir} exists but is not a git clone — skipping sync."
+    return 0
+  fi
+
+  if ! command -v gh >/dev/null 2>&1 || ! gh auth token --hostname github.com >/dev/null 2>&1; then
+    log_warn "gh is not authenticated — skipping private font sync."
+    log_info "Run 'gh auth login', then shared/lib/bootstrap.sh fonts to fetch fonts."
+    return 0
+  fi
+
+  log "Cloning private fonts repo (${fonts_repo})..."
+  if GIT_TERMINAL_PROMPT=0 gh repo clone "${fonts_repo}" "${fonts_dir}" -- --quiet; then
+    log_success "Fonts cloned into ${fonts_dir}."
+  else
+    log_warn "Could not clone ${fonts_repo} — continuing without licensed fonts."
+  fi
+}
+
+# Writes the PUBLIC halves of the 1Password SSH keys named by the managed SSH
+# config ("exe.dev" -> id_ed25519_exe.pub, "GitHub" -> id_ed25519_github.pub).
+# Acts only when ~/.ssh/config is the managed link (personal desktop machines).
+sync_ssh_keys() {
+  local shared_dir="${SHARED_DIR:-${ROOT_DIR}/shared}"
+  [[ "$(readlink "${HOME}/.ssh/config" 2>/dev/null || true)" == "${shared_dir}/configs/ssh/.ssh/config" ]] || return 0
+
+  # link.mjs creates ~/.ssh with 0755; tighten even before 1Password is unlocked.
+  chmod 700 "${HOME}/.ssh"
+
+  local agent="${HOME}/.1password/agent.sock"
+  local listing
+  listing="$(SSH_AUTH_SOCK="${agent}" ssh-add -L 2>/dev/null || true)"
+
+  local entry item pub legacy key
+  for entry in "exe.dev:id_ed25519_exe.pub:id_ed25519_exe" "GitHub:id_ed25519_github.pub:id_ed25519"; do
+    IFS=: read -r item pub legacy <<< "${entry}"
+    pub="${HOME}/.ssh/${pub}"
+    key="$(awk -v item="${item}" 'tolower($3) == tolower(item) { print; exit }' <<< "${listing}")"
+
+    if [[ -n "${key}" ]]; then
+      # 0600 although public: avoids "UNPROTECTED" warnings when agent is locked.
+      printf "%s\n" "${key}" > "${pub}"
+      chmod 600 "${pub}"
+      log_success "${item} public key written from 1Password (${pub})."
+    elif [[ -f "${pub}" ]]; then
+      log_warn "1Password's SSH agent is not serving '${item}'; keeping ${pub}. Unlock 1Password before using it."
+    else
+      log_warn "No ${item} key: 1Password's SSH agent is not serving '${item}'."
+      log_info "  1Password > Settings > Developer > Use the SSH agent, with the '${item}' SSH Key"
+      log_info "  item in the Private vault (docs/remote-dev-box.md), then re-run shared/lib/bootstrap.sh ssh-keys."
+    fi
+
+    if [[ -f "${HOME}/.ssh/${legacy}" ]]; then
+      log_warn "An old on-disk ${item} key is still at ~/.ssh/${legacy}. Remove it from"
+      log_warn "  the account it is registered with, then delete the file."
+    fi
+  done
+}
+
+link_managed_configs() {
+  local platform="$1"
+  local shared_dir="${SHARED_DIR:-${ROOT_DIR}/shared}"
+  run_node "${shared_dir}/lib/link.mjs" "${platform}"
 }
 
 ensure_mise_tools() {
@@ -108,11 +286,8 @@ ensure_mise_tools() {
 configure_agent_statuslines() {
   local shared_dir="${SHARED_DIR:-${ROOT_DIR}/shared}"
 
-  log "Configuring Claude Code's statusLine hook for the tmux usage pill..."
-  run_node "${shared_dir}/lib/claude-statusline.mjs"
-
-  log "Configuring the Antigravity CLI statusLine hook for the tmux usage pill..."
-  run_node "${shared_dir}/lib/agy-statusline.mjs"
+  log "Configuring Claude Code and Antigravity CLI statusLine hooks..."
+  run_node "${shared_dir}/lib/agent-statuslines.mjs"
 }
 
 ensure_fish_in_shells() {
@@ -144,6 +319,28 @@ sync_fisher_plugins() {
     || log_warn "fisher plugin sync failed (offline?); re-run bootstrap or 'fisher update' later."
 }
 
+# Caller supplies get_login_shell <user> and set_login_shell <user> <shell>.
+ensure_fish_shell() {
+  local context="$1"
+  require_command fish "${context}"
+
+  local fish_path account_name login_shell
+  fish_path="$(command -v fish)"
+  account_name="${USER:-$(id -un)}"
+
+  ensure_fish_in_shells "${fish_path}"
+
+  login_shell="$(get_login_shell "${account_name}")"
+  if [[ "${login_shell}" != "${fish_path}" ]]; then
+    log "Setting fish as default shell for ${account_name}."
+    set_login_shell "${account_name}" "${fish_path}"
+  else
+    log_success "fish is already the default shell."
+  fi
+
+  sync_fisher_plugins
+}
+
 update_fisher_plugins() {
   local caller="${1:-update.sh}"
 
@@ -156,7 +353,7 @@ update_fisher_plugins() {
   fi
 }
 
-# Shared convergence + upgrade tail for <platform>/update.sh.
+# Shared convergence + upgrade tail for each platform's update_platform().
 # Usage: update_shared_tools <platform> [--self-update] [--from-bootstrap]
 #   --self-update     run `mise self-update --yes` (non-fatal; for mise.run installs)
 #   --from-bootstrap  skip steps bootstrap just ran (links, mise install, hooks, fisher)
@@ -175,12 +372,12 @@ update_shared_tools() {
 
   local shared_dir="${SHARED_DIR:-${ROOT_DIR}/shared}"
 
+  require_command mise "to upgrade mise-managed tools"
+
   if [[ "${from_bootstrap}" -eq 0 ]]; then
     log "Verifying managed symlinks..."
-    "${shared_dir}/lib/link.sh" "${platform}"
+    link_managed_configs "${platform}"
   fi
-
-  require_command mise "to upgrade mise-managed tools"
 
   if [[ "${self_update}" -eq 1 ]]; then
     log "Updating mise..."
@@ -203,6 +400,57 @@ update_shared_tools() {
 
   if [[ "${from_bootstrap}" -eq 0 ]]; then
     configure_agent_statuslines
-    update_fisher_plugins "${platform}/update.sh"
+    update_fisher_plugins "update.sh"
   fi
 }
+
+# Every bootstrap ends with a full upgrade (OS packages, mise tools):
+# bootstrap itself only installs what is missing. Runs in a subshell so a
+# failing upgrade still leaves a set-up machine.
+run_update() {
+  log "Running platform updates..."
+  ( update_platform 1 ) || log_warn "Platform update failed; re-run update.sh on its own."
+}
+
+# Shared CLI entry point for <platform>/bootstrap.sh (bootstrap and --update).
+dispatch_bootstrap_cli() {
+  case "${1:-}" in
+    "")
+      main
+      ;;
+    -h|--help)
+      usage
+      ;;
+    --update)
+      shift
+      if [[ "$#" -eq 0 ]]; then
+        update_platform 0
+      elif [[ "$#" -eq 1 && "$1" == --from-bootstrap ]]; then
+        update_platform 1
+      elif [[ "$#" -eq 1 && ( "$1" == -h || "$1" == --help ) ]]; then
+        usage
+      else
+        log_error "Unknown argument: $1"
+        usage >&2
+        exit 1
+      fi
+      ;;
+    *)
+      log_error "Unknown argument: $1"
+      usage >&2
+      exit 1
+      ;;
+  esac
+}
+
+if [[ "${BASH_SOURCE[0]}" == "$0" ]]; then
+  set -euo pipefail
+  case "${1:-}" in
+    fonts) sync_fonts ;;
+    ssh-keys) sync_ssh_keys ;;
+    *)
+      printf 'Usage: %s <fonts|ssh-keys>\n' "${0##*/}" >&2
+      exit 1
+      ;;
+  esac
+fi

@@ -5,8 +5,8 @@ import os from 'node:os';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
-import { configureFirefox, findProfileDirectory, setDefaultBrowser, BROWSER } from '../../linux/scripts/firefox-profile.mjs';
-import { configureLinks } from '../../linux/scripts/config-links.mjs';
+import { configureFirefox, findProfileDirectory, setDefaultBrowser, BROWSER } from '../../linux/setup-apps.mjs';
+import { installManagedLinks } from '../../shared/lib/link.mjs';
 
 const root = fileURLToPath(new URL('../..', import.meta.url));
 // setup.sh installs its system files with `install -D`, which on GNU creates
@@ -53,46 +53,42 @@ test('Firefox setup links user.js and userChrome.css, backing up an existing one
     assert.deepEqual(fs.readdirSync(path.join(profile, 'chrome')), ['userChrome.css']);
 });
 
-test('session links migrate retired helpers and preserve unrelated files', t => {
+test('Linux managed links install session scripts and Ghostty/GTK links, clean retired helpers, and preserve user files', t => {
     // Arrange
     const f = fixture(t);
     const old = path.join(f.home, '.config/audio-ports.sh');
     const oldDocker = path.join(f.home, '.config/docker-menu.mjs');
     const oldWeather = path.join(f.home, '.config/weather-popup.mjs');
-    fs.mkdirSync(path.dirname(old));
-    const checkout = path.join(f.home, 'checkout');
-    fs.mkdirSync(path.join(checkout, 'shared/configs/ghostty/.config/ghostty'), { recursive: true });
-    fs.mkdirSync(path.join(checkout, 'linux'));
-    fs.symlinkSync(path.join(root, 'linux/configs'), path.join(checkout, 'linux/configs'));
-    fs.symlinkSync(path.join(root, 'linux/scripts'), path.join(checkout, 'linux/scripts'));
-    const options = { root: checkout, home: f.home, backupRoot: path.join(f.home, 'backup'), log() {} };
-    fs.symlinkSync(path.join(checkout, 'linux/scripts/audio-ports.sh'), old);
-    fs.symlinkSync(path.join(checkout, 'linux/scripts/docker-menu.mjs'), oldDocker);
-    fs.symlinkSync(path.join(checkout, 'linux/scripts/weather-popup.mjs'), oldWeather);
+    const oldTheme = path.join(f.home, '.config/theme.mjs');
+    fs.mkdirSync(path.dirname(old), { recursive: true });
+    fs.symlinkSync(path.join(root, 'linux/scripts/audio-ports.sh'), old);
+    fs.symlinkSync(path.join(root, 'linux/scripts/docker-menu.mjs'), oldDocker);
+    fs.symlinkSync(path.join(root, 'linux/scripts/weather-popup.mjs'), oldWeather);
+    fs.symlinkSync(path.join(root, 'linux/scripts/theme.mjs'), oldTheme);
+    const options = { root, home: f.home, backupRoot: path.join(f.home, 'backup'), log() {} };
 
     // Act
-    configureLinks(options);
-    configureLinks(options);
+    installManagedLinks('linux', options);
+    installManagedLinks('linux', options);
 
-    // Assert
-    assert.equal(fs.existsSync(old), false);
-    assert.equal(fs.existsSync(oldDocker), false);
-    assert.equal(fs.existsSync(oldWeather), false);
-    assert.equal(fs.readlinkSync(path.join(f.home, 'backup/.config/audio-ports.sh')), path.join(checkout, 'linux/scripts/audio-ports.sh'));
-    assert.equal(fs.readlinkSync(path.join(f.home, 'backup/.config/docker-menu.mjs')), path.join(checkout, 'linux/scripts/docker-menu.mjs'));
-    assert.equal(fs.readlinkSync(path.join(f.home, 'backup/.config/weather-popup.mjs')), path.join(checkout, 'linux/scripts/weather-popup.mjs'));
-    assert.equal(fs.realpathSync(path.join(f.home, '.config/audio-ports.mjs')), path.join(root, 'linux/scripts/audio-ports.mjs'));
-    assert.equal(fs.realpathSync(path.join(f.home, '.config/theme.mjs')), path.join(root, 'linux/scripts/theme.mjs'));
-    assert.equal(fs.realpathSync(path.join(f.home, '.config/wallpaper.mjs')), path.join(root, 'linux/scripts/wallpaper.mjs'));
-    assert.equal(fs.realpathSync(path.join(f.home, '.config/idle.sh')), path.join(root, 'linux/scripts/idle.sh'));
-    assert.equal(fs.realpathSync(path.join(f.home, '.config/brightness.sh')), path.join(root, 'linux/scripts/brightness.sh'));
+    // Assert: dangling retired links into initd are cleaned automatically.
+    assert.equal(fs.lstatSync(old, { throwIfNoEntry: false }), undefined);
+    assert.equal(fs.lstatSync(oldDocker, { throwIfNoEntry: false }), undefined);
+    assert.equal(fs.lstatSync(oldWeather, { throwIfNoEntry: false }), undefined);
+    assert.equal(fs.lstatSync(oldTheme, { throwIfNoEntry: false }), undefined);
+    assert.equal(fs.realpathSync(path.join(f.home, '.config/ghostty-linux.conf')), path.join(root, 'linux/configs/ghostty/linux.conf'));
+    assert.equal(fs.realpathSync(path.join(f.home, '.gtkrc-2.0')), path.join(root, 'linux/configs/gtkrc-2.0'));
+    assert.equal(fs.realpathSync(path.join(f.home, '.icons/default/index.theme')), path.join(root, 'linux/configs/icons-default/index.theme'));
+    for (const name of ['night-light-toggle.mjs', 'audio-ports.mjs', 'screenshot.mjs', 'wallpaper.mjs', 'idle.sh', 'brightness.sh']) {
+        assert.equal(fs.realpathSync(path.join(f.home, '.config', name)), path.join(root, 'linux/scripts', name));
+    }
 
-    // Arrange
+    // Arrange: unrelated user files at retired names are left alone.
     fs.writeFileSync(old, 'user helper');
     fs.writeFileSync(oldDocker, 'user docker helper');
 
     // Act
-    configureLinks(options);
+    installManagedLinks('linux', options);
 
     // Assert
     assert.equal(fs.readFileSync(old, 'utf8'), 'user helper');
@@ -1100,7 +1096,7 @@ test('linux setup_git_profile ignores a malformed ~/.gitconfig', t => {
     assert.match(result.stdout, /already configured \(email: me@work\.example\)/);
 });
 
-test('linux/update.sh converges links, mise tools, hooks, and launchers, and --from-bootstrap skips duplicates', t => {
+test('linux/bootstrap.sh --update converges links, mise tools, hooks, and launchers, and --from-bootstrap skips duplicates', t => {
     // Arrange
     const f = fixture(t);
     const localBin = path.join(f.home, '.local/bin');
@@ -1115,21 +1111,20 @@ test('linux/update.sh converges links, mise tools, hooks, and launchers, and --f
     );
     stub(stubBin, 'sudo', '"$@"');
     stub(stubBin, 'dnf');
-    // Fail self-update to verify it warns rather than aborting the rest of update.sh.
+    stub(stubBin, 'curl', 'exit 22');
+    stub(stubBin, 'git');
+    // Pre-populate wallpapers clone so sync_wallpapers exercises the pull path.
+    fs.mkdirSync(path.join(f.home, '.local/share/wallpapers/.git'), { recursive: true });
+    // Fail self-update to verify it warns rather than aborting the rest of update.
     stub(localBin, 'mise', '[[ "$3" == self-update ]] && exit 1; exit 0');
     const fakeRoot = path.join(f.home, 'repo');
-    fs.mkdirSync(path.join(fakeRoot, 'linux/scripts'), { recursive: true });
+    fs.mkdirSync(path.join(fakeRoot, 'linux'), { recursive: true });
     fs.mkdirSync(path.join(fakeRoot, 'shared/lib'), { recursive: true });
-    fs.copyFileSync(path.join(root, 'linux/update.sh'), path.join(fakeRoot, 'linux/update.sh'));
-    fs.copyFileSync(path.join(root, 'shared/lib/logging.sh'), path.join(fakeRoot, 'shared/lib/logging.sh'));
+    fs.copyFileSync(path.join(root, 'linux/bootstrap.sh'), path.join(fakeRoot, 'linux/bootstrap.sh'));
     fs.copyFileSync(path.join(root, 'shared/lib/bootstrap.sh'), path.join(fakeRoot, 'shared/lib/bootstrap.sh'));
-    stub(path.join(fakeRoot, 'shared/lib'), 'link.sh');
-    stub(path.join(fakeRoot, 'linux/scripts'), 'hyprmoncfg-install.sh');
-    stub(path.join(fakeRoot, 'linux/scripts'), 'wallpapers.sh');
-    stub(path.join(fakeRoot, 'linux'), 'setup.sh');
 
     // Act: PATH deliberately omits ~/.local/bin (as non-fish shells / SSH do).
-    const result = spawnSync('bash', [path.join(fakeRoot, 'linux/update.sh')], {
+    const result = spawnSync('bash', [path.join(fakeRoot, 'linux/bootstrap.sh'), '--update'], {
         env: { PATH: `${stubBin}:/usr/bin:/bin`, HOME: f.home, NO_COLOR: '1' },
         encoding: 'utf8',
     });
@@ -1139,22 +1134,20 @@ test('linux/update.sh converges links, mise tools, hooks, and launchers, and --f
     assert.match(result.stderr, /mise self-update failed/);
     const log = fs.readFileSync(calls, 'utf8').trim().split('\n');
     assert.ok(log.includes('dnf upgrade --refresh --setopt=install_weak_deps=False -y'), log.join('\n'));
-    assert.ok(log.includes('hyprmoncfg-install.sh '), log.join('\n'));
-    assert.ok(log.includes('link.sh linux'), log.join('\n'));
+    assert.ok(log.some(line => line.startsWith('curl ') && line.includes('packaging-checksums.txt')), log.join('\n'));
+    assert.ok(log.includes(`mise -C ${fakeRoot} exec node@lts -- node ${fakeRoot}/shared/lib/link.mjs linux`), log.join('\n'));
     assert.ok(log.includes(`mise -C ${fakeRoot} self-update --yes`), log.join('\n'));
     assert.ok(log.includes(`mise -C ${fakeRoot} trust ${fakeRoot}/shared/configs/mise/.config/mise/config.toml`), log.join('\n'));
     assert.ok(log.includes(`mise -C ${fakeRoot} install --yes`), log.join('\n'));
     assert.ok(log.includes(`mise -C ${fakeRoot} upgrade --yes`), log.join('\n'));
     assert.ok(log.includes(`mise -C ${fakeRoot} exec node@lts -- node ${fakeRoot}/shared/lib/dotnet-prune.mjs`), log.join('\n'));
-    assert.ok(log.includes(`mise -C ${fakeRoot} exec node@lts -- node ${fakeRoot}/shared/lib/claude-statusline.mjs`), log.join('\n'));
-    assert.ok(log.includes(`mise -C ${fakeRoot} exec node@lts -- node ${fakeRoot}/shared/lib/agy-statusline.mjs`), log.join('\n'));
-    assert.ok(log.includes('wallpapers.sh '), log.join('\n'));
-    assert.ok(log.includes('setup.sh --firefox-only'), log.join('\n'));
-    assert.ok(log.includes(`mise -C ${fakeRoot} exec node@lts -- node ${fakeRoot}/linux/scripts/ghostty-launcher.mjs`), log.join('\n'));
+    assert.ok(log.includes(`mise -C ${fakeRoot} exec node@lts -- node ${fakeRoot}/shared/lib/agent-statuslines.mjs`), log.join('\n'));
+    assert.ok(log.includes(`git -C ${f.home}/.local/share/wallpapers pull --ff-only --quiet`), log.join('\n'));
+    assert.ok(log.includes(`mise -C ${fakeRoot} exec node@lts -- node ${fakeRoot}/linux/setup-apps.mjs update`), log.join('\n'));
 
-    // Act: --from-bootstrap skips hyprmoncfg, link.sh, mise trust/install, hooks, wallpapers, firefox, ghostty-launcher.
+    // Act: --from-bootstrap skips hyprmoncfg, link.mjs, mise trust/install, hooks, wallpapers, and setup-apps.
     fs.rmSync(calls, { force: true });
-    const fb = spawnSync('bash', [path.join(fakeRoot, 'linux/update.sh'), '--from-bootstrap'], {
+    const fb = spawnSync('bash', [path.join(fakeRoot, 'linux/bootstrap.sh'), '--update', '--from-bootstrap'], {
         env: { PATH: `${stubBin}:/usr/bin:/bin`, HOME: f.home, NO_COLOR: '1' },
         encoding: 'utf8',
     });
@@ -1162,8 +1155,8 @@ test('linux/update.sh converges links, mise tools, hooks, and launchers, and --f
     // Assert
     assert.equal(fb.status, 0, fb.stderr);
     const fbLog = fs.readFileSync(calls, 'utf8').trim().split('\n');
-    assert.equal(fbLog.some(line => /^(hyprmoncfg-install|link|wallpapers|setup)\.sh/.test(line)), false, fbLog.join('\n'));
-    assert.equal(fbLog.some(line => line.includes(' trust ') || line.includes(' install --yes') || line.includes('statusline.mjs') || line.includes('ghostty-launcher.mjs')), false, fbLog.join('\n'));
+    assert.equal(fbLog.some(line => /^(curl|git) /.test(line)), false, fbLog.join('\n'));
+    assert.equal(fbLog.some(line => line.includes('link.mjs') || line.includes(' trust ') || line.includes(' install --yes') || line.includes('agent-statuslines.mjs') || line.includes('setup-apps.mjs')), false, fbLog.join('\n'));
     assert.ok(fbLog.includes(`mise -C ${fakeRoot} upgrade --yes`), fbLog.join('\n'));
     assert.ok(fbLog.includes(`mise -C ${fakeRoot} exec node@lts -- node ${fakeRoot}/shared/lib/dotnet-prune.mjs`), fbLog.join('\n'));
 });

@@ -5,22 +5,17 @@ import Quickshell
 import Quickshell.Io
 import "bar-logic.mjs" as BarLogic
 
-// The bar's palette and macOS 27 Liquid Glass optics, by role. Defaults are
-// the hand-tuned dark Liquid Glass palette; linux/scripts/theme.mjs rewrites
-// ~/.local/state/initd/theme.json and glass-state.mjs rewrites glass.json,
-// both watched via inotify -- no polling, no restart.
-//
-// Status colours (good/warn/bad) are fixed by theme.mjs: in this bar colour
-// means state, and "low battery" has to read as red whatever the wallpaper.
+// The bar's hand-tuned dark Liquid Glass palette and optics, by role.
+// glass-state.mjs rewrites ~/.local/state/initd/glass.json, watched via
+// inotify -- no polling, no restart.
 //
 // No colour easing on purpose: a Behavior on these properties segfaults
 // Quickshell 0.2.1 at load -- on the Singleton directly, and with this many
-// roles even on an inner Item. Reactive bindings update cleanly without them.
+// roles even on an inner Item.
 Singleton {
     id: theme
 
-    // Straight from theme.json, validated.
-    property var raw: BarLogic.THEME_DEFAULTS
+    readonly property var raw: BarLogic.THEME_DEFAULTS
     // Live macOS 27 Liquid Glass intensity slider (0.0 Frosted .. 1.0 Crystal).
     property real glassIntensity: BarLogic.GLASS_DEFAULT_INTENSITY
     readonly property var glass: BarLogic.glassMetrics(glassIntensity)
@@ -53,16 +48,6 @@ Singleton {
     readonly property color glassSpecBottom: BarLogic.colorWithAlpha("#dceeff", glass.specBottomAlpha)
     readonly property color glassHighlight: BarLogic.colorWithAlpha("#ffffff", glass.highlightAlpha)
     readonly property color glassHighlightPeak: BarLogic.colorWithAlpha("#f0f7ff", glass.highlightPeakAlpha)
-
-    FileView {
-        id: file
-        path: Quickshell.env("HOME") + "/.local/state/initd/theme.json"
-        watchChanges: true
-        onFileChanged: reload()
-        onLoaded: theme.raw = BarLogic.themeColors(text())
-        // A missing file (before the first theme run) keeps the defaults.
-        onLoadFailed: theme.raw = BarLogic.THEME_DEFAULTS
-    }
 
     FileView {
         id: glassFile

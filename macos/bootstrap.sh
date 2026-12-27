@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-# macOS platform bootstrap. Invoked by the top-level dispatcher for `macos`,
-# or on macOS when no platform is named.
+# macOS platform bootstrap & updater. Invoked by bootstrap.sh / update.sh for
+# `macos`, or directly (`macos/bootstrap.sh [--update]`).
 # Anything macOS-specific stays inside this directory.
 
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -11,19 +11,25 @@ SHARED_DIR="${ROOT_DIR}/shared"
 
 BREWFILE="${MACOS_DIR}/Brewfile"
 
-# Exported so shared/lib/link.sh reuses the same timestamped folder.
+# Exported so link.mjs reuses the same timestamped folder.
 export BACKUP_ROOT="${BACKUP_ROOT:-${HOME}/.config/initd-backups/$(date +%Y%m%d%H%M%S).$$}"
 
 # shellcheck disable=SC1091
-source "${SHARED_DIR}/lib/logging.sh"
-# shellcheck disable=SC1091
-source "${SHARED_DIR}/lib/profile.sh"
-# shellcheck disable=SC1091
 source "${SHARED_DIR}/lib/bootstrap.sh"
-# shellcheck disable=SC1091
-source "${MACOS_DIR}/brewfile.sh"
 
 brewfile_tmp=""
+
+usage() {
+  cat <<EOF
+Usage: ${0##*/} [--update]
+
+Bootstrap or update macOS (Apple Silicon) tools, links, hooks, and defaults.
+
+Options:
+  --update    Update Homebrew, mise tools, links, hooks, and plugins only.
+  -h, --help  Show this help.
+EOF
+}
 
 ensure_supported_platform() {
   if [[ "$(uname -s)" != Darwin || "$(uname -m)" != arm64 ]]; then
@@ -46,16 +52,22 @@ ensure_xcode_clt() {
   exit 1
 }
 
+ensure_homebrew_env() {
+  if [[ ! -x /opt/homebrew/bin/brew ]]; then
+    log_error "Homebrew is required at the Apple Silicon prefix /opt/homebrew. Run macos/bootstrap.sh first."
+    exit 1
+  fi
+  eval "$(/opt/homebrew/bin/brew shellenv bash)"
+}
+
 ensure_homebrew() {
   if [[ -x /opt/homebrew/bin/brew ]]; then
     log_success "Homebrew already installed."
   else
     require_command curl "to install Homebrew"
     log "Homebrew not found. Installing..."
-    # NONINTERACTIVE=1 makes the installer probe sudo with `sudo -n`, which never
-    # prompts — so on a fresh machine with no cached credential it fails with a
-    # misleading "Need sudo access … needs to be an Administrator" even for admins.
-    # Prime (and cache) the credential first so the installer sails through.
+    # NONINTERACTIVE=1 probes sudo with `sudo -n`, which fails without a cached
+    # credential even for admins. Prime sudo first so the installer sails through.
     sudo -v || { log_error "Need admin (sudo) access to install Homebrew."; exit 1; }
     local installer
     installer="$(curl -fsSL --max-time 60 https://raw.githubusercontent.com/Homebrew/install/HEAD/install.sh)"
@@ -70,29 +82,61 @@ ensure_homebrew() {
   eval "$(/opt/homebrew/bin/brew shellenv bash)"
 }
 
-ensure_fish() {
-  require_command fish "after brew bundle"
+# Drop a cask from the disposable Brewfile copy when its app already lives
+# outside Homebrew, so brew bundle doesn't fail trying to overwrite it.
+strip_cask_if_app_exists() {
+  local cask="$1" app="$2"
 
-  local fish_path
-  fish_path="$(command -v fish)"
-  local account_name="${USER:-$(id -un)}"
-
-  ensure_fish_in_shells "${fish_path}"
-
-  # Read the saved login shell instead of $SHELL — $SHELL stays stale until the
-  # user opens a new terminal, which would re-prompt for sudo on repeated runs.
-  local login_shell
-  login_shell="$(dscl . -read "/Users/${account_name}" UserShell 2>/dev/null | awk '{print $2}' || true)"
-
-  if [[ "${login_shell}" != "${fish_path}" ]]; then
-    log "Setting fish as default shell for ${account_name}."
-    sudo dscl . -create "/Users/${account_name}" UserShell "${fish_path}" \
-      || { log_error "Failed to set fish as default shell via dscl — check sudo access."; exit 1; }
-  else
-    log_success "fish is already the default shell."
+  if [[ -d "${app}" ]] && ! brew list --cask "${cask}" >/dev/null 2>&1; then
+    log_warn "Skipping ${cask} cask: ${app} already exists outside Homebrew."
+    local filter_status=0
+    grep -Ev "^[[:space:]]*cask[[:space:]]+[\"']${cask}[\"'][[:space:]]*(,.*|#.*)?$" \
+      "${brewfile_tmp}" > "${brewfile_tmp}.tmp" || filter_status=$?
+    # grep returns 1 when the last entry was removed (valid empty Brewfile).
+    if (( filter_status > 1 )); then return "${filter_status}"; fi
+    mv "${brewfile_tmp}.tmp" "${brewfile_tmp}"
   fi
+}
 
-  sync_fisher_plugins
+prepare_brewfile() {
+  cp "${BREWFILE}" "${brewfile_tmp}"
+  local entry cask app directory
+  local applications_dir="${1:-/Applications}"
+  for entry in '1password:1Password.app' 'betterdisplay:BetterDisplay.app' \
+      'google-chrome:Google Chrome.app' 'firefox:Firefox.app' \
+      'ghostty:Ghostty.app' 'kitty:kitty.app' 'iterm2:iTerm.app'; do
+    cask="${entry%%:*}"
+    app="${entry#*:}"
+    for directory in "${applications_dir}" "${HOME}/Applications"; do
+      strip_cask_if_app_exists "${cask}" "${directory}/${app}"
+    done
+  done
+}
+
+# Read saved login shell instead of $SHELL ($SHELL stays stale until a new terminal).
+get_login_shell() {
+  dscl . -read "/Users/$1" UserShell 2>/dev/null | awk '{print $2}' || true
+}
+
+set_login_shell() {
+  sudo dscl . -create "/Users/$1" UserShell "$2" \
+    || { log_error "Failed to set fish as default shell via dscl — check sudo access."; exit 1; }
+}
+
+ensure_fish() {
+  ensure_fish_shell "after brew bundle"
+}
+
+apply_macos_defaults() {
+  log "Setting key repeat defaults for terminal-first workflows."
+  defaults write NSGlobalDomain ApplePressAndHoldEnabled -bool false
+  defaults write NSGlobalDomain InitialKeyRepeat -int 15
+  defaults write NSGlobalDomain KeyRepeat -int 2
+  log_success "macOS defaults applied."
+
+  # Suppress the "Last login" line printed by /usr/bin/login on new terminal sessions.
+  touch "${HOME}/.hushlogin"
+  log_success "Suppressed last-login message (~/.hushlogin)."
 }
 
 # Two settings the docker formula needs that Docker Desktop used to provide:
@@ -134,7 +178,7 @@ ensure_colima_service() {
 # where the Linux app puts it. The macOS app keeps it inside its sandboxed
 # Group Container (a path with a space in it), so link it to the Linux one.
 # Dangles harmlessly until Settings > Developer > Use the SSH agent is on.
-# Personal machines only, by the same gate as ssh-keys.sh: the managed SSH
+# Personal machines only, by the same gate as sync_ssh_keys: the managed SSH
 # config is linked on a personal profile alone, so a work Mac gets no link.
 ensure_1password_agent_link() {
   local target="${HOME}/Library/Group Containers/2BUA8C4S2C.com.1password/t/agent.sock"
@@ -167,11 +211,8 @@ ensure_1password_agent_link() {
 }
 
 # Fonts that live in the repo (gitignored, machine-local — currently Berkeley
-# Mono, see .gitignore) must be COPIED into ~/Library/Fonts: macOS silently
-# refuses to register fonts reached through a symlink, whether the link is the
-# directory or the file itself (verified — CoreText resolves the family to
-# Helvetica until the real bytes are in place). So this is a copy step, not a
-# MANAGED_LINKS entry. Idempotent: only copies files that are missing or stale.
+# Mono) must be COPIED into ~/Library/Fonts: macOS CoreText silently refuses
+# to register fonts reached through a symlink. Idempotent.
 ensure_local_fonts() {
   local src_dir="${SHARED_DIR}/fonts/berkeley-mono"
   local dst_dir="${HOME}/Library/Fonts"
@@ -209,13 +250,7 @@ ensure_local_fonts() {
 }
 
 # macOS ships a 2009-era tmux-256color terminfo in /usr/share/terminfo that
-# predates the Smulx capability. tmux itself is unaffected — it reads the
-# OUTER terminal's terminfo, and kitty/Ghostty both carry Smulx — but every
-# program inside tmux resolves TERM=tmux-256color against that stale entry, so
-# Neovim degrades undercurl to plain underline (measured: \e[4m against the
-# system entry, \e[4:3m + \e[58;2;… against Homebrew ncurses's). Compile the
-# modern entry into ~/.terminfo, which ncurses and unibilium both search ahead
-# of /usr/share. Fedora's ncurses-base is current, so Linux needs no equivalent.
+# predates Smulx (undercurl). Compile Homebrew ncurses's entry into ~/.terminfo.
 ensure_tmux_terminfo() {
   local ncurses_prefix infocmp tic
   ncurses_prefix="$(brew --prefix ncurses 2>/dev/null)" || ncurses_prefix=""
@@ -232,9 +267,8 @@ ensure_tmux_terminfo() {
     return
   fi
 
-  # Point infocmp at Homebrew ncurses's own terminfo database: without -A it
-  # searches ~/.terminfo first, so a stale local entry lacking Smulx would be
-  # read back and recompiled over itself.
+  # Point infocmp at Homebrew ncurses's own terminfo database so a stale local
+  # entry lacking Smulx is never read back and recompiled over itself.
   if "${infocmp}" -x -A "${ncurses_prefix}/share/terminfo" tmux-256color \
       | "${tic}" -x -o "${HOME}/.terminfo" - 2>/dev/null; then
     log_success "Compiled Homebrew ncurses's tmux-256color terminfo into ~/.terminfo."
@@ -243,12 +277,56 @@ ensure_tmux_terminfo() {
   fi
 }
 
-run_update() {
-  # Every bootstrap ends with a full upgrade (OS packages, mise tools; see
-  # macos/update.sh): bootstrap itself only installs what is missing. Not
-  # fatal, so a failed upgrade still leaves a set-up machine.
-  log "Running macos/update.sh..."
-  "${ROOT_DIR}/macos/update.sh" --from-bootstrap || log_warn "macos/update.sh failed; re-run it on its own."
+# macOS scans a new binary the first time it runs (~4 s for Claude Code).
+# Running it here moves that wait into update. `mise which`, not `mise exec
+# claude-code@latest`: exec can resolve a different version and install it.
+prescan_claude() {
+  local claude_bin
+  log "Running Claude Code once so macOS scans it now..."
+  if ! claude_bin="$(mise -C "${ROOT_DIR}" which claude)" || ! "${claude_bin}" --version; then
+    log_warn "Could not run Claude Code; its next launch may be slow while macOS scans it."
+  fi
+}
+
+update_platform() {
+  local from_bootstrap="${1:-0}"
+
+  ensure_homebrew_env
+
+  log "Updating Homebrew metadata..."
+  brew update
+
+  if [[ "${from_bootstrap}" -eq 0 ]]; then
+    brewfile_tmp="$(mktemp)"
+    trap 'rm -f "${brewfile_tmp}" "${brewfile_tmp}.tmp"' EXIT
+    prepare_brewfile
+
+    log "Installing any new Brewfile entries..."
+    # --no-upgrade: the brew upgrade below already upgrades everything once.
+    brew bundle --no-upgrade --file "${brewfile_tmp}"
+    rm -f "${brewfile_tmp}" "${brewfile_tmp}.tmp"
+  fi
+
+  log "Upgrading Homebrew formulae and casks..."
+  brew upgrade
+
+  log "Cleaning old Homebrew versions..."
+  brew cleanup
+
+  if [[ "${from_bootstrap}" -eq 1 ]]; then
+    update_shared_tools macos --from-bootstrap
+  else
+    update_shared_tools macos
+  fi
+
+  prescan_claude
+
+  # Report only: surfaces packages installed outside the Brewfile so the machine
+  # and the curated list don't silently drift. Apply with `--force` by hand.
+  log "Checking for packages the Brewfile doesn't own..."
+  brew bundle cleanup --file "${BREWFILE}" || true
+
+  log_success "Machine update complete."
 }
 
 main() {
@@ -274,31 +352,29 @@ main() {
   prepare_brewfile
 
   log "Installing Homebrew packages and casks..."
-  # --no-upgrade: a re-run installs what is missing; upgrading is update.sh's job.
+  # --no-upgrade: a re-run installs what is missing; upgrading is update's job.
   brew bundle --no-upgrade --file "${brewfile_tmp}"
 
   require_command mise "after brew bundle"
 
   # gh auth comes BEFORE the fonts sync so a fresh interactive bootstrap gets
-  # the licensed fonts in this same run. Both steps degrade gracefully when
-  # auth is impossible (non-interactive: ensure_gh_auth warns and returns,
-  # fonts.sh then warns and skips — re-run bootstrap after gh auth login).
+  # the licensed fonts in this same run.
   log "Checking gh CLI authentication..."
   ensure_gh_auth
 
   log "Syncing licensed fonts from private repo..."
-  "${SHARED_DIR}/lib/fonts.sh"
+  sync_fonts
 
   # Before linking: ~/.ssh/config is linked only on a personal profile.
   setup_git_profile
 
   log "Linking managed configs into ${HOME}..."
-  "${SHARED_DIR}/lib/link.sh" macos
+  link_managed_configs macos
 
   ensure_1password_agent_link
 
-  # After linking: it keys off the ~/.ssh/config link, so personal machines only.
-  "${SHARED_DIR}/lib/ssh-keys.sh"
+  # After linking: keys off the ~/.ssh/config link, so personal machines only.
+  sync_ssh_keys
 
   ensure_mise_tools
   configure_agent_statuslines
@@ -313,7 +389,7 @@ main() {
   ensure_fish
 
   log "Applying macOS defaults..."
-  "${MACOS_DIR}/defaults.sh"
+  apply_macos_defaults
 
   log "Configuring Docker CLI (credentials, plugins)..."
   ensure_docker_config
@@ -327,8 +403,6 @@ main() {
   log_success "initd finished for macOS (profile: $(initd_profile))."
 }
 
-# Guarded like linux/bootstrap.sh and linux/setup.sh: sourcing this file to
-# reach one helper must not run an entire bootstrap as a side effect.
 if [[ "${BASH_SOURCE[0]}" == "$0" ]]; then
-  main "$@"
+  dispatch_bootstrap_cli "$@"
 fi

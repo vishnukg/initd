@@ -1,5 +1,5 @@
 // Wallpapers are optional: an offline machine must still bootstrap, so every
-// path through linux/scripts/wallpapers.sh warns and exits 0.
+// path through linux/bootstrap.sh sync_wallpapers warns and exits 0.
 //
 // The script derives ROOT_DIR from its own BASH_SOURCE, so linking the real
 // script into a scratch tree runs the production file against a disposable
@@ -19,14 +19,8 @@ const url = 'https://github.com/vishnukg/wallpapers.git';
 function fixture(t) {
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'initd-wallpapers-'));
     t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
-    const scripts = path.join(dir, 'repo/linux/scripts');
-    const lib = path.join(dir, 'repo/shared/lib');
     const bin = path.join(dir, 'bin');
-    fs.mkdirSync(scripts, { recursive: true });
-    fs.mkdirSync(lib, { recursive: true });
     fs.mkdirSync(bin);
-    fs.symlinkSync(path.join(root, 'linux/scripts/wallpapers.sh'), path.join(scripts, 'wallpapers.sh'));
-    fs.symlinkSync(path.join(root, 'shared/lib/logging.sh'), path.join(lib, 'logging.sh'));
     const calls = path.join(dir, 'calls');
     return {
         dir,
@@ -34,7 +28,7 @@ function fixture(t) {
         calls: () => (fs.existsSync(calls) ? fs.readFileSync(calls, 'utf8').trim().split('\n') : []),
         git: body => fs.writeFileSync(path.join(bin, 'git'),
             `#!/bin/sh\necho "git $*" >> ${calls}\n${body}\n`, { mode: 0o755 }),
-        run: () => spawnSync('bash', [path.join(scripts, 'wallpapers.sh')], {
+        run: () => spawnSync('bash', ['-c', 'source "$1"\nsync_wallpapers', 'wallpapers', path.join(root, 'linux/bootstrap.sh')], {
             cwd: dir, env: { PATH: `${bin}:/usr/bin:/bin`, HOME: dir, NO_COLOR: '1' },
             encoding: 'utf8', timeout: 10000,
         }),

@@ -9,16 +9,17 @@ installation or build step for the tests.
 Run a platform's tests together with the shared tests:
 
 ```sh
-./linux/test.sh
-./macos/test.sh
+./test.sh            # auto-detects macos or linux
+./test.sh vm         # VM + shared tests
+./test.sh all        # full regression suite
 ```
 
-Both scripts work from any directory and enable isolated tmux integration checks
+The script works from any directory and enables isolated tmux integration checks
 by default. Set `INITD_TEST_TMUX=0` to skip those checks. Extra arguments are passed
 to Node's test runner, for example:
 
 ```sh
-./macos/test.sh --test-name-pattern='cache sweep'
+./test.sh --test-name-pattern='cache sweep'
 ```
 
 Run both platforms together, including isolated tmux servers and interactive Fish shells:
@@ -34,7 +35,7 @@ The suite lives in the `tests/` directory, organized by platform and scope:
 | `tests/linux/` | Linux setup, Firefox, Brave, audio, night-light, and the Quickshell bar logic |
 | `tests/macos/` | Homebrew and macOS bootstrap helpers |
 | `tests/shared/` | Cross-platform links, Fish, tmux, status, agents, and shared config helpers |
-| `tests/vm/` | Headless VM links, the apt helpers of `vm/bootstrap.sh` and `vm/scripts/tmux-install.sh` (runs on any host) |
+| `tests/vm/` | Headless VM links and the apt/tmux helpers of `vm/bootstrap.sh` (runs on any host) |
 
 The individual files are organized as follows:
 
@@ -53,7 +54,6 @@ The individual files are organized as follows:
 | `shared/fonts.test.mjs` | Private font sync: clone, update, and every warn-and-continue path |
 | `linux/bar-logic.test.mjs` | Weather icons and colours, load colours, audio device classification, QML call sites |
 | `linux/display-menu.test.mjs` | The `hyprmoncfg status --json` contract Displays.qml parses |
-| `linux/theme.test.mjs` | Wallpaper theme: matugen output shapes, role mapping, GNOME accent, rendered files, `ensure`, failure keeps the theme |
 | `linux/wallpaper.test.mjs` | Wallpaper collections, ordering, monitor sizing and cache keys |
 | `linux/hyprlock-config.test.mjs` | `hyprlock.conf` parses with no config errors (against a nonexistent display, so nothing locks) |
 | `linux/idle.test.mjs` | hypridle's `idle.sh`: dim/undim, and the `can-suspend` gate (battery only, nothing playing) |

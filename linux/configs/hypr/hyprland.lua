@@ -94,14 +94,9 @@ hl.on("hyprland.start", function()
     -- Password prompts for pkexec and 1Password's system unlock.
     hl.exec_cmd("/usr/libexec/polkit-mate-authentication-agent-1")
     hl.exec_cmd("hypridle")
-    -- hyprpaper needs the wallpaper link first. The tests skip Node's startup
-    -- on a normal login, when every generated file is already there.
-    hl.exec_cmd([[state="$HOME/.local/state/initd"
-        test -e "$state/wallpaper" &&
-            test -f "$state/theme.json" &&
-            test -f "$state/rofi.rasi" &&
-            test -f "$state/hyprlock.conf" &&
-            test -f "$HOME/.config/gtk-3.0/gtk.css" ||
+    -- hyprpaper needs the wallpaper link first. The test skips Node's startup
+    -- on a normal login, when the link is already there.
+    hl.exec_cmd([[test -e "$HOME/.local/state/initd/wallpaper" ||
             node "$HOME/.config/wallpaper.mjs" ensure
         exec hyprpaper]])
     -- Both headless: NetworkManager's password prompts, and BlueZ's pairing

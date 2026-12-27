@@ -1,0 +1,10 @@
+{
+  "desktop": true,
+  "links": [
+    [".colima/_templates/default.yaml", "shared/configs/colima/.colima/_templates/default.yaml"],
+    [".config/git/signing.gitconfig", "macos/configs/git/signing.gitconfig", { "profile": "personal" }]
+  ],
+  "retireNonPersonal": [
+    [".1password/agent.sock", "~/Library/Group Containers/2BUA8C4S2C.com.1password/t/agent.sock"]
+  ]
+}

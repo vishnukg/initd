@@ -9,7 +9,7 @@ ConditionEnvironment=XDG_CURRENT_DESKTOP=Hyprland
 [Service]
 Type=oneshot
 Nice=10
-# The user manager does not have Hyprland's PATH; matugen and magick are in
-# /usr/bin, node is a mise shim.
+# The user manager does not have Hyprland's PATH; magick is in /usr/bin,
+# node is a mise shim.
 Environment=PATH=%h/.local/share/mise/shims:%h/.local/bin:/usr/local/bin:/usr/bin:/bin
 ExecStart=%h/.local/share/mise/shims/node %h/.config/wallpaper.mjs rotate

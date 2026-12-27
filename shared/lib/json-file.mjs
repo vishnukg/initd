@@ -3,7 +3,7 @@
 // Both callers edit a file that also holds the user's own settings -
 // ~/.claude/settings.json carries modelSettings and theme, ~/.docker/config.json
 // carries currentContext and any registry auths - so neither can be a
-// MANAGED_LINKS symlink and neither may be rewritten wholesale. This is the one
+// managed symlink and neither may be rewritten wholesale. This is the one
 // place that invariant is implemented.
 import fs from 'node:fs';
 import path from 'node:path';

@@ -1,4 +1,4 @@
-# Curated by hand; `macos/brewinstall <name>` appends here. Formulae are only
+# Curated by hand; `macos/brewinstall.mjs <name>` appends here. Formulae are only
 # what this repo's configs and bootstrap steps actually invoke — build libraries
 # arrive as dependencies of these and don't need listing. Machine drift shows up
 # in `brew bundle cleanup --file macos/Brewfile` (dry-run; add --force to apply).

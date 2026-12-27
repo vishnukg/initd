@@ -7,10 +7,8 @@ import os from 'node:os';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
-import { managedLinks } from '../../shared/lib/managed-links.mjs';
-import { installManagedLinks } from '../../shared/lib/link.mjs';
+import { managedLinks, installManagedLinks, backupPath, installLink } from '../../shared/lib/link.mjs';
 import { configureProfile } from '../../shared/lib/git-profile.mjs';
-import { backupPath, installLink } from '../../shared/lib/fs.mjs';
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
 const root = path.resolve(__dirname, '../..');
@@ -40,7 +38,7 @@ function link(home, backupRoot) {
     });
 }
 function cleanup(home) {
-    return run(process.execPath, [path.join(root, 'shared/lib/cleanup.mjs'), platform], { env: { ...process.env, HOME: home } });
+    return run(process.execPath, [path.join(root, 'shared/lib/link.mjs'), platform, '--cleanup'], { env: { ...process.env, HOME: home } });
 }
 function assertLink(file, expected) {
     assert.equal(fs.readlinkSync(file), expected, `${file} should point at ${expected}`);
@@ -322,7 +320,7 @@ test('Linux manifest installs and cleans up in an isolated home on either host',
     const installed = entries.map(entry => ({
         target: fs.readlinkSync(entry.home), exists: fs.existsSync(entry.home),
     }));
-    run(process.execPath, [path.join(root, 'shared/lib/cleanup.mjs'), 'linux'], { env });
+    run(process.execPath, [path.join(root, 'shared/lib/link.mjs'), 'linux', '--cleanup'], { env });
 
     // Assert
     for (const [index, entry] of entries.entries()) {
@@ -343,7 +341,7 @@ test('cleanup dry run preserves links and unmanaged replacements stay untouched'
     }
 
     // Act
-    run(process.execPath, [path.join(root, 'shared/lib/cleanup.mjs'), platform, '--dry-run'], { env: { ...process.env, HOME: home } });
+    run(process.execPath, [path.join(root, 'shared/lib/link.mjs'), platform, '--cleanup', '--dry-run'], { env: { ...process.env, HOME: home } });
 
     // Assert
     for (const entry of entries) {
@@ -376,7 +374,7 @@ test('cleanup reports filesystem errors instead of claiming paths are absent', (
     assert.throws(act, /ELOOP/);
 });
 
-test('link launcher requests Node explicitly before any managed mise config exists', () => {
+test('link_managed_configs requests Node explicitly before any managed mise config exists', () => {
     // Arrange
     const home = newHome('fresh-launcher');
     const bin = path.join(home, 'bin');
@@ -392,7 +390,7 @@ test('link launcher requests Node explicitly before any managed mise config exis
     ].join('\n'), { mode: 0o755 });
 
     // Act
-    run(path.join(root, 'shared/lib/link.sh'), [platform], {
+    run('bash', ['-c', 'set -euo pipefail; source "$INITD_ROOT/shared/lib/bootstrap.sh"; link_managed_configs "$1"', 'link', platform], {
         env: { ...process.env, HOME: home, PATH: `${bin}:/usr/bin:/bin`, INITD_ROOT: root, INITD_NODE: process.execPath },
     });
     // Assert
@@ -434,7 +432,7 @@ test('backups outside HOME stay beneath backupRoot', () => {
 test('personal links (SSH config, Ghostty dev box, commit signing) are made on a personal profile only', () => {
     // Arrange: a copy of the link manifests whose local.gitconfig we control.
     const copy = newHome('profile-root');
-    for (const file of ['shared/managed-links.sh', 'shared/desktop-managed-links.sh', 'shared/lib/profile.sh', `${platform}/managed-links.sh`]) {
+    for (const file of ['shared/links.json', `${platform}/links.json`]) {
         fs.mkdirSync(path.join(copy, path.dirname(file)), { recursive: true });
         fs.copyFileSync(path.join(root, file), path.join(copy, file));
     }
@@ -466,7 +464,7 @@ test('switching from personal to work removes initd personal links without touch
     // can run full personal -> work transitions against a disposable HOME.
     const copy = newHome('switch-links-root');
     const home = newHome('switch-links-home');
-    for (const file of ['shared/managed-links.sh', 'shared/desktop-managed-links.sh', 'shared/lib/profile.sh', `${platform}/managed-links.sh`]) {
+    for (const file of ['shared/links.json', `${platform}/links.json`]) {
         fs.mkdirSync(path.join(copy, path.dirname(file)), { recursive: true });
         fs.copyFileSync(path.join(root, file), path.join(copy, file));
     }
@@ -544,13 +542,7 @@ test('Colima template is macOS-only and retired from Linux without touching user
 test('each platform manifest works with the other platform directories removed', () => {
     for (const target of ['macos', 'linux', 'vm']) {
         const copy = newHome(`isolated-${target}`);
-        const files = [
-            'shared/managed-links.sh',
-            'shared/lib/profile.sh',
-            `${target}/managed-links.sh`,
-            ...(target === 'vm' ? [] : ['shared/desktop-managed-links.sh']),
-        ];
-        for (const file of files) {
+        for (const file of ['shared/links.json', `${target}/links.json`]) {
             fs.mkdirSync(path.join(copy, path.dirname(file)), { recursive: true });
             fs.copyFileSync(path.join(root, file), path.join(copy, file));
         }
@@ -584,7 +576,7 @@ test('git-profile ignores a malformed ~/.gitconfig when reading or writing local
 
 test('linking removes stale links into the checkout and leaves everything else alone', () => {
     // Arrange
-    // The shape a dropped MANAGED_LINKS entry leaves behind: the old
+    // The shape a dropped links.json entry leaves behind: the old
     // ~/.local/share/wallpapers -> <repo>/shared/wallpaper after it was deleted.
     const home = newHome('stale');
     const share = path.join(home, '.local/share');

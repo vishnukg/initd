@@ -22,9 +22,7 @@ function fixture(t) {
     const bin = path.join(dir, 'bin');
     fs.mkdirSync(lib, { recursive: true });
     fs.mkdirSync(bin);
-    for (const name of ['fonts.sh', 'logging.sh']) {
-        fs.symlinkSync(path.join(root, 'shared/lib', name), path.join(lib, name));
-    }
+    fs.symlinkSync(path.join(root, 'shared/lib/bootstrap.sh'), path.join(lib, 'bootstrap.sh'));
     const calls = path.join(dir, 'calls');
     return {
         fonts: path.join(dir, 'repo/shared/fonts'),
@@ -35,7 +33,7 @@ function fixture(t) {
         // cwd is the scratch tree: a fake that mishandles a relative path must
         // not be able to create anything inside the checkout.
         // isolated: PATH is the fake bin alone, so a real gh in /usr/bin cannot
-        // stand in for a missing one. fonts.sh needs only dirname before its gh
+        // stand in for a missing one. sync_fonts needs only dirname before its gh
         // check, so that is the one real tool linked in.
         run: ({ isolated = false } = {}) => {
             if (isolated && !fs.existsSync(path.join(bin, 'dirname'))) {
@@ -43,7 +41,7 @@ function fixture(t) {
             }
             // /bin/bash, not /usr/bin/bash: macOS has bash only at /bin, and on
             // Fedora /bin is a link to /usr/bin, so this path works on both.
-            return spawnSync(fs.realpathSync('/bin/bash'), [path.join(lib, 'fonts.sh')], {
+            return spawnSync(fs.realpathSync('/bin/bash'), [path.join(lib, 'bootstrap.sh'), 'fonts'], {
                 cwd: dir, env: { PATH: isolated ? bin : `${bin}:/usr/bin:/bin`, HOME: dir, NO_COLOR: '1' },
                 encoding: 'utf8', timeout: 10000,
             });

@@ -14,34 +14,34 @@ Runtime code lives in four directories: `shared/`, `macos/`, `linux/`, and `vm/`
 ```text
 initd/
 ├── bootstrap.sh                 # dispatcher: bootstrap.sh [macos|linux|vm]; detects the OS when none is named
+├── update.sh                    # updater: update.sh [macos|linux|vm] -> bootstrap.sh --update
+├── test.sh                      # runs platform + shared tests (or `test.sh all`)
 ├── tests/                       # behavior tests and isolated integration tests
 ├── docs/                        # configuration guides and testing conventions
 ├── shared/                      # cross-platform
-│   ├── lib/                     # bootstrap, logging, profile, fs, link, cleanup, git-profile, fonts
-│   ├── managed-links.sh         # MANAGED_LINKS for universal CLI configs (all platforms)
-│   ├── desktop-managed-links.sh # cross-platform desktop links (sourced by macos/ and linux/ only)
+│   ├── lib/                     # bootstrap.sh (logging, profile, fonts, ssh-keys, shared helpers), link.mjs,
+│   │                            #   git-profile.mjs, json-file.mjs, agent-statuslines.mjs, dotnet-prune.mjs
+│   ├── links.json               # declarative CLI + cross-platform desktop symlink manifest
 │   └── configs/                 # colima, fish, git, ghostty, kitty, mise, nvim, starship, tmux
-├── macos/                       # self-contained macOS bootstrap
-│   ├── bootstrap.sh
+├── macos/                       # self-contained macOS bootstrap & updater
+│   ├── bootstrap.sh             # bootstrap + --update (Homebrew, defaults, Colima, terminfo)
 │   ├── Brewfile
-│   ├── brewinstall              # add a formula/cask to the Brewfile and install it
-│   ├── defaults.sh              # macOS defaults write …
-│   ├── managed-links.sh         # sources desktop-managed-links.sh + appends Colima and signing
-│   └── update.sh
-├── linux/                       # self-contained Linux bootstrap
-│   ├── bootstrap.sh              # targets Fedora Workstation 44+ (dnf5)
+│   ├── brewinstall.mjs          # add a formula/cask to the Brewfile and install it
+│   ├── docker-config.mjs        # credsStore + brew cli-plugins dir -> ~/.docker/config.json
+│   └── links.json               # macOS-only links (Colima, personal 1Password signing)
+├── linux/                       # self-contained Linux bootstrap & updater
+│   ├── bootstrap.sh             # Fedora Workstation 44+ (dnf5), bootstrap + --update
 │   ├── packages.txt             # dnf package list (some via COPR — see below)
-│   ├── setup.sh                 # fonts/theme/Firefox profile glue, system fixes
-│   ├── managed-links.sh         # sources desktop-managed-links.sh + appends Linux-only links
-│   ├── update.sh
-│   ├── scripts/                 # session scripts invoked by hyprland.lua/Quickshell
+│   ├── setup.sh                 # fonts, system fixes, gsettings, user units
+│   ├── setup-apps.mjs           # Firefox profile/zoom, Brave launcher/profile, Ghostty launcher
+│   ├── links.json               # Linux-only links (Hyprland, Quickshell, systemd, session scripts)
+│   ├── scripts/                 # live desktop session scripts invoked by hyprland.lua/Quickshell
 │   └── configs/                 # hypr, hyprmoncfg, quickshell, rofi, dunst, fontconfig,
-│                                #   systemd, gtk-3.0, gtk-4.0, ghostty, firefox
-└── vm/                          # self-contained headless VM bootstrap (Ubuntu 24.04+, apt)
-    ├── bootstrap.sh             # bash bootstrap.sh vm
+│                                #   systemd, gtk-3.0, gtk-4.0, ghostty, firefox, brave
+└── vm/                          # self-contained headless VM bootstrap & updater (Ubuntu 24.04+, apt)
+    ├── bootstrap.sh             # bootstrap + --update (bash bootstrap.sh vm / bash update.sh vm)
     ├── packages.txt             # apt package list: CLI tools + build deps, no desktop
-    ├── managed-links.sh         # keeps universal CLI links only; marks desktop/Colima inactive
-    └── update.sh
+    └── links.json               # desktop: false — universal CLI links only; retires desktop/Colima links
 ```
 
 ## Usage
@@ -82,15 +82,14 @@ their installer and asks you to rerun after installation completes.
 | Action | Command |
 |---|---|
 | Full bootstrap | `bash bootstrap.sh <macos\|linux\|vm>` |
-| Re-apply links only | `shared/lib/link.sh <macos\|linux\|vm>` |
+| Re-apply links only | `node shared/lib/link.mjs <macos\|linux\|vm>` |
 | Set Git identity | `node shared/lib/git-profile.mjs personal` / `work` |
-| Remove managed symlinks | `node shared/lib/cleanup.mjs <macos\|linux\|vm> --dry-run` |
-| Add a brew formula/cask | `macos/brewinstall <name>` |
-| Update tools | `macos/update.sh`, `linux/update.sh` or `vm/update.sh` |
+| Remove managed symlinks | `node shared/lib/link.mjs <macos\|linux\|vm> --cleanup --dry-run` |
+| Add a brew formula/cask | `macos/brewinstall.mjs <name>` |
+| Update tools | `bash update.sh [macos\|linux\|vm]` |
 | Run install behavior tests | `node --test tests/shared/install.test.mjs` |
-| Run macOS + shared tests | `./macos/test.sh` |
-| Run Linux + shared tests | `./linux/test.sh` |
-| Run the full regression suite | `INITD_TEST_TMUX=1 node --test 'tests/**/*.test.mjs'` |
+| Run platform + shared tests | `./test.sh [macos\|linux\|vm]` |
+| Run the full regression suite | `./test.sh all` |
 
 See [Testing](docs/testing.md) for test organization and conventions.
 
@@ -140,7 +139,8 @@ Runtime paths in `$HOME` are symlinks back into this repo. Editing happens **ins
 | `~/.config/systemd/user/initd-hyprland-session.service` | `linux/configs/systemd/user/initd-hyprland-session.service` |
 | `~/.config/systemd/user/hyprmoncfgd.service.d` | `linux/configs/systemd/user/hyprmoncfgd.service.d` (Hyprland-only condition for the packaged daemon) |
 | `~/.config/systemd/user/night-light.service`, `night-light-schedule.service`, `night-light-schedule.timer` | `linux/configs/systemd/user/` (hyprsunset as a unit; warm 19:00–07:00) |
-| `~/.gtkrc-2.0`, `~/.icons/default/index.theme`, Firefox `user.js` and `chrome/userChrome.css` | linked individually by `linux/setup.sh` (paths are dynamic or outside `~/.config/`) |
+| `~/.config/ghostty-linux.conf`, `~/.gtkrc-2.0`, `~/.icons/default/index.theme`, `~/.config/{night-light-toggle,audio-ports,screenshot,wallpaper}.mjs`, `~/.config/{idle,brightness}.sh` | `linux/links.json` |
+| Firefox `user.js` and `chrome/userChrome.css` | linked into the dynamic Firefox profile by `linux/setup-apps.mjs` |
 
 ## Machine-local secrets
 
@@ -151,7 +151,7 @@ Gitignored paths — used if present, silently skipped if absent.
 | `shared/configs/git/local.gitconfig` | This machine's Git email (personal or work) — git refuses to commit without it |
 | `shared/configs/fish/.config/fish/local.env.fish` | Machine-specific environment variables, loaded by every Fish shell; set `INITD_TMUX_AUTO_ATTACH=0` here to opt out of tmux |
 | `shared/configs/fish/.config/fish/local.fish` | Interactive-only aliases and preferences |
-| `shared/fonts/` | Clone of the PRIVATE `vishnukg/fonts` repo (Berkeley Mono — paid, per-user licensed, so a public repo can't carry the OTFs). Synced by `shared/lib/fonts.sh`, which warns and skips without `gh` auth |
+| `shared/fonts/` | Clone of the PRIVATE `vishnukg/fonts` repo (Berkeley Mono — paid, per-user licensed, so a public repo can't carry the OTFs). Synced by `shared/lib/bootstrap.sh fonts`, which warns and skips without `gh` auth |
 
 ## Backups
 
@@ -181,7 +181,7 @@ configuring hooks and syncing Fish plugins. Existing font symlinks are replaced
 with real copies. Optional private fonts still require access through `gh`;
 rerun bootstrap after authenticating to install them.
 
-`macos/brewinstall <name>` detects whether the package is a formula or cask, appends it to `macos/Brewfile`, and installs just that package with `brew install`. This JavaScript command requires Node from the completed mise setup. Use `--formula` or `--cask` for ambiguous names. Existing entries, including lines with inline comments or options, are preserved; a failed install leaves the entry available for retry. `brew bundle dump --force --file macos/Brewfile` exports the current machine's state if you want a starting point — review carefully before committing.
+`macos/brewinstall.mjs <name>` detects whether the package is a formula or cask, appends it to `macos/Brewfile`, and installs just that package with `brew install`. This JavaScript command requires Node from the completed mise setup. Use `--formula` or `--cask` for ambiguous names. Existing entries, including lines with inline comments or options, are preserved; a failed install leaves the entry available for retry. `brew bundle dump --force --file macos/Brewfile` exports the current machine's state if you want a starting point — review carefully before committing.
 
 Docker comes via Colima (no Docker Desktop): the `colima`, `docker`, `docker-buildx`, `docker-compose`, and `docker-credential-helper` formulas in the Brewfile, a managed VM template at `shared/configs/colima/`, and an `ensure_docker_config` bootstrap step that points `docker login` at the macOS Keychain and wires the brew-installed compose plugin into the docker CLI. See `docs/colima.md`.
 
@@ -194,16 +194,15 @@ Intel video decoding is configured by `ensure_video_codecs()` in `linux/bootstra
 `linux/setup.sh` handles things that don't fit the symlink flow:
 - system fixes requiring sudo (`video` group membership for backlight keys, i2c access for external monitor DDC brightness, full-RAM `zstd` ZRAM, VM/NVMe/inotify/BBR sysctls, 250 MiB/2-week `journald` cap, DNF5 10 parallel downloads, lid-close clamshell policy, USB wakeup, Wi-Fi power-save AC/battery toggle, Bluetooth in initramfs, the firewall closed above port 1024 except mDNS and AirPlay, and disabling idle daemons this machine doesn't use: `ModemManager`, Fedora's `abrt` crash reporter, `rsyslog`, `packagekit`, `NetworkManager-wait-online`, `stratisd`, `switcheroo-control`, `mdmonitor`/`raid-check`, `atd`)
 - GTK theme + font/cursor gsettings (Inter from `rsms-inter-fonts`, `adw-gtk3-dark`, and `breeze_cursors` from `breeze-cursor-theme` falling back to `Adwaita`), plus matching keyboard gsettings so GNOME gets the same `ctrl:nocaps` and repeat rate as Hyprland
-- session scripts symlinked to absolute `~/.config/` paths that hyprland.lua/Quickshell invoke directly
 - user services (`hyprmoncfgd`, `initd-quickshell`, `night-light-schedule`, `initd-wallpaper-rotate`) and masking upstream `hypridle`/`hyprpaper` units
-- browser and launcher glue: `~/.gtkrc-2.0`, `~/.icons/default/`, Firefox default browser + `user.js`/`chrome/userChrome.css`/default zoom (`firefox-profile.mjs`), Brave launcher + profile scaling (`brave-profile.mjs`), and Ghostty's non-single-instance desktop launcher (`ghostty-launcher.mjs`)
+- browser and launcher glue via `linux/setup-apps.mjs`: Firefox default browser + `user.js`/`chrome/userChrome.css`/default zoom, Brave launcher + profile scaling, and Ghostty's non-single-instance desktop launcher
 
 ## Adding a managed config
 
-1. Universal CLI (all platforms including VM): drop the source under `shared/configs/<name>/`, add an entry to `MANAGED_LINKS` in `shared/managed-links.sh`.
-2. Cross-platform desktop (macOS & Linux): drop under `shared/configs/<name>/`, append to `MANAGED_LINKS` in `shared/desktop-managed-links.sh`.
-3. macOS-only: drop under `macos/configs/<name>/`, append to `MANAGED_LINKS` in `macos/managed-links.sh`.
-4. Linux-only: drop under `linux/configs/<name>/`, append in `linux/managed-links.sh`.
+1. Universal CLI (all platforms including VM): drop the source under `shared/configs/<name>/`, add an entry to `"cli"` in `shared/links.json`.
+2. Cross-platform desktop (macOS & Linux): drop under `shared/configs/<name>/`, add an entry to `"desktop"` in `shared/links.json`.
+3. macOS-only: drop under `macos/configs/<name>/`, add an entry to `"links"` in `macos/links.json`.
+4. Linux-only: drop under `linux/configs/<name>/`, add an entry to `"links"` in `linux/links.json`.
 
 Then re-run `node --test tests/shared/install.test.mjs`.
 

@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { configureGhosttyLauncher, separateProcessLauncher, DESKTOP_ID } from '../../linux/scripts/ghostty-launcher.mjs';
+import { configureGhosttyLauncher, separateProcessLauncher, DESKTOP_ID } from '../../linux/setup-apps.mjs';
 
 // The shape of Fedora's packaged entry (ghostty-1.4.0-1.fc44).
 const PACKAGED = [

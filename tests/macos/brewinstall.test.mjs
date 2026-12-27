@@ -133,16 +133,16 @@ test('brewinstall reports install failure and retains the entry for a retry', t 
     assert.equal(fs.readFileSync(f.file, 'utf8'), '# curated\nbrew "tool"\n');
 });
 
-test('existing brewinstall command supports help and rejects invalid input without Homebrew', () => {
+test('brewinstall.mjs supports help and rejects invalid input without Homebrew', () => {
     // Arrange
-    const command = path.join(root, 'macos/brewinstall');
+    const command = path.join(root, 'macos/brewinstall.mjs');
 
     // Act
     const result = spawnSync(process.execPath, [command, '--help'], { encoding: 'utf8' });
 
     // Assert
     assert.equal(result.status, 0, result.stderr);
-    assert.match(result.stdout, /Usage: brewinstall/);
+    assert.match(result.stdout, /Usage: brewinstall\.mjs/);
 
     // Act
     const bad = spawnSync(process.execPath, [command, 'bad"name'], { encoding: 'utf8' });

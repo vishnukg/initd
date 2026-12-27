@@ -647,28 +647,6 @@ test('bar-logic.mjs avoids syntax the QML JavaScript engine rejects', () => {
     assert.doesNotMatch(source, /\bcatch\s*\{/, 'use `catch (error) {`');
 });
 
-test('themeColors takes valid roles from theme.json and defaults the rest', () => {
-    // Arrange
-    const text = JSON.stringify({ wallpaper: '/w.jpg', colors: {
-        accent: '#FFB4A8', text: '#ffffff', bar: '#b3201a19',
-        textMuted: 'red', menu: '#12345', bogus: '#000000',
-    } });
-    // Act
-    const colors = BarLogic.themeColors(text);
-    // Assert
-    assert.equal(colors.accent, '#ffb4a8');
-    assert.equal(colors.text, '#ffffff');
-    assert.equal(colors.bar, '#b3201a19');
-    assert.equal(colors.textMuted, BarLogic.THEME_DEFAULTS.textMuted);
-    assert.equal(colors.menu, BarLogic.THEME_DEFAULTS.menu);
-    assert.equal(colors.bogus, undefined);
-});
-
-test('themeColors falls back to the whole default palette on a bad file', () => {
-    for (const text of ['', '{', 'null', '[]', '{"colors": 3}'])
-        assert.deepEqual(BarLogic.themeColors(text), BarLogic.THEME_DEFAULTS, text);
-});
-
 test('the switcher lists mapped windows most recently used first, with the active one pinned', () => {
     // Arrange: history says kitty (0) then Brave (1) then Files (2), but the
     // active window is Brave -- its history ID has not caught up yet.

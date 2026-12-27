@@ -36,7 +36,7 @@ personal laptops. Work machines are deliberately left out.
   `~/.config/ghostty-dev-box.conf` (from `shared/configs/ghostty/dev-box.conf`).
   A work machine gets neither; its `~/.ssh/config` stays its own, and its
   Ghostty skips the missing include and stays a local terminal. Switching a
-  machine from `personal` to `work` and re-running `shared/lib/link.sh` (or
+  machine from `personal` to `work` and re-running `node shared/lib/link.mjs` (or
   bootstrap) also removes any initd-owned personal links without touching user
   files.
 - **Ghostty is the dev box terminal, kitty stays local.** On personal machines
@@ -68,14 +68,14 @@ them except registering the key in step 5.
    print `vishnukg@gmail.com`. If not: `node shared/lib/git-profile.mjs personal`.
 3. Nothing to do for Colima: the linked SSH config already carries its
    `Include ~/.colima/ssh_config`, so Colima finds it and never writes there.
-4. Link the configs with `shared/lib/link.sh macos` (or `linux`). Any existing
+4. Link the configs with `node shared/lib/link.mjs macos` (or `linux`). Any existing
    `~/.ssh/config` is moved to `~/.config/initd-backups/`. Check it for hosts
    still in use and add them to `shared/configs/ssh/.ssh/config`.
 5. Sign in to 1Password and turn on **Settings → Developer → Use the SSH
    agent**. Both keys are already registered (exe.dev, and GitHub for
    authentication and signing) and sync down with the vault, so there is
    nothing to generate or register per machine. Bootstrap runs
-   `shared/lib/ssh-keys.sh`, which copies the public halves out of the agent
+   `shared/lib/bootstrap.sh ssh-keys`, which copies the public halves out of the agent
    into `~/.ssh/id_ed25519_exe.pub` and `~/.ssh/id_ed25519_github.pub`; if
    the agent was not on yet, re-run it. It does nothing without the personal
    SSH config link. If the machine still has a pre-1Password key
@@ -110,13 +110,13 @@ github.com/settings/keys. The new run registers its own.
 
 ## Day to day
 
-- Update the VM: `ssh -t dev '~/.config/initd/vm/update.sh'`. Security fixes
+- Update the VM: `ssh -t dev 'bash ~/.config/initd/update.sh vm'`. Security fixes
   also install on their own daily (unattended-upgrades, security pockets only,
   turned back on by bootstrap after exe.dev's image masks it); everything else
   waits for this.
 - tmux on the VM is the tmux project's own release build in `~/.local/bin`,
-  installed by `vm/bootstrap.sh` and kept current by `vm/update.sh`
-  (`vm/scripts/tmux-install.sh`); Ubuntu's 3.4 stays installed as the fallback. A new version only takes over when the
+  installed by `vm/bootstrap.sh` and kept current by `update.sh vm`
+  (`install_tmux` in `vm/bootstrap.sh`); Ubuntu's 3.4 stays installed as the fallback. A new version only takes over when the
   server restarts: `ssh dev tmux kill-server` ends every session on the box,
   and the Ghostty window closes; open a new one.
 - exe.dev commands: `ssh exe.dev help`, `ssh exe.dev ls`, `ssh exe.dev rm <vm>`.
