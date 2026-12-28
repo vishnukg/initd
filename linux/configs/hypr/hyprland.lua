@@ -40,10 +40,10 @@ hl.env("FREETYPE_PROPERTIES", "cff:no-stem-darkening=0 autofitter:no-stem-darken
 -- cm = "edid" maps sRGB into the panel's wider P3 gamut.
 hl.monitor({ output = "eDP-1", mode = "preferred", position = "auto", scale = "1.33333", cm = "edid" })
 hl.monitor({ output = "",      mode = "preferred", position = "auto", scale = "1.33333" })
--- Keep these two at the mode and scale of their saved profiles: hyprlock can
--- lose its surface when a hotplugged monitor changes mode while locked.
-hl.monitor({ output = "desc:Dell Inc. DELL U2725QE 3VSH584", mode = "3840x2160@60",  position = "auto", scale = "1.33333" })
-hl.monitor({ output = "desc:BNQ BenQ RD320U V9R01600019",    mode = "3840x2160@60",  position = "auto", scale = "1.06667" })
+-- Keep this at the mode and scale of the saved profile: hyprlock can lose its
+-- surface when a hotplugged monitor changes while locked. The Dell needs no
+-- rule; its profile is what the line above gives it.
+hl.monitor({ output = "desc:BNQ BenQ RD320U V9R01600019", mode = "3840x2160@60", position = "auto", scale = "1.06667" })
 
 -- ── Input ─────────────────────────────────────────────────────────────────────
 hl.config({

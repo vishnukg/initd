@@ -100,8 +100,8 @@ profile is considered when the daemon chooses a match.
 
 ## The Dell runs at 4K 60 Hz, not 120 Hz
 
-Since 2026-11-08 the Dell U2725QE's profile and its fixed rule in
-`hyprland.lua` ask for `3840x2160@60`. 120 Hz worked only in some cases, and
+Since 2026-11-08 the Dell U2725QE's profile asks for `3840x2160@60`, which is
+also the monitor's preferred mode. 120 Hz worked only in some cases, and
 the kernel's debug log (`drm.debug=0x114`) shows why:
 
 - 4K at 120 Hz is a 1188 MHz pixel clock. One display pipe on this laptop's
@@ -314,16 +314,19 @@ Three more things about sleep, wake and the lid:
   (hotplug debounce, wake retries) and the Dell at 60 Hz (one pipe, no DSC)
   are what shortened the window.
 
-  `hyprland.lua` also carries fixed rules for the Dell and the BenQ at their
-  profiles' mode and scale. The generated file names only the outputs of the
-  last profile, so a monitor hotplugged after `laptop` used to arrive through
-  the catch-all rule at 60 Hz and be switched to 120 Hz seconds later, and
+  `hyprland.lua` also carries a fixed rule for the BenQ at its profiles' mode
+  and scale. The generated file names only the outputs of the last profile, so
+  a monitor hotplugged after `laptop` arrives through the catch-all rule and is
+  switched to its profile seconds later. The Dell used to go from 60 Hz to
+  120 Hz that way, and
   hyprlock 0.9.7 lost its lock surface on that mode change. No upstream issue tracks that
   exact symptom; the nearest open report is
   [hyprwm/hyprlock#779](https://github.com/hyprwm/hyprlock/issues/779) (a crash
   while an external monitor is plugged in).
-  With the rules it arrives in its final mode. If a profile's mode or scale is
-  changed in `hyprmoncfg tui`, change the matching rule too.
+  With the rule the BenQ arrives at its final 1.06667x scale. If its profiles'
+  mode or scale is changed in `hyprmoncfg tui`, change the rule too. The Dell's
+  own rule was removed on 2026-12-28: its profile (4K 60 Hz, 1.33333x) is what
+  the catch-all gives it. It needs one again if the profile stops matching.
 - A closed laptop on a charger with no monitor stays awake, with the panel on
   until hypridle's screen-off.
 
@@ -435,10 +438,11 @@ timeouts in `hypridle.conf` are the schedule, not workarounds.
 | Shim | Where | Why it exists | Remove when |
 | --- | --- | --- | --- |
 | `initd-hyprland-session.service` and the `systemctl --user start` of it in the `hyprland.start` block | `linux/configs/systemd/user/`, `hyprland.lua` | 0.57 starts `hyprland-session.target` itself, but the sdegler COPR installs it under `/usr/lib64/systemd/user/`, which is not on the user manager's unit path (`systemd-analyze --user unit-paths`). Without the shim `graphical-session.target` is never reached and hyprmoncfgd, Quickshell and the portals never start. | `systemctl --user list-unit-files hyprland-session.target` finds the unit after a package update. Then drop the service, its `linux/links.json` entry, the start line, and the extra variables in the import. |
-| Fixed `hl.monitor` rules for the Dell and the BenQ at their profiles' mode and scale | `hyprland.lua`, Monitors section | hyprmoncfg's generated file names only the active profile's outputs, so a monitor hotplugged after `laptop` arrived through the catch-all at 60 Hz and was switched to 120 Hz seconds later; hyprlock loses its surface on that mode change. | hyprmoncfg emits rules for every saved profile's monitors (worth a feature request), or hyprlock survives a mode change. No issue tracks that (the nearest is [hyprwm/hyprlock#779](https://github.com/hyprwm/hyprlock/issues/779)), so test it on a new hyprlock release: drop the two rules, lock on the `laptop` profile, plug the Dell in, and the lock screen must still draw on it once it switches to 120 Hz. Until then, a mode or scale change in `hyprmoncfg tui` must be mirrored in the rule. |
+| Fixed `hl.monitor` rule for the BenQ at its profiles' mode and scale | `hyprland.lua`, Monitors section | hyprmoncfg's generated file names only the active profile's outputs, so a BenQ hotplugged after `laptop` would arrive through the catch-all at 1.33333x and be rescaled to 1.06667x seconds later; hyprlock lost its surface when the Dell changed mode that way. | hyprmoncfg emits rules for every saved profile's monitors (worth a feature request), or hyprlock survives a mode change. No issue tracks that (the nearest is [hyprwm/hyprlock#779](https://github.com/hyprwm/hyprlock/issues/779)), so test it on a new hyprlock release: drop the rule, lock on the `laptop` profile, plug the BenQ in, and the lock screen must still draw on it once it is rescaled. Until then, a mode or scale change in `hyprmoncfg tui` must be mirrored in the rule. |
 
 Retired so far: `hl.env("HYPRLAND_NO_RT", "1")` (Hyprland 0.57.2 includes PR #16843 dropping realtime scheduling), the `--wake-settle 8s` override (1.17 → 1.28, 2026-11-05;
 a 1 s override replaced the default on 2026-11-08, see the clamshell
-section), the Bluetooth half of the wake rule (2026-11-04; the USB half is
+section), the Dell's fixed monitor rule (2026-12-28; its 4K 60 Hz profile
+matches the catch-all), the Bluetooth half of the wake rule (2026-11-04; the USB half is
 back since 2026-11-08), the DPMS keybind and the retrain idea (never
 shipped).
