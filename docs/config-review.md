@@ -16,7 +16,9 @@ drop-ins in `linux/setup.sh` (copied via `sudo install -D`, idempotent via
   → `/etc/sysctl.d/90-initd.conf` and `linux/configs/modules-load/90-initd-bbr.conf`
   → `/etc/modules-load.d/90-initd-bbr.conf`):**
   - ZRAM reclaim: `vm.page-cluster = 0`, `vm.swappiness = 100`,
-    `vm.watermark_boost_factor = 0`, `vm.watermark_scale_factor = 125`.
+    `vm.watermark_boost_factor = 0`. (`vm.watermark_scale_factor = 125` was
+    removed on 2026-12-28: it held back ~0.6 GB more free memory, and nothing had
+    needed reclaiming in nearly three days of uptime.)
   - Writeback caps for the DRAM-less NVMe: `vm.dirty_background_bytes = 67108864`
     (64 MiB), `vm.dirty_bytes = 268435456` (256 MiB).
   - Developer watchers: `fs.inotify.max_user_instances = 1024` (up from 128),
@@ -65,7 +67,7 @@ and all boot-time units/modules/sysctls persisted):
 zramctl
 
 # 2. Boot-time modules and sysctls (including default_qdisc = fq + BBR)
-sysctl vm.swappiness vm.page-cluster vm.watermark_boost_factor vm.watermark_scale_factor \
+sysctl vm.swappiness vm.page-cluster vm.watermark_boost_factor \
   vm.dirty_background_bytes vm.dirty_bytes fs.inotify.max_user_instances \
   fs.inotify.max_user_watches kernel.nmi_watchdog net.core.default_qdisc \
   net.ipv4.tcp_congestion_control
