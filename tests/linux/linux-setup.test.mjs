@@ -600,6 +600,7 @@ configure_initramfs_bluetooth
     const installed = fs.readFileSync(path.join(dropins, 'initd-bluetooth.conf'), 'utf8');
     assert.equal(installed, fs.readFileSync(path.join(root, 'linux/configs/dracut/initd-bluetooth.conf'), 'utf8'));
     assert.match(installed, /^add_dracutmodules\+=" bluetooth "$/m);
+    assert.match(installed, /^add_drivers\+=" btintel_pcie "$/m);
     const sudoCalls = fs.readFileSync(calls, 'utf8').trim().split('\n');
     assert.equal(sudoCalls.length, 2, 'the second run must not invoke sudo');
     assert.equal(sudoCalls[1], 'dracut -f --regenerate-all');
