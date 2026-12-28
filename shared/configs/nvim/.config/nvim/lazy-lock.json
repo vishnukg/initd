@@ -23,7 +23,7 @@
   "nvim-surround": { "branch": "main", "commit": "2e93e154de9ff326def6480a4358bfc149d5da2c" },
   "nvim-tree.lua": { "branch": "master", "commit": "d0b8d652d3a776a29b09f9c14f87717e455c52f6" },
   "nvim-treesitter": { "branch": "main", "commit": "8ba77e79d8d734ac2184bfee0aaff397d3eb7f49" },
-  "nvim-web-devicons": { "branch": "master", "commit": "2cad90bd10b74195cd9ab91b01f3b898e2f7c942" },
+  "nvim-web-devicons": { "branch": "master", "commit": "567ab1b3bf6c4ee39ed80e3ef0bf2514df0923f3" },
   "plenary.nvim": { "branch": "master", "commit": "74b06c6c75e4eeb3108ec01852001636d85a932b" },
   "render-markdown.nvim": { "branch": "main", "commit": "980585a14875971b375d7736e1ac35152834fce0" },
   "trouble.nvim": { "branch": "main", "commit": "2013559c707ee997a205b29fb21cdde058bb9ad7" },
