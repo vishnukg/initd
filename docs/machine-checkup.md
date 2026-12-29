@@ -7,7 +7,7 @@ Claude there to "follow docs/machine-checkup.md", or run them by hand.
 |---|---|---|
 | Personal Mac | Clean 2026-12-29 | Tests pass 2026-12-29 |
 | Work Mac | Not checked | Not checked |
-| Fedora laptop | Not checked | Not checked |
+| Fedora laptop | Clean 2026-12-29 | Both pass 2026-12-29 |
 | Ubuntu VM | Not checked | Not checked |
 
 Afterwards, update the machine's row, commit to `main` and push. This repo is
@@ -38,11 +38,13 @@ set -U fish_user_paths (string match -v -- '*/mise/installs/*' $fish_user_paths)
 ## 2. Update and test
 
 Run `sup`, then `./test.sh` (`./test.sh vm` on the VM). `sup` can ask for a
-password, so in Claude Code the user runs it as `! sup`.
+password, so the user runs it in a normal Fish window. `! sup` in Claude Code may
+not find it: `sup` is a Fish function, and `!` can run in bash.
 
-This matters most on the **Fedora laptop**: the GitHub CLI's dnf repo is now a
-file in `config.linux.toml` instead of a step in `linux/hooks.sh`, and that has not
-run on a real Fedora yet. Check that dnf still reads it:
+On **Fedora**, the GitHub CLI's dnf repo is now a file in `config.linux.toml`
+instead of a step in `linux/hooks.sh`. The laptop already had an identical file, so
+`sup` left it alone: creating it is still untested until a fresh Fedora install.
+Check there that dnf reads it:
 
 ```bash
 dnf repo list --enabled | grep gh-cli           # expect one line
