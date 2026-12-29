@@ -1,4 +1,4 @@
-// vm/bootstrap.sh install_tmux: tmux from the tmux project's release builds
+// vm/hooks.sh install_tmux: tmux from the tmux project's release builds
 // instead of Ubuntu's 3.4. gh is a stub printing the one release row the
 // script asks for, and curl a stub serving the archive, so nothing is
 // downloaded. tar, sha256sum and install are real: the checksum verification
@@ -13,7 +13,7 @@ import crypto from 'node:crypto';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 
-const script = fileURLToPath(new URL('../../vm/bootstrap.sh', import.meta.url));
+const script = fileURLToPath(new URL('../../vm/hooks.sh', import.meta.url));
 const testRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'initd-tmux-install-'));
 after(() => fs.rmSync(testRoot, { recursive: true, force: true }));
 

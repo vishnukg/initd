@@ -21,7 +21,7 @@ closing.
 | `shared/configs/ghostty/dev-box.conf` | The `ssh dev` loop, linked on personal machines only |
 
 The includes stay on the last lines, because a later value wins. Ghostty cannot
-choose a file by platform, so `linux/links.json` links `linux.conf` to
+choose a file by platform, so `config.linux.toml` links `linux.conf` to
 `~/.config/ghostty-linux.conf` and `config-file = ?~/.config/ghostty-linux.conf` skips it when it is missing.
 Options for the other platform (`macos_*`, `gtk-*`) are ignored, so those can
 sit in the shared files.
@@ -59,7 +59,7 @@ back to the platform's default.
   monospaced and kitty never sees them. Without that rule, bold and italic
   silently turn into FiraCode.
 - **Icons** come from Symbols Nerd Font: a cask on macOS,
-  `install_nerd_font` in `linux/setup.sh` on Linux. If icons change
+  `install_nerd_font` in `linux/hooks.sh` on Linux. If icons change
   width, that font has gone missing.
 - **kitty rejects patched Nerd Fonts on macOS** and silently uses Menlo. If it
   ever moves to one, address the faces by `postscript_name` again: matching

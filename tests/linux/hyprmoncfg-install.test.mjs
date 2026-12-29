@@ -1,4 +1,4 @@
-// linux/bootstrap.sh install_hyprmoncfg: the upstream release rpm replaces the
+// linux/hooks.sh install_hyprmoncfg: the upstream release rpm replaces the
 // stale COPR build. curl is a stub serving files by URL basename, and rpm,
 // sudo, dnf and systemctl are stubs that log their arguments, so nothing is
 // downloaded or installed. sha256sum is real: the checksum verification is
@@ -12,7 +12,7 @@ import crypto from 'node:crypto';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 
-const script = fileURLToPath(new URL('../../linux/bootstrap.sh', import.meta.url));
+const script = fileURLToPath(new URL('../../linux/hooks.sh', import.meta.url));
 const RPM = 'hyprmoncfg-1.28.0-1.x86_64.rpm';
 
 function fixture(t, { installed = '1.17.0', copr = true, daemonActive = true, checksum, unreachable = false } = {}) {

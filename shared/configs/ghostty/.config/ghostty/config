@@ -96,7 +96,7 @@ keybind = super+arrow_left=text:\x1b[H
 keybind = super+arrow_right=text:\x1b[F
 
 # --- Last, so these override anything above. `?` skips a missing file. ---
-# Linked on Linux only (linux/links.json).
+# Linked on Linux only (config.linux.toml).
 config-file = ?~/.config/ghostty-linux.conf
 # Linked on personal machines only: every window is the dev box.
 config-file = ?~/.config/ghostty-dev-box.conf

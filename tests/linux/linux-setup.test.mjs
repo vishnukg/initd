@@ -1,3 +1,17 @@
+// Fedora Workstation (Linux) bootstrap, hooks, app setup, and real mise
+// configuration tests.
+// Exercises:
+//   1. Declarative mise config & dotfiles against the real `mise` binary in a
+//      disposable $HOME (linux-personal / linux-work env sets, all 26 Linux +
+//      shared CLI/desktop/personal symlinks, backups, personal -> work pruning,
+//      declarative COPRs, dnf drop-in, /etc drop-ins + reloads, Docker socket
+//      activation, and hook ordering).
+//   2. Linux app setup (linux/setup-apps.mjs: Firefox profile discovery, links,
+//      zoom safety, default browser).
+//   3. Linux hooks (linux/hooks.sh: Docker conflict guard, gh repo, video
+//      codecs, unused daemons, firewall, Wi-Fi power save script, i2c access,
+//      gsettings, blueman headless, local fonts, wallpapers, firmware).
+//   4. Thin linux/bootstrap.sh wrapper and shared fisher hook.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -6,27 +20,194 @@ import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { configureFirefox, findProfileDirectory, setDefaultBrowser, BROWSER } from '../../linux/setup-apps.mjs';
-import { installManagedLinks } from '../../shared/lib/link.mjs';
 
-const root = fileURLToPath(new URL('../..', import.meta.url));
-// setup.sh installs its system files with `install -D`, which on GNU creates
-// the target's parent directories. BSD install (macOS) reads -D differently
-// and fails, and setup.sh only ever runs on Fedora.
-const noGnuInstall = process.platform !== 'linux' && 'needs GNU install -D (Linux only)';
+const root = path.resolve(fileURLToPath(new URL('../..', import.meta.url)));
+const miseConfigSource = path.join(root, 'shared/configs/mise/.config/mise');
+const hasMise = spawnSync('mise', ['--version'], { encoding: 'utf8' }).status === 0;
+const noMise = !hasMise && 'mise is not installed';
+
 function fixture(t) {
-    const home = fs.mkdtempSync(path.join(os.tmpdir(), 'initd-linux-review-'));
+    const home = fs.mkdtempSync(path.join(os.tmpdir(), 'initd-linux-test-'));
     t.after(() => fs.rmSync(home, { recursive: true, force: true }));
     return {
         home,
-        run(code, script = 'setup.sh') {
-            const result = spawnSync('bash', ['-c', 'source "$1"\n' + code, 'fixture', path.join(root, 'linux', script)], {
-                env: { ...process.env, HOME: home, BACKUP_ROOT: path.join(home, 'backup'), INITD_NODE: process.execPath },
+        run(code, script = 'linux/hooks.sh') {
+            return spawnSync('bash', ['-c', 'source "$1"\n' + code, 'fixture', path.join(root, script)], {
+                env: {
+                    ...process.env, HOME: home, BACKUP_ROOT: path.join(home, 'backup'),
+                    NO_COLOR: '1', INITD_NODE: process.execPath,
+                },
                 encoding: 'utf8', timeout: 10000,
             });
-            return result;
         },
     };
 }
+
+function miseFixture(t) {
+    const home = fs.mkdtempSync(path.join(os.tmpdir(), 'initd-mise-linux-'));
+    t.after(() => fs.rmSync(home, { recursive: true, force: true }));
+    fs.mkdirSync(path.join(home, '.config'), { recursive: true });
+    fs.symlinkSync(miseConfigSource, path.join(home, '.config/mise'));
+    fs.symlinkSync(root, path.join(home, '.config/initd'));
+    const env = {
+        ...process.env,
+        HOME: home,
+        XDG_CONFIG_HOME: path.join(home, '.config'),
+        XDG_DATA_HOME: path.join(home, '.local/share'),
+        XDG_STATE_HOME: path.join(home, '.local/state'),
+        XDG_CACHE_HOME: path.join(home, '.cache'),
+        INITD_ROOT: root,
+        MISE_DOTFILES_ROOT: root,
+        GIT_CONFIG_GLOBAL: '/dev/null',
+        GIT_CONFIG_NOSYSTEM: '1',
+        NO_COLOR: '1',
+    };
+    for (const key of ['MISE_CONFIG_DIR', 'MISE_GLOBAL_CONFIG_FILE', 'MISE_DATA_DIR', 'MISE_STATE_DIR', 'MISE_CACHE_DIR', 'MISE_ENV']) {
+        delete env[key];
+    }
+    const mise = (...args) => spawnSync('mise', args, { env, cwd: home, encoding: 'utf8', timeout: 15000 });
+    const trusted = mise('trust', '--all', path.join(home, '.config/mise'));
+    assert.equal(trusted.status, 0, trusted.stderr);
+    return { home, env, mise };
+}
+
+// ── Real mise config & dotfiles integration ───────────────────────────────────
+
+test('miserc.toml loads the expected layered config files for linux-personal and linux-work', { skip: noMise }, t => {
+    // Arrange
+    const f = miseFixture(t);
+
+    // Act
+    const personal = f.mise('-E', 'linux-personal', 'config', 'ls');
+    const work = f.mise('-E', 'linux-work', 'config', 'ls');
+
+    // Assert
+    assert.equal(personal.status, 0, personal.stderr);
+    assert.equal(work.status, 0, work.stderr);
+    const files = out => out.trim().split('\n').map(line => line.trim().split(/\s+/)[0]);
+    assert.deepEqual(files(personal.stdout), [
+        '~/.config/mise/config.toml',
+        '~/.config/mise/config.linux.toml',
+        '~/.config/mise/config.desktop.toml',
+        '~/.config/mise/config.personal.toml',
+        '~/.config/mise/config.desktop-personal.toml',
+    ]);
+    assert.deepEqual(files(work.stdout), [
+        '~/.config/mise/config.toml',
+        '~/.config/mise/config.linux.toml',
+        '~/.config/mise/config.desktop.toml',
+        '~/.config/mise/config.work.toml',
+    ]);
+});
+
+test('mise dotfiles deploys every Linux personal config, backs up unmanaged files, and prunes cleanly on switch to linux-work', { skip: noMise }, t => {
+    // Arrange
+    const f = miseFixture(t);
+    fs.writeFileSync(path.join(f.home, '.gtkrc-2.0'), 'user original gtkrc\n');
+
+    // Act
+    const applyPersonal = f.mise('-E', 'linux-personal', '--no-hooks', 'dot', 'apply', '--force', '--yes');
+
+    // Assert
+    assert.equal(applyPersonal.status, 0, applyPersonal.stderr);
+    const expectedLinks = [
+        ['.gitconfig', 'shared/configs/git/gitconfig'],
+        ['.config/fish', 'shared/configs/fish/.config/fish'],
+        ['.config/nvim', 'shared/configs/nvim/.config/nvim'],
+        ['.config/starship.toml', 'shared/configs/starship/.config/starship.toml'],
+        ['.config/tmux', 'shared/configs/tmux/.config/tmux'],
+        ['.config/ghostty', 'shared/configs/ghostty/.config/ghostty'],
+        ['.config/kitty', 'shared/configs/kitty/.config/kitty'],
+        ['.ssh/config', 'shared/configs/ssh/.ssh/config'],
+        ['.config/ghostty-dev-box.conf', 'shared/configs/ghostty/dev-box.conf'],
+        ['.config/hypr', 'linux/configs/hypr'],
+        ['.config/hyprmoncfg', 'linux/configs/hyprmoncfg'],
+        ['.config/quickshell', 'linux/configs/quickshell'],
+        ['.config/rofi', 'linux/configs/rofi'],
+        ['.config/dunst', 'linux/configs/dunst'],
+        ['.config/fontconfig', 'linux/configs/fontconfig'],
+        ['.config/gtk-3.0', 'linux/configs/gtk-3.0'],
+        ['.config/gtk-4.0', 'linux/configs/gtk-4.0'],
+        ['.config/ghostty-linux.conf', 'linux/configs/ghostty/linux.conf'],
+        ['.gtkrc-2.0', 'linux/configs/gtkrc-2.0'],
+        ['.icons/default/index.theme', 'linux/configs/icons-default/index.theme'],
+        ['.local/share/applications/whatsapp.desktop', 'linux/configs/applications/whatsapp.desktop'],
+        ['.config/systemd/user/initd-hyprland-session.service', 'linux/configs/systemd/user/initd-hyprland-session.service'],
+        ['.config/systemd/user/hyprmoncfgd.service.d', 'linux/configs/systemd/user/hyprmoncfgd.service.d'],
+        ['.config/systemd/user/night-light.service', 'linux/configs/systemd/user/night-light.service'],
+        ['.config/systemd/user/night-light-schedule.service', 'linux/configs/systemd/user/night-light-schedule.service'],
+        ['.config/systemd/user/night-light-schedule.timer', 'linux/configs/systemd/user/night-light-schedule.timer'],
+        ['.config/systemd/user/initd-quickshell.service', 'linux/configs/systemd/user/initd-quickshell.service'],
+        ['.config/systemd/user/initd-wallpaper-rotate.service', 'linux/configs/systemd/user/initd-wallpaper-rotate.service'],
+        ['.config/systemd/user/initd-wallpaper-rotate.timer', 'linux/configs/systemd/user/initd-wallpaper-rotate.timer'],
+        ['.config/night-light-toggle.mjs', 'linux/scripts/night-light-toggle.mjs'],
+        ['.config/audio-ports.mjs', 'linux/scripts/audio-ports.mjs'],
+        ['.config/screenshot.mjs', 'linux/scripts/screenshot.mjs'],
+        ['.config/wallpaper.mjs', 'linux/scripts/wallpaper.mjs'],
+        ['.config/idle.sh', 'linux/scripts/idle.sh'],
+        ['.config/brightness.sh', 'linux/scripts/brightness.sh'],
+    ];
+    for (const [relHome, relSource] of expectedLinks) {
+        assert.equal(fs.readlinkSync(path.join(f.home, relHome)), path.join(root, relSource), relHome);
+    }
+    const localGit = path.join(f.home, '.config/git/local.gitconfig');
+    assert.equal(fs.statSync(localGit).mode & 0o777, 0o600);
+    assert.equal(fs.readFileSync(localGit, 'utf8'), '[user]\n\temail = vishnukg@gmail.com\n');
+
+    const backupRoot = path.join(f.home, '.local/state/mise/dotfiles-backups');
+    const backups = fs.readdirSync(backupRoot, { recursive: true }).filter(p => p.endsWith('.gtkrc-2.0'));
+    assert.equal(backups.length, 1);
+    assert.equal(fs.readFileSync(path.join(backupRoot, backups[0]), 'utf8'), 'user original gtkrc\n');
+
+    // Act: switch to linux-work -> prunes personal links, leaves Linux desktop links.
+    assert.equal(f.mise('vars', 'git_email=me@work.example').status, 0);
+    const applyWork = f.mise('-E', 'linux-work', '--no-hooks', 'dot', 'apply', '--prune', '--yes');
+
+    // Assert
+    assert.equal(applyWork.status, 0, applyWork.stderr);
+    for (const rel of ['.ssh/config', '.config/ghostty-dev-box.conf']) {
+        assert.equal(fs.lstatSync(path.join(f.home, rel), { throwIfNoEntry: false }), undefined, `${rel} should be pruned on work`);
+    }
+    assert.equal(fs.readlinkSync(path.join(f.home, '.config/hypr')), path.join(root, 'linux/configs/hypr'));
+    assert.equal(fs.readFileSync(localGit, 'utf8'), '[user]\n\temail = me@work.example\n');
+});
+
+test('config.linux.toml declares COPRs, repos, dnf weak-deps config, /etc drop-ins with live reloads, and Docker socket activation', () => {
+    // Arrange / Act
+    const toml = fs.readFileSync(path.join(miseConfigSource, 'config.linux.toml'), 'utf8');
+    const dnfConf = fs.readFileSync(path.join(root, 'linux/configs/dnf/90-initd.conf'), 'utf8');
+
+    // Assert: COPRs & pre-packages dnf config (weak deps off, parallel downloads)
+    assert.match(toml, /copr = "sdegler\/hyprland"/);
+    assert.match(toml, /copr = "scottames\/ghostty"/);
+    assert.match(dnfConf, /^max_parallel_downloads=10$/m);
+    assert.match(dnfConf, /^install_weak_deps=False$/m);
+    assert.match(toml, /\[bootstrap\.files\."\/etc\/dnf\/libdnf5\.conf\.d\/90-initd\.conf"\][\s\S]*?phase\s*=\s*"pre-packages"/);
+
+    // Assert: third-party repos keep GPG verification enabled
+    for (const repo of ['docker-ce.repo', '1password.repo', 'brave-browser.repo']) {
+        assert.match(toml, new RegExp(`\\[bootstrap\\.files\\."/etc/yum\\.repos\\.d/${repo.replace('.', '\\.')}"\\][\\s\\S]*?gpgcheck=1`), repo);
+    }
+    assert.match(toml, /1password\.repo"[\s\S]*?repo_gpgcheck=1[\s\S]*?gpgkey=https:\/\/downloads\.1password\.com\/linux\/keys\/1password\.asc/);
+
+    // Assert: every /etc drop-in has its matching live reload and expected mode
+    assert.match(toml, /zram-generator\.conf"[\s\S]*?on_change\s*=\s*"sudo systemctl daemon-reload"/);
+    assert.match(toml, /90-initd\.conf"[\s\S]*?systemd-sysctl \/etc\/sysctl\.d\/90-initd\.conf/);
+    assert.match(toml, /journald\.conf\.d\/90-initd\.conf"[\s\S]*?journalctl --vacuum-size=250M --vacuum-time=2weeks/);
+    assert.match(toml, /initd-lid-switch\.conf"[\s\S]*?systemctl kill -s HUP systemd-logind\.service/);
+    assert.match(toml, /90-initd-wakeup\.rules"[\s\S]*?udevadm trigger --action=add --subsystem-match=usb/);
+    assert.match(toml, /90-initd-wifi-powersave"[\s\S]*?mode\s*=\s*"0755"[\s\S]*?90-initd-wifi-powersave apply/);
+    assert.match(toml, /initd-bluetooth\.conf"[\s\S]*?dracut -f --regenerate-all/);
+
+    // Assert: Docker socket activation without stopping running containers
+    assert.match(toml, /\[bootstrap\.services\."docker\.service"\][\s\S]*?state\s*=\s*"unchanged"[\s\S]*?enabled\s*=\s*false/);
+    assert.match(toml, /\[bootstrap\.services\."docker\.socket"\][\s\S]*?state\s*=\s*"running"[\s\S]*?enabled\s*=\s*true/);
+    assert.match(toml, /login_shell = "\/usr\/bin\/fish"/);
+    assert.doesNotMatch(toml, /"dnf:neovim"/, 'neovim is managed by mise [tools], not dnf');
+    assert.doesNotMatch(toml, /"dnf:hyprmoncfg"/, 'hyprmoncfg comes from upstream release rpm in linux/hooks.sh');
+});
+
+// ── Firefox & desktop app setup (linux/setup-apps.mjs) ────────────────────────
 
 test('Firefox setup links user.js and userChrome.css, backing up an existing one, and relinks idempotently', t => {
     // Arrange
@@ -51,48 +232,6 @@ test('Firefox setup links user.js and userChrome.css, backing up an existing one
     assert.equal(fs.realpathSync(path.join(profile, 'user.js')), path.join(root, 'linux/configs/firefox/user.js'));
     assert.equal(fs.realpathSync(path.join(profile, 'chrome/userChrome.css')), path.join(root, 'linux/configs/firefox/chrome/userChrome.css'));
     assert.deepEqual(fs.readdirSync(path.join(profile, 'chrome')), ['userChrome.css']);
-});
-
-test('Linux managed links install session scripts and Ghostty/GTK links, clean retired helpers, and preserve user files', t => {
-    // Arrange
-    const f = fixture(t);
-    const old = path.join(f.home, '.config/audio-ports.sh');
-    const oldDocker = path.join(f.home, '.config/docker-menu.mjs');
-    const oldWeather = path.join(f.home, '.config/weather-popup.mjs');
-    const oldTheme = path.join(f.home, '.config/theme.mjs');
-    fs.mkdirSync(path.dirname(old), { recursive: true });
-    fs.symlinkSync(path.join(root, 'linux/scripts/audio-ports.sh'), old);
-    fs.symlinkSync(path.join(root, 'linux/scripts/docker-menu.mjs'), oldDocker);
-    fs.symlinkSync(path.join(root, 'linux/scripts/weather-popup.mjs'), oldWeather);
-    fs.symlinkSync(path.join(root, 'linux/scripts/theme.mjs'), oldTheme);
-    const options = { root, home: f.home, backupRoot: path.join(f.home, 'backup'), log() {} };
-
-    // Act
-    installManagedLinks('linux', options);
-    installManagedLinks('linux', options);
-
-    // Assert: dangling retired links into initd are cleaned automatically.
-    assert.equal(fs.lstatSync(old, { throwIfNoEntry: false }), undefined);
-    assert.equal(fs.lstatSync(oldDocker, { throwIfNoEntry: false }), undefined);
-    assert.equal(fs.lstatSync(oldWeather, { throwIfNoEntry: false }), undefined);
-    assert.equal(fs.lstatSync(oldTheme, { throwIfNoEntry: false }), undefined);
-    assert.equal(fs.realpathSync(path.join(f.home, '.config/ghostty-linux.conf')), path.join(root, 'linux/configs/ghostty/linux.conf'));
-    assert.equal(fs.realpathSync(path.join(f.home, '.gtkrc-2.0')), path.join(root, 'linux/configs/gtkrc-2.0'));
-    assert.equal(fs.realpathSync(path.join(f.home, '.icons/default/index.theme')), path.join(root, 'linux/configs/icons-default/index.theme'));
-    for (const name of ['night-light-toggle.mjs', 'audio-ports.mjs', 'screenshot.mjs', 'wallpaper.mjs', 'idle.sh', 'brightness.sh']) {
-        assert.equal(fs.realpathSync(path.join(f.home, '.config', name)), path.join(root, 'linux/scripts', name));
-    }
-
-    // Arrange: unrelated user files at retired names are left alone.
-    fs.writeFileSync(old, 'user helper');
-    fs.writeFileSync(oldDocker, 'user docker helper');
-
-    // Act
-    installManagedLinks('linux', options);
-
-    // Assert
-    assert.equal(fs.readFileSync(old, 'utf8'), 'user helper');
-    assert.equal(fs.readFileSync(oldDocker, 'utf8'), 'user docker helper');
 });
 
 test('fresh Firefox profile lookup creates a profile and returns its resolved path', t => {
@@ -158,10 +297,7 @@ test('Firefox zoom is skipped when running or process status is unavailable, and
 
     // Act
     for (const result of [{ status: 0 }, { error: new Error('pgrep missing') }, { status: 1 }]) {
-        // Act
         const profileDirectory = configureFirefox({ ...options, run: () => result });
-
-        // Assert
         assert.equal(profileDirectory, profile);
     }
 
@@ -257,32 +393,47 @@ test('Default browser is not touched while Firefox is not installed, and a faile
     assert.deepEqual(warnings, ['Could not make Firefox the default browser: xdg-settings: boom']);
 });
 
-test('Firefox-only setup calls the JavaScript setup workflow through mise', t => {
+test('linux/hooks.sh firefox runs setup-apps.mjs firefox through mise exec node@lts', t => {
     // Arrange
     const f = fixture(t);
     const registry = path.join(f.home, '.mozilla/firefox');
     fs.mkdirSync(registry, { recursive: true });
     fs.writeFileSync(path.join(registry, 'profiles.ini'), '[InstallTEST]\nDefault=profile\n');
-
     const bin = path.join(f.home, 'bin');
     fs.mkdirSync(bin);
     fs.writeFileSync(path.join(bin, 'xdg-settings'), '#!/bin/sh\nexit 0\n', { mode: 0o755 });
+    fs.writeFileSync(path.join(bin, 'mise'), [
+        '#!/bin/bash',
+        '[[ "$1" == -C && "$3" == exec && "$4" == node@lts && "$5" == -- && "$6" == node ]] || exit 98',
+        'shift 6',
+        'exec "$INITD_NODE" "$@"',
+    ].join('\n'), { mode: 0o755 });
 
     // Act
-    const result = f.run(`
-export PATH="$HOME/bin:$PATH"
-mise() {
-  [[ "$1" == -C && "$2" == "$ROOT_DIR" && "$3" == exec && "$4" == node@lts && "$5" == -- && "$6" == node ]] || return 98
-  shift 6
-  "$INITD_NODE" "$@"
-}
-main --firefox-only
-`);
+    const result = spawnSync('bash', [path.join(root, 'linux/hooks.sh'), 'firefox'], {
+        env: { ...process.env, PATH: `${bin}:/usr/bin:/bin`, HOME: f.home, NO_COLOR: '1', INITD_NODE: process.execPath },
+        encoding: 'utf8', timeout: 10000,
+    });
 
     // Assert
     assert.equal(result.status, 0, result.stderr || result.stdout);
-    // Which zoom warning appears depends on whether this host has Firefox open.
     assert.match(result.stderr + result.stdout, /Firefox (is running|preferences are not initialized)/);
+});
+
+// ── Linux hooks (linux/hooks.sh) ──────────────────────────────────────────────
+
+test('check_docker_conflicts refuses conflicting packages and passes when clean', t => {
+    // Arrange
+    const shell = fixture(t);
+
+    // Act
+    const clean = shell.run('rpm() { return 1; }\ncheck_docker_conflicts');
+    const conflict = shell.run('rpm() { [[ "$2" == podman-docker || "$2" == moby-engine ]]; }\ncheck_docker_conflicts');
+
+    // Assert
+    assert.equal(clean.status, 0, clean.stderr);
+    assert.notEqual(conflict.status, 0);
+    assert.match(conflict.stderr, /conflict with: moby-engine podman-docker/);
 });
 
 test('absent optional daemons do not abort Linux setup', t => {
@@ -306,13 +457,6 @@ disable_unused_daemons
     assert.doesNotMatch(result.stderr, /unexpected sudo/);
 });
 
-// A firewall-cmd that lists ports and services from " kind:value " words:
-// FW_SAVED for --permanent, FW_STATE for the running firewall (firewalld keeps
-// the two apart). sudo records each call and applies it to the matching state,
-// refusing an add that an open range already covers, as firewalld's add_port
-// does (ALREADY_ENABLED), and failing a call that mixes option kinds (say
-// --add-service with --add-port), which firewall-cmd's --permanent zone path
-// cannot do: it failed that way on the real machine and applied neither.
 const firewallMock = `
 firewall-cmd() {
     case "$1" in
@@ -443,100 +587,6 @@ FW_DOWN=1 configure_firewall
     assert.match(result.stdout + result.stderr, /firewalld is not running/);
 });
 
-test('lid switch drop-in installs once, reloads logind without a restart, and is idempotent', { skip: noGnuInstall }, t => {
-    // Arrange
-    const shell = fixture(t);
-    const dropins = path.join(shell.home, 'logind.conf.d');
-    const calls = path.join(shell.home, 'calls');
-    const script = `
-export LOGIND_DROPIN_DIR=${JSON.stringify(dropins)}
-sudo() {
-    echo "$*" >> ${JSON.stringify(calls)}
-    if [[ "$1" == install ]]; then "$@"; fi
-}
-configure_lid_switch
-configure_lid_switch
-`;
-
-    // Act
-    const result = shell.run(script);
-
-    // Assert
-    assert.equal(result.status, 0, result.stderr || result.stdout);
-    assert.equal(
-        fs.readFileSync(path.join(dropins, 'initd-lid-switch.conf'), 'utf8'),
-        fs.readFileSync(path.join(root, 'linux/configs/logind/initd-lid-switch.conf'), 'utf8'),
-    );
-    assert.match(fs.readFileSync(path.join(dropins, 'initd-lid-switch.conf'), 'utf8'), /^HandleLidSwitchExternalPower=ignore$/m);
-    const sudoCalls = fs.readFileSync(calls, 'utf8').trim().split('\n');
-    assert.equal(sudoCalls.length, 2, 'the second run must not invoke sudo');
-    assert.match(sudoCalls[1], /^systemctl kill -s HUP systemd-logind\.service$/);
-    assert.ok(sudoCalls.every(call => !/restart/.test(call)));
-});
-
-test('wakeup udev rule installs once, applies to the USB root hubs now, and is idempotent', { skip: noGnuInstall }, t => {
-    // Arrange
-    const shell = fixture(t);
-    const rules = path.join(shell.home, 'rules.d');
-    const calls = path.join(shell.home, 'calls');
-    const script = `
-export UDEV_RULES_DIR=${JSON.stringify(rules)}
-sudo() {
-    echo "$*" >> ${JSON.stringify(calls)}
-    if [[ "$1" == install ]]; then "$@"; fi
-}
-configure_wakeup_sources
-configure_wakeup_sources
-`;
-
-    // Act
-    const result = shell.run(script);
-
-    // Assert
-    assert.equal(result.status, 0, result.stderr || result.stdout);
-    const installed = fs.readFileSync(path.join(rules, '90-initd-wakeup.rules'), 'utf8');
-    assert.equal(installed, fs.readFileSync(path.join(root, 'linux/configs/udev/90-initd-wakeup.rules'), 'utf8'));
-    assert.match(installed, /SUBSYSTEM=="usb".*ATTR\{bDeviceClass\}=="09".*ATTR\{power\/wakeup\}="enabled"/);
-    assert.doesNotMatch(installed, /^ACTION.*SUBSYSTEM=="pci"/m, 'the Bluetooth controller never woke the machine');
-    const sudoCalls = fs.readFileSync(calls, 'utf8').trim().split('\n');
-    assert.equal(sudoCalls.length, 3, 'the second run must not invoke sudo');
-    assert.equal(sudoCalls[1], 'udevadm control --reload');
-    assert.match(sudoCalls[2], /^udevadm trigger --action=add --subsystem-match=usb /);
-});
-
-test('Wi-Fi power save switch installs both files once, applies now, and is idempotent', { skip: noGnuInstall }, t => {
-    // Arrange
-    const shell = fixture(t);
-    const dispatcher = path.join(shell.home, 'dispatcher.d');
-    const rules = path.join(shell.home, 'rules.d');
-    const calls = path.join(shell.home, 'calls');
-    const script = `
-export NM_DISPATCHER_DIR=${JSON.stringify(dispatcher)} UDEV_RULES_DIR=${JSON.stringify(rules)}
-sudo() {
-    echo "$*" >> ${JSON.stringify(calls)}
-    if [[ "$1" == install ]]; then "$@"; fi
-}
-configure_wifi_powersave
-configure_wifi_powersave
-`;
-
-    // Act
-    const result = shell.run(script);
-
-    // Assert
-    assert.equal(result.status, 0, result.stderr || result.stdout);
-    const installedScript = path.join(dispatcher, '90-initd-wifi-powersave');
-    assert.equal(fs.readFileSync(installedScript, 'utf8'),
-        fs.readFileSync(path.join(root, 'linux/configs/networkmanager/90-initd-wifi-powersave'), 'utf8'));
-    assert.equal(fs.statSync(installedScript).mode & 0o777, 0o755, 'NetworkManager runs only root-owned, non-writable scripts');
-    const rule = fs.readFileSync(path.join(rules, '90-initd-wifi-powersave.rules'), 'utf8');
-    assert.match(rule, /SUBSYSTEM=="power_supply", ATTR\{type\}=="Mains", RUN\+="\/etc\/NetworkManager\/dispatcher\.d\/90-initd-wifi-powersave apply"/);
-    const sudoCalls = fs.readFileSync(calls, 'utf8').trim().split('\n');
-    assert.equal(sudoCalls.length, 4, 'the second run must not invoke sudo');
-    assert.equal(sudoCalls[2], 'udevadm control --reload');
-    assert.equal(sudoCalls[3], `${installedScript} apply`);
-});
-
 test('Wi-Fi power save script turns it off on AC, on on battery, and only for wireless interfaces', t => {
     // Arrange
     const home = fs.mkdtempSync(path.join(os.tmpdir(), 'initd-wifi-powersave-'));
@@ -577,98 +627,6 @@ test('Wi-Fi power save script turns it off on AC, on on battery, and only for wi
     assert.deepEqual(run('eth0', 'up'), []);
 });
 
-test('initramfs Bluetooth drop-in installs once, rebuilds every kernel, and is idempotent', { skip: noGnuInstall }, t => {
-    // Arrange
-    const shell = fixture(t);
-    const dropins = path.join(shell.home, 'dracut.conf.d');
-    const calls = path.join(shell.home, 'calls');
-    const script = `
-export DRACUT_DROPIN_DIR=${JSON.stringify(dropins)}
-sudo() {
-    echo "$*" >> ${JSON.stringify(calls)}
-    if [[ "$1" == install ]]; then "$@"; fi
-}
-configure_initramfs_bluetooth
-configure_initramfs_bluetooth
-`;
-
-    // Act
-    const result = shell.run(script);
-
-    // Assert
-    assert.equal(result.status, 0, result.stderr || result.stdout);
-    const installed = fs.readFileSync(path.join(dropins, 'initd-bluetooth.conf'), 'utf8');
-    assert.equal(installed, fs.readFileSync(path.join(root, 'linux/configs/dracut/initd-bluetooth.conf'), 'utf8'));
-    assert.match(installed, /^add_dracutmodules\+=" bluetooth "$/m);
-    assert.match(installed, /^add_drivers\+=" btintel_pcie "$/m);
-    const sudoCalls = fs.readFileSync(calls, 'utf8').trim().split('\n');
-    assert.equal(sudoCalls.length, 2, 'the second run must not invoke sudo');
-    assert.equal(sudoCalls[1], 'dracut -f --regenerate-all');
-});
-
-test('Docker bootstrap enables socket activation without stopping running containers', t => {
-    // Arrange
-    const shell = fixture(t);
-    // systemctl is mocked as a machine where Docker was just installed: without
-    // it the real systemd answers, and on a host that already runs Docker
-    // socket-activated ensure_docker correctly takes its no-sudo shortcut.
-    const script = `
-rpm() { [[ "$2" == docker-ce ]]; }
-id() { echo docker; }
-systemctl() {
-    case "$1" in
-        is-enabled) [[ "$2" == docker.service ]] && echo enabled || echo disabled ;;
-        is-active) return 3 ;;
-    esac
-}
-sudo() {
-    printf '%s\\n' "$*" >> "$HOME/docker-calls"
-    if [[ "$*" == *'--now docker.service'* ]]; then touch "$HOME/stopped"; fi
-}
-queue_docker
-install_queued_packages
-ensure_docker
-`;
-
-    // Act
-    const result = shell.run(script, 'bootstrap.sh');
-
-    // Assert
-    assert.equal(result.status, 0, result.stderr || result.stdout);
-    assert.match(result.stdout, /Docker Engine already installed/);
-    assert.deepEqual(fs.readFileSync(path.join(shell.home, 'docker-calls'), 'utf8').trim().split('\n'), [
-        'systemctl disable docker.service',
-        'systemctl enable --now docker.socket',
-    ]);
-    assert.equal(fs.existsSync(path.join(shell.home, 'stopped')), false);
-});
-
-test('a Docker already socket-activated is left alone without sudo', t => {
-    // Arrange
-    const shell = fixture(t);
-    const script = `
-id() { echo docker; }
-systemctl() {
-    case "$1" in
-        is-enabled) [[ "$2" == docker.socket ]] && echo enabled || echo disabled ;;
-        is-active) return 0 ;;
-    esac
-}
-sudo() { echo 'unexpected sudo' >&2; return 99; }
-ensure_docker
-`;
-
-    // Act
-    const result = shell.run(script, 'bootstrap.sh');
-
-    // Assert
-    assert.equal(result.status, 0, result.stderr || result.stdout);
-    assert.doesNotMatch(result.stderr, /unexpected sudo/);
-    assert.match(result.stdout, /docker\.socket already enabled/);
-});
-
-// rpm -q mock for the batched missing_rpms call: `installed` decides each name,
-// absent names are reported the way rpm does, on stdout.
 const rpmMock = installed => `
 rpm() {
     if [[ "$1" == -E ]]; then echo 44; return; fi
@@ -691,7 +649,7 @@ for (const state of ['fresh', 'restricted', 'configured', 'non-intel']) {
 ${rpmMock(`case "\${name}" in
             rpmfusion-*-release) [[ '${state}' != fresh ]] ;;
             libva-intel-media-driver) [[ '${state}' == restricted ]] ;;
-            intel-media-driver|ffmpeg-free|libavcodec-freeworld|libva-utils) ${installed} ;;
+            intel-media-driver) ${installed} ;;
             *) false ;;
         esac`)}
 dnf() {
@@ -702,15 +660,14 @@ has_intel_gpu() { [[ '${state}' != non-intel ]]; }
 sudo() { printf '%s\\n' "$*" >> "$HOME/codec-calls"; }
 touch "$HOME/codec-calls"
 ensure_video_codecs
-install_queued_packages
-`, 'bootstrap.sh');
+`);
 
         // Assert
         assert.equal(result.status, 0, result.stderr || result.stdout);
         const calls = fs.readFileSync(path.join(f.home, 'codec-calls'), 'utf8').trim().split('\n').filter(Boolean);
         if (installed) {
             assert.deepEqual(calls, []);
-            assert.match(result.stdout, /Video codecs already installed/);
+            assert.match(result.stdout, /already configured/);
             return;
         }
         const releases = calls.filter(call => call.includes('rpmfusion-'));
@@ -722,47 +679,10 @@ install_queued_packages
         }
         assert.ok(calls.some(call => /config-manager setopt rpmfusion-free.enabled=1/.test(call)));
         assert.equal(calls.includes('dnf swap -y libva-intel-media-driver intel-media-driver'), state === 'restricted');
-        const driver = state === 'fresh' ? 'intel-media-driver ' : '';
-        assert.deepEqual(calls.filter(call => call.startsWith('dnf install -y --setopt')),
-            [`dnf install -y --setopt=install_weak_deps=False ${driver}ffmpeg-free libavcodec-freeworld libva-utils`]);
+        assert.equal(calls.includes('dnf install -y --setopt=install_weak_deps=False intel-media-driver'), state === 'fresh');
         assert.ok(calls.every(call => !call.includes('--allowerasing')));
     });
 }
-
-test('a fresh Fedora machine installs every queued package in one dnf transaction', t => {
-    // Arrange
-    const f = fixture(t);
-
-    // Act
-    const result = f.run(`
-${rpmMock('false')}
-dnf() { return 0; }
-has_intel_gpu() { false; }
-command() { [[ "$1" == -v ]] && return 1; builtin command "$@"; }
-require_command() { :; }
-sudo() { printf '%s\\n' "$*" >> "$HOME/dnf-calls"; [[ "$1 $2" == "tee "* ]] && cat >/dev/null; return 0; }
-queue_listed_packages
-ensure_video_codecs
-ensure_gh
-ensure_1password
-ensure_brave
-queue_docker
-install_queued_packages
-install_queued_packages
-`, 'bootstrap.sh');
-
-    // Assert
-    assert.equal(result.status, 0, result.stderr || result.stdout);
-    const calls = fs.readFileSync(path.join(f.home, 'dnf-calls'), 'utf8').trim().split('\n');
-    const installs = calls.filter(call => call.startsWith('dnf install -y --setopt'));
-    assert.equal(installs.length, 1, calls.join('\n'));
-    for (const pkg of ['hyprland', 'kitty', 'playerctl', 'fish', '@c-development', 'ffmpeg-free', 'gh', '1password',
-        'brave-browser', 'docker-ce', 'docker-compose-plugin']) {
-        assert.ok(installs[0].split(' ').includes(pkg), `${pkg} missing from: ${installs[0]}`);
-    }
-    assert.ok(calls.every(call => !/^dnf (group )?install -y (gh|1password|brave-browser|docker-ce|c-development)\b/.test(call)));
-    assert.match(result.stdout, /No dnf packages to install/, 'the queue is emptied after installing');
-});
 
 test('unused daemon cleanup disables loaded Fedora Workstation units in one call and masks static ones', t => {
     // Arrange
@@ -829,173 +749,17 @@ printf 'continued\\n'
     assert.match(result.stderr, /could not update blueman settings/);
 });
 
-test('ensure_1password writes an unquoted gpgkey URL without requiring curl', t => {
-    // Arrange
-    const shell = fixture(t);
-    const repoFile = path.join(shell.home, '1password.repo');
-    const script = `
-command() { [[ "$1" == -v && "$2" == 1password ]] && return 1; builtin command "$@"; }
-sudo() {
-    if [[ "$1" == tee ]]; then cat > ${JSON.stringify(repoFile)}; return 0; fi
-    return 0
-}
-ensure_1password
-printf 'queued=%s\\n' "\${DNF_QUEUE[*]}"
-`;
-
-    // Act
-    const result = shell.run(script, 'bootstrap.sh');
-
-    // Assert
-    assert.equal(result.status, 0, result.stderr || result.stdout);
-    assert.match(result.stdout, /queued=1password/);
-    const written = fs.readFileSync(repoFile, 'utf8');
-    assert.match(written, /^gpgkey=https:\/\/downloads\.1password\.com\/linux\/keys\/1password\.asc$/m);
-    // Without these dnf installs unsigned packages from the repo.
-    assert.match(written, /^gpgcheck=1$/m);
-    assert.match(written, /^repo_gpgcheck=1$/m);
-});
-
-test('ZRAM config installs once, reloads systemd, and is idempotent', { skip: noGnuInstall }, t => {
-    // Arrange
-    const shell = fixture(t);
-    const target = path.join(shell.home, 'systemd/zram-generator.conf');
-    const calls = path.join(shell.home, 'calls');
-    const script = `
-export ZRAM_CONF_TARGET=${JSON.stringify(target)}
-sudo() {
-    echo "$*" >> ${JSON.stringify(calls)}
-    if [[ "$1" == install ]]; then "$@"; fi
-}
-configure_zram
-configure_zram
-`;
-
-    // Act
-    const result = shell.run(script);
-
-    // Assert
-    assert.equal(result.status, 0, result.stderr || result.stdout);
-    const installed = fs.readFileSync(target, 'utf8');
-    assert.equal(installed, fs.readFileSync(path.join(root, 'linux/configs/zram/zram-generator.conf'), 'utf8'));
-    assert.match(installed, /^zram-size = ram$/m);
-    assert.match(installed, /^compression-algorithm = zstd$/m);
-    const sudoCalls = fs.readFileSync(calls, 'utf8').trim().split('\n');
-    assert.equal(sudoCalls.length, 2, 'the second run must not invoke sudo');
-    assert.equal(sudoCalls[1], 'systemctl daemon-reload');
-});
-
-test('sysctl and BBR module drop-ins install once, load modules, apply live, and are idempotent', { skip: noGnuInstall }, t => {
-    // Arrange
-    const shell = fixture(t);
-    const sysctlDir = path.join(shell.home, 'sysctl.d');
-    const modulesDir = path.join(shell.home, 'modules-load.d');
-    const calls = path.join(shell.home, 'calls');
-    const script = `
-export SYSCTL_DROPIN_DIR=${JSON.stringify(sysctlDir)} MODULES_LOAD_DIR=${JSON.stringify(modulesDir)}
-sudo() {
-    echo "$*" >> ${JSON.stringify(calls)}
-    if [[ "$1" == install ]]; then "$@"; fi
-}
-configure_sysctl
-configure_sysctl
-`;
-
-    // Act
-    const result = shell.run(script);
-
-    // Assert
-    assert.equal(result.status, 0, result.stderr || result.stdout);
-    const installedSysctl = fs.readFileSync(path.join(sysctlDir, '90-initd.conf'), 'utf8');
-    const installedModules = fs.readFileSync(path.join(modulesDir, '90-initd-bbr.conf'), 'utf8');
-    assert.equal(installedSysctl, fs.readFileSync(path.join(root, 'linux/configs/sysctl/90-initd.conf'), 'utf8'));
-    assert.equal(installedModules, fs.readFileSync(path.join(root, 'linux/configs/modules-load/90-initd-bbr.conf'), 'utf8'));
-    assert.match(installedSysctl, /^vm\.dirty_bytes = 268435456$/m);
-    assert.match(installedSysctl, /^fs\.inotify\.max_user_instances = 1024$/m);
-    assert.match(installedSysctl, /^net\.ipv4\.tcp_congestion_control = bbr$/m);
-    const sudoCalls = fs.readFileSync(calls, 'utf8').trim().split('\n');
-    assert.equal(sudoCalls.length, 5, 'the second run must not invoke sudo');
-    assert.equal(sudoCalls[2], 'modprobe sch_fq');
-    assert.equal(sudoCalls[3], 'modprobe tcp_bbr');
-    assert.equal(sudoCalls[4], `/usr/lib/systemd/systemd-sysctl ${path.join(sysctlDir, '90-initd.conf')}`);
-});
-
-test('journald drop-in installs once, restarts journald, vacuums, and is idempotent', { skip: noGnuInstall }, t => {
-    // Arrange
-    const shell = fixture(t);
-    const dropins = path.join(shell.home, 'journald.conf.d');
-    const calls = path.join(shell.home, 'calls');
-    const script = `
-export JOURNALD_DROPIN_DIR=${JSON.stringify(dropins)}
-sudo() {
-    echo "$*" >> ${JSON.stringify(calls)}
-    if [[ "$1" == install ]]; then "$@"; fi
-}
-configure_journald
-configure_journald
-`;
-
-    // Act
-    const result = shell.run(script);
-
-    // Assert
-    assert.equal(result.status, 0, result.stderr || result.stdout);
-    const installed = fs.readFileSync(path.join(dropins, '90-initd.conf'), 'utf8');
-    assert.equal(installed, fs.readFileSync(path.join(root, 'linux/configs/journald/90-initd.conf'), 'utf8'));
-    assert.match(installed, /^SystemMaxUse=250M$/m);
-    assert.match(installed, /^MaxRetentionSec=2week$/m);
-    const sudoCalls = fs.readFileSync(calls, 'utf8').trim().split('\n');
-    assert.equal(sudoCalls.length, 3, 'the second run must not invoke sudo');
-    assert.equal(sudoCalls[1], 'systemctl restart systemd-journald.service');
-    assert.equal(sudoCalls[2], 'journalctl --vacuum-size=250M --vacuum-time=2weeks');
-});
-
-test('DNF5 drop-in installs once and is idempotent', { skip: noGnuInstall }, t => {
-    // Arrange
-    const shell = fixture(t);
-    const dropins = path.join(shell.home, 'libdnf5.conf.d');
-    const calls = path.join(shell.home, 'calls');
-    const script = `
-export DNF_DROPIN_DIR=${JSON.stringify(dropins)}
-sudo() {
-    echo "$*" >> ${JSON.stringify(calls)}
-    if [[ "$1" == install ]]; then "$@"; fi
-}
-configure_dnf
-configure_dnf
-`;
-
-    // Act
-    const result = shell.run(script);
-
-    // Assert
-    assert.equal(result.status, 0, result.stderr || result.stdout);
-    const installed = fs.readFileSync(path.join(dropins, '90-initd.conf'), 'utf8');
-    assert.equal(installed, fs.readFileSync(path.join(root, 'linux/configs/dnf/90-initd.conf'), 'utf8'));
-    assert.match(installed, /^max_parallel_downloads=10$/m);
-    const sudoCalls = fs.readFileSync(calls, 'utf8').trim().split('\n');
-    assert.equal(sudoCalls.length, 1, 'the second run must not invoke sudo');
-});
-
 test('fisher is not left waiting on a scripted bootstrap stdin that never closes', t => {
-    // Arrange
-    // fisher reads plugin names from any non-tty stdin until EOF. The stub fish
-    // reads stdin the same way, and the fifo keeps a writer open, so without
-    // the redirect this run would block until the spawn timeout. The stub sudo
-    // drains what is piped to tee: exiting first would kill printf with SIGPIPE
-    // now and then, which pipefail turns into a failed bootstrap.
+    // Arrange: fisher reads plugin names from any non-tty stdin until EOF.
     const f = fixture(t);
 
     // Act
     const result = f.run(`
 fish() { cat > /dev/null; printf 'fisher-synced\\n'; }
-getent() { printf '%s:x:1000:1000::/home/u:fish\\n' "$2"; }
-sudo() { [[ "$1" != tee ]] || cat > /dev/null; }
-gh() { return 1; }
 mkfifo "$HOME/stdin"
 exec 3<> "$HOME/stdin" 0< "$HOME/stdin"
-ensure_fish
-`, 'bootstrap.sh');
+sync_fisher_plugins
+`, 'shared/lib/bootstrap.sh');
 
     // Assert
     assert.equal(result.status, 0, result.error?.message ?? result.stderr);
@@ -1084,151 +848,24 @@ configure_blueman_headless
     });
 }
 
-test('linux setup_git_profile ignores a malformed ~/.gitconfig', t => {
-    // Arrange
-    const f = fixture(t);
-    const shared = path.join(f.home, 'repo/shared');
-    fs.mkdirSync(path.join(shared, 'configs/git'), { recursive: true });
-    fs.writeFileSync(path.join(shared, 'configs/git/local.gitconfig'), '[user]\n\temail = me@work.example\n');
-    fs.writeFileSync(path.join(f.home, '.gitconfig'), '[broken\n');
-
-    // Act
-    const result = f.run(`SHARED_DIR=${JSON.stringify(shared)}\nsetup_git_profile`, 'bootstrap.sh');
-
-    // Assert
-    assert.equal(result.status, 0, result.stderr);
-    assert.match(result.stdout, /already configured \(email: me@work\.example\)/);
-});
-
-test('linux/bootstrap.sh --update converges links, mise tools, hooks, and launchers, and --from-bootstrap skips duplicates', t => {
-    // Arrange
-    const f = fixture(t);
-    const localBin = path.join(f.home, '.local/bin');
-    const stubBin = path.join(f.home, 'bin');
-    const calls = path.join(f.home, 'calls.log');
-    fs.mkdirSync(localBin, { recursive: true });
-    fs.mkdirSync(stubBin, { recursive: true });
-    const stub = (dir, name, body = '') => fs.writeFileSync(
-        path.join(dir, name),
-        `#!/bin/bash\nprintf '%s\\n' "${name} $*" >> ${JSON.stringify(calls)}\n${body}\n`,
-        { mode: 0o755 },
-    );
-    stub(stubBin, 'sudo', '"$@"');
-    stub(stubBin, 'dnf');
-    stub(stubBin, 'curl', 'exit 22');
-    stub(stubBin, 'git');
-    // Pre-populate wallpapers clone so sync_wallpapers exercises the pull path.
-    fs.mkdirSync(path.join(f.home, '.local/share/wallpapers/.git'), { recursive: true });
-    // Fail self-update to verify it warns rather than aborting the rest of update.
-    stub(localBin, 'mise', '[[ "$3" == self-update ]] && exit 1; exit 0');
-    const fakeRoot = path.join(f.home, 'repo');
-    fs.mkdirSync(path.join(fakeRoot, 'linux'), { recursive: true });
-    fs.mkdirSync(path.join(fakeRoot, 'shared/lib'), { recursive: true });
-    fs.copyFileSync(path.join(root, 'linux/bootstrap.sh'), path.join(fakeRoot, 'linux/bootstrap.sh'));
-    fs.copyFileSync(path.join(root, 'shared/lib/bootstrap.sh'), path.join(fakeRoot, 'shared/lib/bootstrap.sh'));
-
-    // Act: PATH deliberately omits ~/.local/bin (as non-fish shells / SSH do).
-    const result = spawnSync('bash', [path.join(fakeRoot, 'linux/bootstrap.sh'), '--update'], {
-        env: { PATH: `${stubBin}:/usr/bin:/bin`, HOME: f.home, NO_COLOR: '1' },
-        encoding: 'utf8',
-    });
-
-    // Assert
-    assert.equal(result.status, 0, result.stderr);
-    assert.match(result.stderr, /mise self-update failed/);
-    const log = fs.readFileSync(calls, 'utf8').trim().split('\n');
-    assert.ok(log.includes('dnf upgrade --refresh --setopt=install_weak_deps=False -y'), log.join('\n'));
-    assert.ok(log.some(line => line.startsWith('curl ') && line.includes('packaging-checksums.txt')), log.join('\n'));
-    assert.ok(log.includes(`mise -C ${fakeRoot} exec node@lts -- node ${fakeRoot}/shared/lib/link.mjs linux`), log.join('\n'));
-    assert.ok(log.includes(`mise -C ${fakeRoot} self-update --yes`), log.join('\n'));
-    assert.ok(log.includes(`mise -C ${fakeRoot} trust ${fakeRoot}/shared/configs/mise/.config/mise/config.toml`), log.join('\n'));
-    assert.ok(log.includes(`mise -C ${fakeRoot} install --yes`), log.join('\n'));
-    assert.ok(log.includes(`mise -C ${fakeRoot} upgrade --yes`), log.join('\n'));
-    assert.ok(log.includes(`mise -C ${fakeRoot} exec node@lts -- node ${fakeRoot}/shared/lib/dotnet-prune.mjs`), log.join('\n'));
-    assert.ok(log.includes(`mise -C ${fakeRoot} exec node@lts -- node ${fakeRoot}/shared/lib/agent-statuslines.mjs`), log.join('\n'));
-    assert.ok(log.includes(`git -C ${f.home}/.local/share/wallpapers pull --ff-only --quiet`), log.join('\n'));
-    assert.ok(log.includes(`mise -C ${fakeRoot} exec node@lts -- node ${fakeRoot}/linux/setup-apps.mjs update`), log.join('\n'));
-
-    // Act: --from-bootstrap skips hyprmoncfg, link.mjs, mise trust/install, hooks, wallpapers, and setup-apps.
-    fs.rmSync(calls, { force: true });
-    const fb = spawnSync('bash', [path.join(fakeRoot, 'linux/bootstrap.sh'), '--update', '--from-bootstrap'], {
-        env: { PATH: `${stubBin}:/usr/bin:/bin`, HOME: f.home, NO_COLOR: '1' },
-        encoding: 'utf8',
-    });
-
-    // Assert
-    assert.equal(fb.status, 0, fb.stderr);
-    const fbLog = fs.readFileSync(calls, 'utf8').trim().split('\n');
-    assert.equal(fbLog.some(line => /^(curl|git) /.test(line)), false, fbLog.join('\n'));
-    assert.equal(fbLog.some(line => line.includes('link.mjs') || line.includes(' trust ') || line.includes(' install --yes') || line.includes('agent-statuslines.mjs') || line.includes('setup-apps.mjs')), false, fbLog.join('\n'));
-    assert.ok(fbLog.includes(`mise -C ${fakeRoot} upgrade --yes`), fbLog.join('\n'));
-    assert.ok(fbLog.includes(`mise -C ${fakeRoot} exec node@lts -- node ${fakeRoot}/shared/lib/dotnet-prune.mjs`), fbLog.join('\n'));
-});
-
-test('a failed /etc install stops setup instead of reporting the drop-in as already configured', t => {
+test('ensure_local_fonts links shared/fonts/berkeley-mono idempotently and skips when absent', t => {
     // Arrange
     const shell = fixture(t);
-    const script = `
-export ZRAM_CONF_TARGET=${JSON.stringify(path.join(shell.home, 'zram-generator.conf'))}
-sudo() { return 1; }
-configure_zram
-echo reached-the-next-step
-`;
+    const absent = shell.run(`SHARED_DIR=${JSON.stringify(path.join(shell.home, 'empty'))}\nensure_local_fonts`);
+    assert.equal(absent.status, 0, absent.stderr);
+    assert.equal(fs.existsSync(path.join(shell.home, '.local/share/fonts/berkeley-mono')), false);
+
+    const shared = path.join(shell.home, 'shared');
+    const src = path.join(shared, 'fonts/berkeley-mono');
+    fs.mkdirSync(src, { recursive: true });
 
     // Act
-    const result = shell.run(script);
+    const linked = shell.run(`fc-cache() { :; }\nSHARED_DIR=${JSON.stringify(shared)}\nensure_local_fonts\nensure_local_fonts`);
 
     // Assert
-    assert.notEqual(result.status, 0);
-    assert.match(result.stderr, /Could not install .*zram-generator\.conf/);
-    assert.doesNotMatch(result.stdout, /already configured|reached-the-next-step/);
-});
-
-test('a missing packages.txt stops the Linux bootstrap', t => {
-    // Arrange
-    const shell = fixture(t);
-    const script = `
-PACKAGES_FILE="$HOME/absent.txt"
-ensure_coprs() { :; }
-queue_listed_packages
-echo reached-the-next-step
-`;
-
-    // Act
-    const result = shell.run(script, 'bootstrap.sh');
-
-    // Assert
-    assert.notEqual(result.status, 0);
-    assert.match(result.stderr, /Missing .*absent\.txt/);
-    // bash 3.2 would stop anyway, on the empty array; bash 5 (Linux) would carry on.
-    assert.doesNotMatch(result.stderr, /unbound variable/);
-    assert.doesNotMatch(result.stdout, /already installed|reached-the-next-step/);
-});
-
-test('a failed dnf upgrade at the end of bootstrap stops the update there and warns', t => {
-    // Arrange
-    const f = fixture(t);
-    const bin = path.join(f.home, 'bin');
-    const calls = path.join(f.home, 'calls.log');
-    fs.mkdirSync(bin);
-    const stub = (name, body) => fs.writeFileSync(path.join(bin, name),
-        `#!/bin/bash\nprintf '%s\\n' "${name} $*" >> ${JSON.stringify(calls)}\n${body}\n`, { mode: 0o755 });
-    stub('sudo', '"$@"');
-    stub('dnf', 'exit 1');
-    stub('mise', 'exit 0');
-
-    // Act
-    const result = spawnSync('bash', ['-c', 'source "$1"\nrun_update linux', 'run-update', path.join(root, 'linux/bootstrap.sh')], {
-        env: { PATH: `${bin}:/usr/bin:/bin`, HOME: f.home, NO_COLOR: '1' }, encoding: 'utf8',
-    });
-
-    // Assert
-    assert.equal(result.status, 0, result.stderr);
-    assert.match(result.stderr, /Platform update failed; re-run update\.sh linux/);
-    assert.doesNotMatch(result.stdout, /Machine update complete/);
-    const log = fs.readFileSync(calls, 'utf8');
-    assert.match(log, /^dnf upgrade /m);
-    assert.doesNotMatch(log, /autoremove|^mise /m);
+    assert.equal(linked.status, 0, linked.stderr);
+    assert.equal(fs.readlinkSync(path.join(shell.home, '.local/share/fonts/berkeley-mono')), src);
+    assert.match(linked.stdout, /already linked/);
 });
 
 for (const [status, message] of [[0, /Firmware updated/], [2, /already up to date/], [1, /Firmware update failed \(exit 1\)/]]) {
@@ -1243,7 +880,7 @@ echo continued
 `;
 
         // Act
-        const result = shell.run(script, 'bootstrap.sh');
+        const result = shell.run(script);
 
         // Assert
         assert.equal(result.status, 0, result.stderr);
@@ -1252,3 +889,39 @@ echo continued
         assert.match(fs.readFileSync(path.join(shell.home, 'calls'), 'utf8'), /^fwupdmgr update .*--no-reboot-check/m);
     });
 }
+
+// ── Thin linux/bootstrap.sh wrapper ───────────────────────────────────────────
+
+test('linux/bootstrap.sh post_update_platform runs dnf autoremove and firmware hook', t => {
+    // Arrange
+    const shell = fixture(t);
+    const fakeLinux = path.join(shell.home, 'linux');
+    fs.mkdirSync(fakeLinux, { recursive: true });
+    fs.writeFileSync(path.join(fakeLinux, 'hooks.sh'), '#!/bin/bash\necho "hooks $*" >> "$HOME/calls"\n', { mode: 0o755 });
+
+    // Act
+    const result = shell.run(`
+LINUX_DIR=${JSON.stringify(fakeLinux)}
+sudo() { echo "sudo $*" >> "$HOME/calls"; }
+post_update_platform
+`, 'linux/bootstrap.sh');
+
+    // Assert
+    assert.equal(result.status, 0, result.stderr);
+    assert.deepEqual(fs.readFileSync(path.join(shell.home, 'calls'), 'utf8').trim().split('\n'), [
+        'sudo dnf autoremove -y',
+        'hooks firmware',
+    ]);
+});
+
+test('linux/bootstrap.sh CLI prints usage and rejects unknown arguments', () => {
+    // Act
+    const help = spawnSync('bash', [path.join(root, 'linux/bootstrap.sh'), '--help'], { encoding: 'utf8' });
+    const bad = spawnSync('bash', [path.join(root, 'linux/bootstrap.sh'), '--update', 'extra'], { encoding: 'utf8' });
+
+    // Assert
+    assert.equal(help.status, 0);
+    assert.match(help.stdout, /Usage: bootstrap\.sh/);
+    assert.equal(bad.status, 1);
+    assert.match(bad.stderr, /Unknown argument: extra/);
+});

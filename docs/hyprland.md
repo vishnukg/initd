@@ -96,4 +96,4 @@ ease-out animations.
 - **Qt uses its own gtk3 platform theme**, so Qt apps follow any GTK theme
   change. Kvantum does not, which is why it is not used.
 - **The cursor is set twice.** `XCURSOR_SIZE` is what Hyprland draws and
-  `linux/setup.sh` sets the same size for GTK apps.
+  `linux/hooks.sh` sets the same size for GTK apps.

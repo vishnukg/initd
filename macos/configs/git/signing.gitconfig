@@ -1,6 +1,6 @@
 ; Commit and tag signing with the "GitHub" 1Password SSH key, so GitHub marks
 ; them Verified. Linked to ~/.config/git/signing.gitconfig on personal Macs
-; only (macos/links.json); the shared gitconfig includes that path, and
+; only (config.macos-personal.toml); the shared gitconfig includes that path, and
 ; git skips a missing include, so the VM and work machines simply don't sign.
 ; macOS-only because op-ssh-sign lives inside the app bundle here.
 [gpg]

@@ -1,0 +1,282 @@
+# Fedora Workstation 44+ (Wayland / Hyprland) platform layer.
+# Everything declarative (COPRs, third-party repos, dnf packages, /etc drop-ins
+# with live reloads, Docker socket activation, Fish login shell, Linux dotfiles)
+# lives here; hardware/session/app-specific steps live in linux/hooks.sh and
+# linux/setup-apps.mjs.
+
+[bootstrap.dnf.repos]
+hyprland = { copr = "sdegler/hyprland" }
+ghostty  = { copr = "scottames/ghostty" }
+
+# ── Pre-packages /etc files (dnf config + third-party RPM repos) ───────
+[bootstrap.files."/etc/dnf/libdnf5.conf.d/90-initd.conf"]
+source = "~/.config/initd/linux/configs/dnf/90-initd.conf"
+phase  = "pre-packages"
+owner  = "root"
+group  = "root"
+mode   = "0644"
+
+[bootstrap.files."/etc/yum.repos.d/docker-ce.repo"]
+phase   = "pre-packages"
+owner   = "root"
+group   = "root"
+mode    = "0644"
+content = """
+[docker-ce-stable]
+name=Docker CE Stable - $basearch
+baseurl=https://download.docker.com/linux/fedora/$releasever/$basearch/stable
+enabled=1
+gpgcheck=1
+gpgkey=https://download.docker.com/linux/fedora/gpg
+"""
+
+[bootstrap.files."/etc/yum.repos.d/1password.repo"]
+phase     = "pre-packages"
+owner     = "root"
+group     = "root"
+mode      = "0644"
+on_change = "sudo rpm --import https://downloads.1password.com/linux/keys/1password.asc"
+content   = """
+[1password]
+name=1Password Stable Channel
+baseurl=https://downloads.1password.com/linux/rpm/stable/$basearch
+enabled=1
+gpgcheck=1
+repo_gpgcheck=1
+gpgkey=https://downloads.1password.com/linux/keys/1password.asc
+"""
+
+[bootstrap.files."/etc/yum.repos.d/brave-browser.repo"]
+phase     = "pre-packages"
+owner     = "root"
+group     = "root"
+mode      = "0644"
+on_change = "sudo rpm --import https://brave-browser-rpm-release.s3.brave.com/brave-core.asc"
+content   = """
+[brave-browser]
+name=Brave Browser
+baseurl=https://brave-browser-rpm-release.s3.brave.com/$basearch
+enabled=1
+gpgcheck=1
+gpgkey=https://brave-browser-rpm-release.s3.brave.com/brave-core.asc
+"""
+
+# ── Fedora dnf packages ────────────────────────────────────────────────
+# Neovim is deliberately absent (installed and pinned by mise [tools]).
+# hyprmoncfg comes from its upstream GitHub release rpm (linux/hooks.sh).
+# intel-media-driver is GPU-conditional (linux/hooks.sh pre-packages).
+[bootstrap.packages]
+# Hyprland desktop (Wayland; installed alongside stock GNOME)
+"dnf:hyprland"                    = "latest"
+"dnf:hyprlock"                    = "latest"
+"dnf:hypridle"                    = "latest"
+"dnf:hyprpaper"                   = "latest"
+"dnf:hyprland-guiutils"           = "latest"
+"dnf:xdg-desktop-portal-hyprland" = "latest"
+"dnf:xdg-desktop-portal-gtk"      = "latest"
+"dnf:xorg-x11-server-Xwayland"    = "latest"
+"dnf:quickshell"                  = "latest"
+"dnf:rofi"                        = "latest"
+"dnf:dunst"                       = "latest" # fallback notification server while qs is down
+"dnf:libnotify"                   = "latest"
+"dnf:mate-polkit"                 = "latest" # GTK3 polkit agent matching adw-gtk3-dark
+"dnf:ddcutil"                     = "latest" # external monitor DDC/CI brightness
+"dnf:grim"                        = "latest"
+"dnf:slurp"                       = "latest"
+"dnf:wl-clipboard"                = "latest"
+"dnf:hyprsunset"                  = "latest"
+"dnf:ghostty"                     = "latest"
+"dnf:kitty"                       = "latest"
+
+# System utilities & video codecs (RPM Fusion enabled in pre-packages hook)
+"dnf:pulseaudio-utils"            = "latest"
+"dnf:pavucontrol"                 = "latest"
+"dnf:playerctl"                   = "latest"
+"dnf:brightnessctl"               = "latest"
+"dnf:btop"                        = "latest"
+"dnf:lsof"                        = "latest"
+"dnf:ca-certificates"             = "latest"
+"dnf:curl"                        = "latest"
+"dnf:unzip"                       = "latest"
+"dnf:network-manager-applet"      = "latest"
+"dnf:blueman"                     = "latest"
+"dnf:ffmpeg-free"                 = "latest"
+"dnf:libavcodec-freeworld"        = "latest"
+"dnf:libva-utils"                 = "latest"
+
+# Audio tuning (weak deps are off, so EasyEffects' LV2 plugins are listed explicitly)
+"dnf:easyeffects"                 = "latest"
+"dnf:lsp-plugins-lv2"             = "latest"
+"dnf:lv2-calf-plugins"            = "latest"
+"dnf:lv2-zam-plugins"             = "latest"
+
+# Theming & media
+"dnf:adw-gtk3-theme"              = "latest"
+"dnf:google-noto-sans-fonts"      = "latest"
+"dnf:rsms-inter-fonts"            = "latest"
+"dnf:ImageMagick"                 = "latest"
+"dnf:breeze-cursor-theme"         = "latest"
+
+# Dev tools & third-party apps
+"dnf:fish"                        = "latest"
+"dnf:tmux"                        = "latest"
+"dnf:tig"                         = "latest"
+"dnf:git"                         = "latest"
+"dnf:gnupg2"                      = "latest"
+"dnf:gh"                          = "latest"
+"dnf:1password"                   = "latest"
+"dnf:brave-browser"               = "latest"
+"dnf:docker-ce"                   = "latest"
+"dnf:docker-ce-cli"               = "latest"
+"dnf:containerd.io"               = "latest"
+"dnf:docker-buildx-plugin"        = "latest"
+"dnf:docker-compose-plugin"       = "latest"
+
+# Build dependencies for mise-managed Python / Node
+"dnf:@c-development"              = "latest"
+"dnf:openssl-devel"               = "latest"
+"dnf:readline-devel"              = "latest"
+"dnf:libyaml-devel"               = "latest"
+"dnf:gmp-devel"                   = "latest"
+"dnf:zlib-ng-compat-devel"        = "latest"
+"dnf:libffi-devel"                = "latest"
+"dnf:libxml2-devel"               = "latest"
+"dnf:libxslt-devel"               = "latest"
+
+# ── Root-owned /etc drop-ins (copied, not linked) ──────────────────────
+[bootstrap.files."/etc/systemd/zram-generator.conf"]
+source    = "~/.config/initd/linux/configs/zram/zram-generator.conf"
+owner     = "root"
+group     = "root"
+mode      = "0644"
+on_change = "sudo systemctl daemon-reload"
+
+[bootstrap.files."/etc/modules-load.d/90-initd-bbr.conf"]
+source    = "~/.config/initd/linux/configs/modules-load/90-initd-bbr.conf"
+owner     = "root"
+group     = "root"
+mode      = "0644"
+on_change = [
+  "sudo modprobe sch_fq || true",
+  "sudo modprobe tcp_bbr || true",
+]
+
+[bootstrap.files."/etc/sysctl.d/90-initd.conf"]
+source    = "~/.config/initd/linux/configs/sysctl/90-initd.conf"
+owner     = "root"
+group     = "root"
+mode      = "0644"
+on_change = [
+  "sudo modprobe sch_fq || true",
+  "sudo modprobe tcp_bbr || true",
+  "sudo /usr/lib/systemd/systemd-sysctl /etc/sysctl.d/90-initd.conf",
+]
+
+[bootstrap.files."/etc/systemd/journald.conf.d/90-initd.conf"]
+source    = "~/.config/initd/linux/configs/journald/90-initd.conf"
+owner     = "root"
+group     = "root"
+mode      = "0644"
+on_change = [
+  "sudo systemctl restart systemd-journald.service",
+  "sudo journalctl --vacuum-size=250M --vacuum-time=2weeks || true",
+]
+
+[bootstrap.files."/etc/systemd/logind.conf.d/initd-lid-switch.conf"]
+source    = "~/.config/initd/linux/configs/logind/initd-lid-switch.conf"
+owner     = "root"
+group     = "root"
+mode      = "0644"
+# SIGHUP reloads logind without tearing down active graphical sessions.
+on_change = "sudo systemctl kill -s HUP systemd-logind.service"
+
+[bootstrap.files."/etc/udev/rules.d/90-initd-wakeup.rules"]
+source    = "~/.config/initd/linux/configs/udev/90-initd-wakeup.rules"
+owner     = "root"
+group     = "root"
+mode      = "0644"
+on_change = [
+  "sudo udevadm control --reload",
+  "sudo udevadm trigger --action=add --subsystem-match=usb --attr-match=bDeviceClass=09 --sysname-match='usb[0-9]*'",
+]
+
+[bootstrap.files."/etc/NetworkManager/dispatcher.d/90-initd-wifi-powersave"]
+source    = "~/.config/initd/linux/configs/networkmanager/90-initd-wifi-powersave"
+owner     = "root"
+group     = "root"
+mode      = "0755"
+on_change = "sudo /etc/NetworkManager/dispatcher.d/90-initd-wifi-powersave apply"
+
+[bootstrap.files."/etc/udev/rules.d/90-initd-wifi-powersave.rules"]
+source    = "~/.config/initd/linux/configs/udev/90-initd-wifi-powersave.rules"
+owner     = "root"
+group     = "root"
+mode      = "0644"
+on_change = [
+  "sudo udevadm control --reload",
+  "sudo /etc/NetworkManager/dispatcher.d/90-initd-wifi-powersave apply",
+]
+
+[bootstrap.files."/etc/dracut.conf.d/initd-bluetooth.conf"]
+source    = "~/.config/initd/linux/configs/dracut/initd-bluetooth.conf"
+owner     = "root"
+group     = "root"
+mode      = "0644"
+on_change = "sudo dracut -f --regenerate-all"
+
+# ── System services ────────────────────────────────────────────────────
+# Socket-activate dockerd instead of idling at ~130 MB; state = "unchanged"
+# on docker.service avoids stopping running containers during bootstrap.
+[bootstrap.services."docker.service"]
+state   = "unchanged"
+enabled = false
+
+[bootstrap.services."docker.socket"]
+state   = "running"
+enabled = true
+
+[bootstrap.user]
+login_shell = "/usr/bin/fish"
+
+# ── Linux desktop dotfiles & session scripts ───────────────────────────
+[dotfiles]
+"~/.config/hypr"                                              = { source = "{{ vars.initd_root }}/linux/configs/hypr", mode = "symlink" }
+"~/.config/hyprmoncfg"                                        = { source = "{{ vars.initd_root }}/linux/configs/hyprmoncfg", mode = "symlink" }
+"~/.config/quickshell"                                        = { source = "{{ vars.initd_root }}/linux/configs/quickshell", mode = "symlink" }
+"~/.config/rofi"                                              = { source = "{{ vars.initd_root }}/linux/configs/rofi", mode = "symlink" }
+"~/.config/dunst"                                             = { source = "{{ vars.initd_root }}/linux/configs/dunst", mode = "symlink" }
+"~/.config/fontconfig"                                        = { source = "{{ vars.initd_root }}/linux/configs/fontconfig", mode = "symlink" }
+"~/.config/gtk-3.0"                                           = { source = "{{ vars.initd_root }}/linux/configs/gtk-3.0", mode = "symlink" }
+"~/.config/gtk-4.0"                                           = { source = "{{ vars.initd_root }}/linux/configs/gtk-4.0", mode = "symlink" }
+"~/.config/ghostty-linux.conf"                                = { source = "{{ vars.initd_root }}/linux/configs/ghostty/linux.conf", mode = "symlink" }
+"~/.gtkrc-2.0"                                                = { source = "{{ vars.initd_root }}/linux/configs/gtkrc-2.0", mode = "symlink" }
+"~/.icons/default/index.theme"                                = { source = "{{ vars.initd_root }}/linux/configs/icons-default/index.theme", mode = "symlink" }
+"~/.local/share/applications/whatsapp.desktop"                = { source = "{{ vars.initd_root }}/linux/configs/applications/whatsapp.desktop", mode = "symlink" }
+"~/.config/systemd/user/initd-hyprland-session.service"       = { source = "{{ vars.initd_root }}/linux/configs/systemd/user/initd-hyprland-session.service", mode = "symlink" }
+"~/.config/systemd/user/hyprmoncfgd.service.d"                = { source = "{{ vars.initd_root }}/linux/configs/systemd/user/hyprmoncfgd.service.d", mode = "symlink" }
+"~/.config/systemd/user/night-light.service"                  = { source = "{{ vars.initd_root }}/linux/configs/systemd/user/night-light.service", mode = "symlink" }
+"~/.config/systemd/user/night-light-schedule.service"         = { source = "{{ vars.initd_root }}/linux/configs/systemd/user/night-light-schedule.service", mode = "symlink" }
+"~/.config/systemd/user/night-light-schedule.timer"           = { source = "{{ vars.initd_root }}/linux/configs/systemd/user/night-light-schedule.timer", mode = "symlink" }
+"~/.config/systemd/user/initd-quickshell.service"             = { source = "{{ vars.initd_root }}/linux/configs/systemd/user/initd-quickshell.service", mode = "symlink" }
+"~/.config/systemd/user/initd-wallpaper-rotate.service"       = { source = "{{ vars.initd_root }}/linux/configs/systemd/user/initd-wallpaper-rotate.service", mode = "symlink" }
+"~/.config/systemd/user/initd-wallpaper-rotate.timer"         = { source = "{{ vars.initd_root }}/linux/configs/systemd/user/initd-wallpaper-rotate.timer", mode = "symlink" }
+"~/.config/night-light-toggle.mjs"                            = { source = "{{ vars.initd_root }}/linux/scripts/night-light-toggle.mjs", mode = "symlink" }
+"~/.config/audio-ports.mjs"                                   = { source = "{{ vars.initd_root }}/linux/scripts/audio-ports.mjs", mode = "symlink" }
+"~/.config/screenshot.mjs"                                    = { source = "{{ vars.initd_root }}/linux/scripts/screenshot.mjs", mode = "symlink" }
+"~/.config/wallpaper.mjs"                                     = { source = "{{ vars.initd_root }}/linux/scripts/wallpaper.mjs", mode = "symlink" }
+"~/.config/idle.sh"                                           = { source = "{{ vars.initd_root }}/linux/scripts/idle.sh", mode = "symlink" }
+"~/.config/brightness.sh"                                     = { source = "{{ vars.initd_root }}/linux/scripts/brightness.sh", mode = "symlink" }
+
+[bootstrap.hooks]
+pre-packages = [
+  '"{{ vars.initd_root }}/linux/hooks.sh" pre-packages',
+]
+post-packages = [
+  '"{{ vars.initd_root }}/linux/hooks.sh" post-packages',
+]
+post-dotfiles = [
+  '"{{ vars.initd_root }}/linux/hooks.sh" post-dotfiles',
+]
+post-tools = [
+  '"{{ vars.initd_root }}/linux/hooks.sh" post-tools',
+]

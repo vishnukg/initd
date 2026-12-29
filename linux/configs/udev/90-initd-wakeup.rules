@@ -1,4 +1,4 @@
-# Installed to /etc/udev/rules.d/ by linux/setup.sh:configure_wakeup_sources
+# Installed to /etc/udev/rules.d/ by config.linux.toml ([bootstrap.files])
 # (copied, not linked: udev reads it as root, so it should not live in a
 # user-writable checkout).
 #

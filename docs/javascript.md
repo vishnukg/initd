@@ -25,8 +25,6 @@ Read the small config helpers before the long-running tmux watcher:
 | Files | Responsibility |
 |---|---|
 | `shared/lib/json-file.mjs` | Read and safely update JSON config objects |
-| `shared/lib/link.mjs` | Load JSON symlink manifests, install links with backups, and run `--cleanup` |
-| `shared/lib/git-profile.mjs` | Write this machine's Git email while preserving unrelated config |
 | `shared/lib/agent-statuslines.mjs` | Configure the Claude Code and Antigravity CLI status-line and agent-state hooks |
 | `shared/lib/dotnet-prune.mjs` | Remove unused .NET runtimes/packs/templates from mise's shared root |
 | `macos/docker-config.mjs` | Configure Docker credentials and plugin search paths |
@@ -75,21 +73,19 @@ more caches or concurrency.
 
 ## Bootstrap and desktop entry points
 
-All bootstraps, updates, and `linux/setup.sh` invoke Node helpers through
-`run_node` (`mise -C "$ROOT_DIR" exec node@lts -- node ...`) in
-`shared/lib/bootstrap.sh`, so Node is available on demand before the managed
-mise configuration exists. `link.mjs` owns manifest loading, installation,
-cleanup (`--cleanup [--dry-run]`), and backup helpers shared with
-`linux/setup-apps.mjs`. Backups preserve broken symlinks and avoid replacing
-earlier backups.
+All bootstraps and hooks invoke Node helpers through `run_node`
+(`mise -C "$ROOT_DIR" exec node@lts -- node ...`) in `shared/lib/bootstrap.sh`,
+so Node is available on demand without pulling in every global tool first.
+`linux/setup-apps.mjs` owns Firefox profile linking (with backups that preserve
+broken symlinks and avoid overwriting earlier backups), Brave launcher/profile
+merging, and Ghostty's separate-process launcher shadow.
 
-`linux/setup.sh` invokes `linux/setup-apps.mjs all` once for Firefox, Brave,
-and Ghostty desktop configuration (and `update.sh` invokes `setup-apps.mjs update`
-for Firefox + Ghostty).
+`linux/hooks.sh post-tools` invokes `linux/setup-apps.mjs all` during bootstrap
+and updates (or run `linux/hooks.sh firefox` / `linux/hooks.sh brave` standalone).
 
 The night-light helper accepts `toggle`, `on`, `off`, and `auto`. Hyprland,
 Quickshell, and the systemd timer invoke `~/.config/night-light-toggle.mjs`
-directly (linked via `linux/links.json`).
+directly (linked via `config.linux.toml` `[dotfiles]`).
 
 ## Keeping changes readable
 

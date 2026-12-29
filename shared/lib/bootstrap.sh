@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 
-# OS-agnostic logging, profile, bootstrap, and update helpers shared by macos/,
-# linux/, and vm/. Sourced (honors ROOT_DIR if already set). Keep this file
-# free of OS branching and compatible with macOS's /bin/bash 3.2.
+# OS-agnostic logging, mise bootstrap runner, and shared bootstrap hook helpers
+# sourced by macos/, linux/, and vm/. Keep this file free of OS branching and
+# compatible with macOS's /bin/bash 3.2.
 
 ROOT_DIR="${ROOT_DIR:-$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)}"
 
@@ -31,65 +31,8 @@ require_command() {
   }
 }
 
-# ── Machine profile & summary ─────────────────────────────────────────────────
-# Must match PERSONAL_EMAIL in shared/lib/git-profile.mjs.
+# ── Core helpers ──────────────────────────────────────────────────────────────
 INITD_PERSONAL_EMAIL="vishnukg@gmail.com"
-
-# The email git-profile.mjs wrote into local.gitconfig, or nothing.
-# Guard on file existence so a fresh CLT-less Mac never invokes /usr/bin/git
-# before ensure_xcode_clt runs. Global/system git config are ignored: git
-# parses them even with --file, and an unreadable ~/.gitconfig would otherwise
-# read as "no email".
-initd_email() {
-  local file="${SHARED_DIR:-${ROOT_DIR}/shared}/configs/git/local.gitconfig"
-  [[ -f "${file}" ]] || return 0
-  GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1 \
-    git config --file "${file}" user.email 2>/dev/null || true
-}
-
-# personal | work | unset
-initd_profile() {
-  local email
-  email="$(initd_email)"
-  if [[ -z "${email}" ]]; then
-    echo unset
-  elif [[ "${email}" == "${INITD_PERSONAL_EMAIL}" ]]; then
-    echo personal
-  else
-    echo work
-  fi
-}
-
-# "macOS 27.2 (arm64)", "Fedora Linux 44 (Workstation Edition) (x86_64)", ...
-initd_os() {
-  local name
-  if [[ "$(uname -s)" == Darwin ]]; then
-    name="macOS $(sw_vers -productVersion 2>/dev/null || echo unknown)"
-  else
-    # shellcheck disable=SC1091
-    name="$(. /etc/os-release 2>/dev/null && echo "${PRETTY_NAME:-${NAME:-Linux}}")" || name="Linux"
-  fi
-  echo "${name} ($(uname -m))"
-}
-
-log_bootstrap_summary() {
-  local profile email
-  profile="$(initd_profile)"
-  email="$(initd_email)"
-  log "initd ${1} bootstrap"
-  log_info "OS:       $(initd_os)"
-  case "${profile}" in
-    unset) log_info "Profile:  not set yet (bootstrap asks for personal or work)" ;;
-    *)     log_info "Profile:  ${profile} (${email})" ;;
-  esac
-  # shared/configs/git/gitconfig includes local.gitconfig by this literal path,
-  # so a clone elsewhere links fine but git then refuses to commit.
-  if [[ "${ROOT_DIR}" != "${HOME}/.config/initd" ]]; then
-    log_warn "initd is at ${ROOT_DIR}, not ~/.config/initd: git will not find local.gitconfig (no email, so no commits)."
-  fi
-}
-
-# ── Shared bootstrap / update helpers ─────────────────────────────────────────
 
 # mise.run installs to ~/.local/bin; non-fish or SSH shells may omit it.
 prepend_local_bin() {
@@ -98,10 +41,8 @@ prepend_local_bin() {
   fi
 }
 
-# node comes only from mise, and `mise exec` installs it on demand for the steps
-# that run before `mise install`. Name the tool: once ~/.config/mise is linked,
-# a bare `mise exec --` installs every missing tool in the global config first,
-# so the first node step would silently become the whole toolchain install.
+# node comes only from mise, and `mise exec` installs it on demand. Name the
+# tool explicitly so a bare `mise exec --` never pulls in unrelated tools.
 run_node() {
   mise -C "${ROOT_DIR}" exec node@lts -- node "$@"
 }
@@ -113,22 +54,26 @@ ensure_user_context() {
   fi
 }
 
-read_package_list() {
-  local file="$1" pkg
-  [[ -f "${file}" ]] || { log_error "Missing ${file}"; exit 1; }
-  while IFS= read -r pkg; do
-    pkg="${pkg%%#*}"
-    pkg="${pkg//[[:space:]]/}"
-    [[ -z "${pkg}" ]] && continue
-    printf '%s\n' "${pkg}"
-  done < "${file}"
+is_interactive() {
+  [[ -t 0 ]]
 }
 
 ensure_mise_local() {
   prepend_local_bin
   if command -v mise >/dev/null 2>&1; then
-    log_success "mise already installed."
-    return
+    # Existing machines may have an older mise that predates `mise bootstrap`
+    # subcommands (files, services, packages prune). Upgrade in place first.
+    if mise bootstrap files --help >/dev/null 2>&1 \
+        && mise bootstrap services --help >/dev/null 2>&1 \
+        && mise bootstrap packages prune --help >/dev/null 2>&1; then
+      log_success "mise already installed."
+      return
+    fi
+    log "Upgrading older mise to a release with full mise bootstrap support..."
+    if mise_can_self_update && mise self-update --yes; then
+      log_success "mise upgraded."
+      return
+    fi
   fi
 
   require_command curl "to install mise"
@@ -138,9 +83,233 @@ ensure_mise_local() {
   require_command mise "after mise.run install"
 }
 
-is_interactive() {
-  [[ -t 0 ]]
+# ── Shared mise bootstrap & update runner ─────────────────────────────────────
+
+# Link ~/.config/mise before invoking `mise bootstrap` so mise reads miserc.toml
+# and config.<env>.toml from this checkout on the very first run.
+ensure_mise_config_link() {
+  local shared_dir="${SHARED_DIR:-${ROOT_DIR}/shared}"
+  local source="${MISE_CONFIG_SOURCE:-${shared_dir}/configs/mise/.config/mise}"
+  local target="${HOME}/.config/mise"
+
+  if [[ -L "${target}" && "$(readlink "${target}")" == "${source}" ]]; then
+    log_success "mise config already linked (${target})."
+  else
+    if [[ -e "${target}" || -L "${target}" ]]; then
+      local backup="${BACKUP_ROOT:-${HOME}/.config/initd-backups/$(date +%Y%m%d%H%M%S).$$}/.config/mise"
+      mkdir -p "$(dirname "${backup}")"
+      log_warn "Backing up unmanaged ${target} -> ${backup}"
+      mv "${target}" "${backup}"
+    fi
+    mkdir -p "$(dirname "${target}")"
+    ln -s "${source}" "${target}"
+    log_success "Linked ${target} -> ${source}"
+  fi
+
+  mise trust --all "${target}"
 }
+
+has_saved_env() {
+  local local_rc="${HOME}/.config/mise/miserc.local.toml"
+  [[ -f "${local_rc}" ]] && grep -qE '^[[:space:]]*env[[:space:]]*=' "${local_rc}"
+}
+
+# Read a legacy in-repo shared/configs/git/local.gitconfig without invoking git
+# when the file is absent (avoids triggering Xcode CLT prompts on fresh Macs).
+legacy_git_email() {
+  local file="${SHARED_DIR:-${ROOT_DIR}/shared}/configs/git/local.gitconfig"
+  [[ -f "${file}" ]] || return 0
+  GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1 \
+    git config --file "${file}" user.email 2>/dev/null || true
+}
+
+# One-time migration for machines that predate mise bootstrap: detect personal
+# vs work from shared/configs/git/local.gitconfig, preserve any work email in
+# mise vars, and remove the stale in-repo file so it cannot shadow
+# ~/.config/git/local.gitconfig when switching profiles later.
+migrate_legacy_git_profile() {
+  local legacy_file="${SHARED_DIR:-${ROOT_DIR}/shared}/configs/git/local.gitconfig"
+  [[ -f "${legacy_file}" ]] || return 1
+
+  local email
+  email="$(legacy_git_email)"
+  [[ -n "${email}" ]] || return 1
+
+  if [[ "${email}" == "${INITD_PERSONAL_EMAIL}" ]]; then
+    rm -f "${legacy_file}"
+    log_info "Migrated legacy personal Git profile from ${legacy_file}." >&2
+    printf 'personal\n'
+    return 0
+  fi
+
+  mise vars "git_email=${email}" >/dev/null
+  rm -f "${legacy_file}"
+  log_info "Migrated legacy work Git email (${email}) into mise vars." >&2
+  printf 'work\n'
+  return 0
+}
+
+# Echoes the env set to pass via `-E` (<platform>-personal or <platform>-work),
+# or empty when the saved env in miserc.local.toml should be reused.
+resolve_env_set() {
+  local platform="$1"
+  local requested="${2:-}"
+  local migrated=""
+  # Always drain any legacy in-repo local.gitconfig so a stale personal email
+  # can never leak into a work machine via shared/configs/git/gitconfig's include.
+  migrated="$(migrate_legacy_git_profile || true)"
+
+  case "${requested}" in
+    personal) printf '%s-personal\n' "${platform}"; return 0 ;;
+    work)     printf '%s-work\n' "${platform}"; return 0 ;;
+    "") ;;
+    *)
+      log_error "Unknown profile: ${requested} (expected personal or work)."
+      return 1
+      ;;
+  esac
+
+  if has_saved_env; then
+    return 0
+  fi
+
+  if [[ -n "${migrated}" ]]; then
+    printf '%s-%s\n' "${platform}" "${migrated}"
+    return 0
+  fi
+
+  if ! is_interactive; then
+    log_error "No saved mise env set and bootstrap is not interactive."
+    log_info "Re-run with: bash bootstrap.sh ${platform} personal   (or: work)"
+    return 1
+  fi
+
+  local answer=""
+  printf ':: Machine type [personal/work]: ' >&2
+  IFS= read -r answer || answer=""
+  case "${answer}" in
+    personal) printf '%s-personal\n' "${platform}" ;;
+    work)     printf '%s-work\n' "${platform}" ;;
+    *)
+      log_error "Expected 'personal' or 'work' (no default so a work machine never picks personal)."
+      return 1
+      ;;
+  esac
+}
+
+# Homebrew-installed mise (/opt/homebrew/bin/mise) disables `mise self-update`;
+# skip --self-update there so updates don't abort before upgrading packages/tools.
+mise_can_self_update() {
+  local mise_bin
+  mise_bin="$(command -v mise 2>/dev/null || true)"
+  [[ -n "${mise_bin}" && "${mise_bin}" != /opt/homebrew/* ]]
+}
+
+# Callers may define ensure_supported_platform, prepare_platform_env,
+# pre_update_platform, and post_update_platform.
+run_mise_bootstrap() {
+  local platform="$1"
+  local profile="${2:-}"
+
+  ensure_user_context
+  declare -F ensure_supported_platform >/dev/null && ensure_supported_platform
+  declare -F prepare_platform_env >/dev/null && prepare_platform_env
+  ensure_mise_local
+  ensure_mise_config_link
+
+  local env_set
+  env_set="$(resolve_env_set "${platform}" "${profile}")"
+
+  export INITD_ROOT="${ROOT_DIR}"
+  export MISE_DOTFILES_ROOT="${ROOT_DIR}"
+
+  local -a cmd=(mise)
+  if [[ -n "${env_set}" ]]; then
+    cmd+=(-E "${env_set}")
+  fi
+  cmd+=(bootstrap --upgrade --force-dotfiles --prune-dotfiles --prompt-vars --yes --raw)
+  if [[ -n "${env_set}" ]]; then
+    cmd+=(--save-env)
+  fi
+
+  log "Running mise bootstrap${env_set:+ (${env_set})}..."
+  "${cmd[@]}"
+
+  echo
+  log_success "initd finished for ${platform}."
+}
+
+run_mise_update() {
+  local platform="$1"
+
+  ensure_user_context
+  declare -F ensure_supported_platform >/dev/null && ensure_supported_platform
+  declare -F prepare_platform_env >/dev/null && prepare_platform_env
+  ensure_mise_local
+  ensure_mise_config_link
+
+  if ! has_saved_env; then
+    log_error "No saved mise env set in ~/.config/mise/miserc.local.toml. Run bootstrap.sh ${platform} first."
+    exit 1
+  fi
+
+  declare -F pre_update_platform >/dev/null && pre_update_platform
+
+  export INITD_ROOT="${ROOT_DIR}"
+  export MISE_DOTFILES_ROOT="${ROOT_DIR}"
+
+  local -a cmd=(mise bootstrap)
+  if mise_can_self_update; then
+    cmd+=(--self-update)
+  fi
+  # --upgrade (not --update): upgrades system packages and mise tools without
+  # running `git pull --ff-only` on a locally edited initd checkout.
+  cmd+=(--upgrade --force-dotfiles --prune-dotfiles --yes --raw)
+
+  log "Updating ${platform} via mise bootstrap..."
+  "${cmd[@]}"
+
+  declare -F post_update_platform >/dev/null && post_update_platform
+
+  log_success "Machine update complete."
+}
+
+dispatch_mise_bootstrap_cli() {
+  local platform="$1"
+  shift
+  case "${1:-}" in
+    -h|--help)
+      usage
+      ;;
+    --update)
+      shift
+      if [[ "$#" -eq 0 ]]; then
+        run_mise_update "${platform}"
+      elif [[ "$#" -eq 1 && ( "$1" == -h || "$1" == --help ) ]]; then
+        usage
+      else
+        log_error "Unknown argument: $1"
+        usage >&2
+        exit 1
+      fi
+      ;;
+    ""|personal|work)
+      if [[ "$#" -gt 1 ]]; then
+        log_error "Unknown argument: $2"
+        usage >&2
+        exit 1
+      fi
+      run_mise_bootstrap "${platform}" "${1:-}"
+      ;;
+    *)
+      log_error "Unknown argument: $1"
+      usage >&2
+      exit 1
+      ;;
+  esac
+}
+
+# ── Shared mise bootstrap hooks ───────────────────────────────────────────────
 
 ensure_gh_auth() {
   local hint="${1:-bootstrap.sh}"
@@ -164,29 +333,9 @@ ensure_gh_auth() {
     || log_warn "gh auth login did not complete; continuing without it (private fonts and GitHub-hosted tools may be skipped)."
 }
 
-setup_git_profile() {
-  local shared_dir="${SHARED_DIR:-${ROOT_DIR}/shared}"
-  local existing_email
-  existing_email="$(initd_email)"
-
-  if [[ -n "${existing_email}" ]]; then
-    log_success "Git identity already configured (email: ${existing_email})."
-    return
-  fi
-
-  if ! is_interactive; then
-    log_warn "Git identity needs setup, but bootstrap is not running interactively."
-    log_info "Run node shared/lib/git-profile.mjs personal or work later."
-    return
-  fi
-
-  log "Setting up Git identity..."
-  run_node "${shared_dir}/lib/git-profile.mjs"
-}
-
 # Syncs licensed fonts from the PRIVATE github.com/vishnukg/fonts repo into
 # shared/fonts/ (gitignored). Optional: every failure warns and returns 0 so
-# machines without gh auth still bootstrap. Run BEFORE link_managed_configs.
+# machines without gh auth still bootstrap.
 sync_fonts() {
   local shared_dir="${SHARED_DIR:-${ROOT_DIR}/shared}"
   local fonts_dir="${shared_dir}/fonts"
@@ -194,8 +343,6 @@ sync_fonts() {
 
   if [[ -d "${fonts_dir}/.git" ]]; then
     log "Updating fonts from private repo (${fonts_repo})..."
-    # Credentials straight from gh: link.mjs swaps ~/.gitconfig for the tracked
-    # one, and this repo is private.
     if GIT_TERMINAL_PROMPT=0 git -c credential.helper= -c 'credential.helper=!gh auth git-credential' \
       -C "${fonts_dir}" pull --ff-only --quiet; then
       log_success "Fonts up to date."
@@ -231,7 +378,6 @@ sync_ssh_keys() {
   local shared_dir="${SHARED_DIR:-${ROOT_DIR}/shared}"
   [[ "$(readlink "${HOME}/.ssh/config" 2>/dev/null || true)" == "${shared_dir}/configs/ssh/.ssh/config" ]] || return 0
 
-  # link.mjs creates ~/.ssh with 0755; tighten even before 1Password is unlocked.
   chmod 700 "${HOME}/.ssh"
 
   local agent="${HOME}/.1password/agent.sock"
@@ -264,93 +410,11 @@ sync_ssh_keys() {
   done
 }
 
-link_managed_configs() {
-  local platform="$1"
-  local shared_dir="${SHARED_DIR:-${ROOT_DIR}/shared}"
-  run_node "${shared_dir}/lib/link.mjs" "${platform}"
-}
-
-ensure_mise_tools() {
-  local shared_dir="${SHARED_DIR:-${ROOT_DIR}/shared}"
-
-  log "Trusting shared mise config."
-  mise -C "${ROOT_DIR}" trust "${shared_dir}/configs/mise/.config/mise/config.toml"
-
-  log "Installing shared runtimes and LSP tooling with mise..."
-  # Not fatal: one tool failing to download (or GitHub rate-limiting a run
-  # without gh auth) must not skip the local steps after it. Re-run to finish.
-  mise -C "${ROOT_DIR}" install --yes \
-    || log_warn "mise install did not finish; re-run 'mise install' (after gh auth login if GitHub rate-limited it)."
-}
-
 configure_agent_statuslines() {
   local shared_dir="${SHARED_DIR:-${ROOT_DIR}/shared}"
 
   log "Configuring Claude Code and Antigravity CLI statusLine hooks..."
   run_node "${shared_dir}/lib/agent-statuslines.mjs"
-}
-
-ensure_fish_in_shells() {
-  local fish_path="$1"
-
-  if ! grep -qxF "${fish_path}" /etc/shells; then
-    log "Adding ${fish_path} to /etc/shells."
-    printf '%s\n' "${fish_path}" | sudo tee -a /etc/shells >/dev/null \
-      || { log_error "Failed to add fish to /etc/shells — check sudo access."; exit 1; }
-  else
-    log_success "fish already in /etc/shells."
-  fi
-}
-
-sync_fisher_plugins() {
-  # stdin is /dev/null because fisher reads plugin names from any non-tty stdin
-  # and waits for EOF: a piped or scripted bootstrap would hang here forever.
-  # On a fresh machine, `fisher install jorgebucaran/fisher` installs everything
-  # listed in fish_plugins in one pass; otherwise update existing plugins.
-  log "Syncing fisher plugins..."
-  fish -c "
-    if not functions -q fisher
-      curl -fsSL --max-time 30 https://raw.githubusercontent.com/jorgebucaran/fisher/main/functions/fisher.fish | source
-      fisher install jorgebucaran/fisher
-    else
-      fisher update
-    end
-  " </dev/null \
-    || log_warn "fisher plugin sync failed (offline?); re-run bootstrap or 'fisher update' later."
-}
-
-# Caller supplies get_login_shell <user> and set_login_shell <user> <shell>.
-ensure_fish_shell() {
-  local context="$1"
-  require_command fish "${context}"
-
-  local fish_path account_name login_shell
-  fish_path="$(command -v fish)"
-  account_name="${USER:-$(id -un)}"
-
-  ensure_fish_in_shells "${fish_path}"
-
-  login_shell="$(get_login_shell "${account_name}")"
-  if [[ "${login_shell}" != "${fish_path}" ]]; then
-    log "Setting fish as default shell for ${account_name}."
-    set_login_shell "${account_name}" "${fish_path}"
-  else
-    log_success "fish is already the default shell."
-  fi
-
-  sync_fisher_plugins
-}
-
-update_fisher_plugins() {
-  local caller="${1:-update.sh}"
-
-  if command -v fish >/dev/null 2>&1 && fish -c "type -q fisher" 2>/dev/null; then
-    log "Updating fish plugins..."
-    # fisher reads plugin names from a non-tty stdin; /dev/null keeps it from
-    # waiting. Not fatal: a failed plugin fetch must not skip later steps.
-    fish -c "fisher update" </dev/null \
-      || log_warn "fisher update failed; re-run ${caller} or 'fisher update' later."
-  fi
 }
 
 run_dotnet_prune() {
@@ -363,92 +427,19 @@ run_dotnet_prune() {
     || log_warn ".NET prune failed; run shared/lib/dotnet-prune.mjs --dry-run to see why."
 }
 
-# Shared convergence + upgrade tail for each platform's update_platform().
-# Usage: update_shared_tools <platform> [--self-update] [--from-bootstrap]
-#   --self-update     run `mise self-update --yes` (non-fatal; for mise.run installs)
-#   --from-bootstrap  skip steps bootstrap just ran (links, mise install, hooks, fisher)
-update_shared_tools() {
-  local platform="$1"
-  shift
-  local self_update=0 from_bootstrap=0
-  while [[ "$#" -gt 0 ]]; do
-    case "$1" in
-      --self-update) self_update=1 ;;
-      --from-bootstrap) from_bootstrap=1 ;;
-      *) log_error "update_shared_tools: unknown option: $1"; return 1 ;;
-    esac
-    shift
-  done
-
-  require_command mise "to upgrade mise-managed tools"
-
-  if [[ "${from_bootstrap}" -eq 0 ]]; then
-    log "Verifying managed symlinks..."
-    link_managed_configs "${platform}"
-  fi
-
-  if [[ "${self_update}" -eq 1 ]]; then
-    log "Updating mise..."
-    mise -C "${ROOT_DIR}" self-update --yes \
-      || log_warn "mise self-update failed; continuing with installed version."
-  fi
-
-  if [[ "${from_bootstrap}" -eq 0 ]]; then
-    ensure_mise_tools
-  fi
-
-  log "Upgrading mise-managed tools..."
-  mise -C "${ROOT_DIR}" upgrade --yes
-
-  run_dotnet_prune
-
-  if [[ "${from_bootstrap}" -eq 0 ]]; then
-    configure_agent_statuslines
-    update_fisher_plugins "update.sh"
-  fi
-}
-
-# Every bootstrap ends with a full upgrade (OS packages, mise tools):
-# bootstrap itself only installs what is missing. Not fatal, so a failed
-# upgrade still leaves a set-up machine. A separate process, not a function or
-# subshell: bash ignores set -e in anything before `||`, so update_platform
-# would run past a failed upgrade and still report success.
-run_update() {
-  local platform="$1"
-  log "Running platform updates..."
-  "${ROOT_DIR}/${platform}/bootstrap.sh" --update --from-bootstrap \
-    || log_warn "Platform update failed; re-run update.sh ${platform} on its own."
-}
-
-# Shared CLI entry point for <platform>/bootstrap.sh (bootstrap and --update).
-dispatch_bootstrap_cli() {
-  case "${1:-}" in
-    "")
-      main
-      ;;
-    -h|--help)
-      usage
-      ;;
-    --update)
-      shift
-      if [[ "$#" -eq 0 ]]; then
-        update_platform 0
-      elif [[ "$#" -eq 1 && "$1" == --from-bootstrap ]]; then
-        update_platform 1
-      elif [[ "$#" -eq 1 && ( "$1" == -h || "$1" == --help ) ]]; then
-        usage
-      else
-        log_error "Unknown argument: $1"
-        usage >&2
-        exit 1
-      fi
-      ;;
-    *)
-      log_error "Unknown argument: $1"
-      usage >&2
-      exit 1
-      ;;
-  esac
+sync_fisher_plugins() {
+  # stdin is /dev/null because fisher reads plugin names from any non-tty stdin
+  # and waits for EOF: a piped or scripted bootstrap would hang here forever.
+  log "Syncing fisher plugins..."
+  fish -c "
+    if not functions -q fisher
+      curl -fsSL --max-time 30 https://raw.githubusercontent.com/jorgebucaran/fisher/main/functions/fisher.fish | source
+      fisher install jorgebucaran/fisher
+    else
+      fisher update
+    end
+  " </dev/null \
+    || log_warn "fisher plugin sync failed (offline?); re-run bootstrap or 'fisher update' later."
 }
 
 if [[ "${BASH_SOURCE[0]}" == "$0" ]]; then

@@ -7,7 +7,7 @@
 // Neither file is a managed symlink because each app stores user/machine-local
 // settings (model, theme, permissions) there; keys are merged in place via
 // shared/lib/json-file.mjs. Run standalone or from bootstrap/update AFTER
-// link.mjs so the ~/.config/tmux symlink already resolves.
+// mise dotfiles so the ~/.config/tmux symlink already resolves.
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';

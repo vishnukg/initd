@@ -1,7 +1,7 @@
 #!/bin/bash
 # Wi-Fi power save off on AC, on on battery. Installed (copied, root-owned -
 # NetworkManager refuses a dispatcher script anyone else can write) to
-# /etc/NetworkManager/dispatcher.d/ by linux/setup.sh:configure_wifi_powersave.
+# /etc/NetworkManager/dispatcher.d/ by config.linux.toml ([bootstrap.files]).
 #
 # Two callers:
 #   - NetworkManager, as a dispatcher script (`<interface> <action>`): on "up",

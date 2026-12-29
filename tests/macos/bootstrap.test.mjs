@@ -418,7 +418,7 @@ test('migrate_legacy_git_profile migrates work emails into mise vars and deletes
     fs.writeFileSync(legacy, '[user]\n\temail = me@work.example\n');
     f.stub('mise');
 
-    const result = f.run(`SHARED_DIR=${JSON.stringify(shared)}\nresolve_env_set`);
+    const result = f.run(`SHARED_DIR=${JSON.stringify(shared)}\nresolve_env_set macos`);
 
     assert.equal(result.status, 0, result.stderr);
     assert.equal(result.stdout.trim(), 'macos-work');
@@ -426,7 +426,7 @@ test('migrate_legacy_git_profile migrates work emails into mise vars and deletes
     assert.ok(f.calls().includes('mise vars git_email=me@work.example'));
 });
 
-test('update_platform skips --self-update for Homebrew mise and enables it for mise.run', t => {
+test('run_mise_update skips --self-update for Homebrew mise and enables it for mise.run', t => {
     for (const [label, binDir, expectSelfUpdate] of [
         ['mise.run install', 'local/bin', true],
         ['Homebrew install', 'opt/homebrew/bin', false],
@@ -440,10 +440,10 @@ test('update_platform skips --self-update for Homebrew mise and enables it for m
         const result = f.run(`
 ensure_user_context() { :; }
 ensure_supported_platform() { :; }
-ensure_mise() { :; }
+ensure_mise_local() { :; }
 ensure_mise_config_link() { :; }
 ${expectSelfUpdate ? '' : 'mise_can_self_update() { return 1; }'}
-update_platform
+run_mise_update macos
 `, { PATH: `${miseDir}:/usr/bin:/bin` });
 
         assert.equal(result.status, 0, `${label}: ${result.stderr}`);
@@ -455,9 +455,9 @@ update_platform
     }
 });
 
-test('prepend_macos_paths puts /opt/homebrew/bin on PATH so fresh-Mac hooks find newly installed packages', t => {
+test('prepare_platform_env puts /opt/homebrew/bin on PATH so fresh-Mac hooks find newly installed packages', t => {
     const f = wrapperFixture(t);
-    const result = f.run('prepend_macos_paths\nprintf "%s\\n" "$PATH"', { PATH: '/usr/bin:/bin' });
+    const result = f.run('prepare_platform_env\nprintf "%s\\n" "$PATH"', { PATH: '/usr/bin:/bin' });
 
     assert.equal(result.status, 0, result.stderr);
     assert.match(result.stdout.trim(), /^\/opt\/homebrew\/bin:\/opt\/homebrew\/sbin:/);

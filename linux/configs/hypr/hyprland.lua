@@ -10,7 +10,7 @@ local mod = "SUPER"
 local home = os.getenv("HOME")
 hl.env("PATH", home .. "/.local/share/mise/shims:" .. home .. "/.local/bin:" .. (os.getenv("PATH") or "/usr/bin:/bin"))
 
--- Breeze when installed, else Adwaita, which every Fedora has. linux/setup.sh
+-- Breeze when installed, else Adwaita, which every Fedora has. linux/hooks.sh
 -- makes the same choice, and sets the same size, for GTK.
 local cursor_theme = "Adwaita"
 do
@@ -47,7 +47,7 @@ hl.monitor({ output = "desc:BNQ BenQ RD320U V9R01600019", mode = "3840x2160@60",
 
 -- ── Input ─────────────────────────────────────────────────────────────────────
 hl.config({
-    -- linux/setup.sh mirrors the keyboard settings into GNOME.
+    -- linux/hooks.sh mirrors the keyboard settings into GNOME.
     input = {
         kb_options = "ctrl:nocaps",
         repeat_delay = 225,

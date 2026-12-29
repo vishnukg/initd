@@ -1,4 +1,4 @@
-# Installed to /etc/udev/rules.d/ by linux/setup.sh:configure_wifi_powersave
+# Installed to /etc/udev/rules.d/ by config.linux.toml ([bootstrap.files])
 # (copied, not linked: udev reads it as root).
 #
 # Re-applies Wi-Fi power save whenever the AC adapter is plugged in or pulled:

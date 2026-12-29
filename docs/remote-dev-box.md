@@ -31,14 +31,14 @@ personal laptops. Work machines are deliberately left out.
   with the GitHub key through 1Password's `op-ssh-sign`, so GitHub shows them
   as Verified; the VM and work machines don't sign. The VM has its own GitHub
   key, registered on GitHub as "ViExeDev".
-- **Personal machines only.** The dev box files are linked only when
-  `local.gitconfig` holds the personal email: the SSH config and
-  `~/.config/ghostty-dev-box.conf` (from `shared/configs/ghostty/dev-box.conf`).
+- **Personal machines only.** The dev box files are declared in
+  `config.desktop-personal.toml` (`[dotfile_groups.personal]`): `~/.ssh/config`
+  and `~/.config/ghostty-dev-box.conf` (from `shared/configs/ghostty/dev-box.conf`).
   A work machine gets neither; its `~/.ssh/config` stays its own, and its
   Ghostty skips the missing include and stays a local terminal. Switching a
-  machine from `personal` to `work` and re-running `node shared/lib/link.mjs` (or
-  bootstrap) also removes any initd-owned personal links without touching user
-  files.
+  machine from `personal` to `work` via `bash bootstrap.sh <macos|linux> work`
+  (or `mise -E <platform>-work dot apply --prune`) removes initd-owned personal
+  links without touching user files.
 - **Ghostty is the dev box terminal, kitty stays local.** On personal machines
   every Ghostty window runs `ssh dev` in a reconnect loop instead of a
   shell, so `cmd+tab` moves between local (kitty) and remote (Ghostty). Both
@@ -63,15 +63,12 @@ Run these from `~/.config/initd` on the new machine. An agent can do all of
 them except registering the key in step 5.
 
 1. `git pull`
-2. On **macOS**, run `bash bootstrap.sh macos personal` (selects `macos-personal`
-   in `miserc.local.toml`, sets `vishnukg@gmail.com` in
-   `~/.config/git/local.gitconfig`, and links `~/.ssh/config`,
-   `~/.config/ghostty-dev-box.conf`, `~/.config/git/signing.gitconfig`, and
-   `~/.1password/agent.sock`). Any existing `~/.ssh/config` is backed up under
-   `~/.local/state/mise/dotfiles-backups/`.
-   On **Linux**, confirm `git config --file shared/configs/git/local.gitconfig user.email`
-   prints `vishnukg@gmail.com` (else `node shared/lib/git-profile.mjs personal`)
-   and run `node shared/lib/link.mjs linux` (backups go to `~/.config/initd-backups/`).
+2. Run `bash bootstrap.sh macos personal` (or `bash bootstrap.sh linux personal`
+   on Fedora). That saves `<platform>-personal` in `miserc.local.toml`, renders
+   `vishnukg@gmail.com` into `~/.config/git/local.gitconfig`, and links
+   `~/.ssh/config`, `~/.config/ghostty-dev-box.conf`, plus on macOS
+   `~/.config/git/signing.gitconfig` and `~/.1password/agent.sock`. Any existing
+   `~/.ssh/config` is backed up under `~/.local/state/mise/dotfiles-backups/`.
 3. Nothing to do for Colima: the linked SSH config already carries its
    `Include ~/.colima/ssh_config`, so Colima finds it and never writes there.
 4. Check any backed-up `~/.ssh/config` for hosts still in use and add them to
@@ -120,8 +117,8 @@ github.com/settings/keys. The new run registers its own.
   turned back on by bootstrap after exe.dev's image masks it); everything else
   waits for this.
 - tmux on the VM is the tmux project's own release build in `~/.local/bin`,
-  installed by `vm/bootstrap.sh` and kept current by `update.sh vm`
-  (`install_tmux` in `vm/bootstrap.sh`); Ubuntu's 3.4 stays installed as the fallback. A new version only takes over when the
+  installed by `vm/hooks.sh tmux` during `vm/bootstrap.sh` and kept current by
+  `update.sh vm`; Ubuntu's 3.4 stays installed as the fallback. A new version only takes over when the
   server restarts: `ssh dev tmux kill-server` ends every session on the box,
   and the Ghostty window closes; open a new one.
 - exe.dev commands: `ssh exe.dev help`, `ssh exe.dev ls`, `ssh exe.dev rm <vm>`.

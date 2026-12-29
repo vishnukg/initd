@@ -12,13 +12,60 @@ import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { DatabaseSync } from 'node:sqlite';
 import { fileURLToPath } from 'node:url';
-import { defaultBackupRoot, installLink, pathStat } from '../shared/lib/link.mjs';
 
 const filename = fileURLToPath(import.meta.url);
 const repo = path.resolve(path.dirname(filename), '..');
 const usage = 'Usage: setup-apps.mjs [all|firefox|brave|ghostty|update]';
 
-// ── Shared file & desktop-launcher helpers ───────────────────────────────────
+// ── Shared file, symlink, & desktop-launcher helpers ─────────────────────────
+
+function pathStat(file) {
+    try { return fs.lstatSync(file); }
+    catch (error) {
+        if (error.code === 'ENOENT') return null;
+        throw error;
+    }
+}
+
+function defaultBackupRoot(home = process.env.HOME) {
+    const stamp = new Date().toISOString().replace(/[-:.TZ]/g, '');
+    return process.env.BACKUP_ROOT || path.join(home, '.config/initd-backups', `${stamp}.${process.pid}`);
+}
+
+function backupPath(file, { home = process.env.HOME, backupRoot, log = console.log } = {}) {
+    if (!pathStat(file)) return null;
+    if (!backupRoot) throw new Error('backupRoot is required before backing up a path');
+    const relative = path.relative(home, file);
+    const insideHome = relative && relative !== '..' && !relative.startsWith(`..${path.sep}`) && !path.isAbsolute(relative);
+    const base = path.join(backupRoot, insideHome ? relative : path.join('external', path.resolve(file).slice(1)));
+    let backup = base;
+    let suffix = 0;
+    while (pathStat(backup)) backup = `${base}.${++suffix}`;
+    fs.mkdirSync(path.dirname(backup), { recursive: true });
+    log(`!! Backing up unmanaged ${file} -> ${backup}`);
+    try {
+        fs.renameSync(file, backup);
+    } catch (error) {
+        if (error.code !== 'EXDEV') throw error;
+        fs.cpSync(file, backup, { recursive: true, dereference: false, verbatimSymlinks: true, force: false, errorOnExist: true });
+        fs.rmSync(file, { recursive: true });
+    }
+    return backup;
+}
+
+function installLink(file, source, options = {}) {
+    const log = options.log || console.log;
+    if (!pathStat(source)) throw new Error(`Managed source path does not exist: ${source}`);
+    if (pathStat(file)?.isSymbolicLink() === true && fs.readlinkSync(file) === source) {
+        log(`==> Already linked: ${file}`);
+        return false;
+    }
+    backupPath(file, options);
+    fs.mkdirSync(path.dirname(file), { recursive: true });
+    fs.symlinkSync(source, file);
+    log(`==> Linked ${file} -> ${source}`);
+    return true;
+}
 
 function replaceWithBackup(file, contents, defaultMode = 0o600) {
     if (fs.existsSync(file) && fs.readFileSync(file, 'utf8') === contents) return false;
@@ -234,7 +281,7 @@ export function configureBrave({
 
     const running = run('pgrep', ['-x', 'brave'], { encoding: 'utf8' });
     if (running.status !== 1) {
-        warn('Close Brave and rerun setup.sh --brave-only to apply page zoom and font sizes.');
+        warn('Close Brave and rerun linux/hooks.sh brave to apply page zoom and font sizes.');
         return;
     }
     const root = path.join(configHome, 'BraveSoftware', 'Brave-Browser');
@@ -244,7 +291,7 @@ export function configureBrave({
     if (path.basename(profile) !== profile || profile === '.' || profile === '..') throw new Error('Invalid Brave profile directory.');
     const preferences = path.join(root, profile, 'Preferences');
     if (!fs.existsSync(preferences)) {
-        warn('Open Brave once, close it, then rerun setup.sh --brave-only to configure the profile.');
+        warn('Open Brave once, close it, then rerun linux/hooks.sh brave to configure the profile.');
         return;
     }
     const current = JSON.parse(fs.readFileSync(preferences, 'utf8'));

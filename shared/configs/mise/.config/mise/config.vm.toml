@@ -1,0 +1,108 @@
+# Headless Ubuntu 24.04+ VM (e.g. exe.dev "exeuntu") platform layer.
+# No desktop, no fonts, no terminals: the laptop renders, the VM runs the
+# shell, editor, toolchains, and agents.
+
+[bootstrap.files."/etc/apt/apt.conf.d/90-initd.conf"]
+phase   = "pre-packages"
+owner   = "root"
+group   = "root"
+mode    = "0644"
+# Wait up to 5 min for cloud-init / unattended-upgrades dpkg locks, and skip
+# Recommends across mise bootstrap and manual apt runs.
+content = """
+APT::Install-Recommends "false";
+DPkg::Lock::Timeout "300";
+"""
+
+[bootstrap.apt.sources.fish]
+# Ubuntu 24.04 ships fish 3.7; the shared config requires fish 4.x.
+ppa = "fish-shell/release-4"
+
+[bootstrap.apt.sources.github-cli]
+uris        = "https://cli.github.com/packages"
+suites      = "stable"
+components  = "main"
+key         = "https://cli.github.com/packages/githubcli-archive-keyring.gpg"
+fingerprint = "7F38BBB59D064DBCB3D84D725612B36462313325"
+
+# ── Ubuntu apt packages ────────────────────────────────────────────────
+# Neovim is installed and pinned by mise [tools].
+# tmux here is 3.4 (fallback only); vm/hooks.sh tmux installs the current
+# upstream tmux-builds release into ~/.local/bin, ahead of it on PATH.
+# Docker is handled in vm/hooks.sh docker because exeuntu ships Docker already.
+[bootstrap.packages]
+"apt:tmux"                = "latest"
+"apt:tig"                 = "latest"
+"apt:git"                 = "latest"
+"apt:gnupg"               = "latest"
+"apt:btop"                = "latest"
+"apt:lsof"                = "latest"
+"apt:ca-certificates"     = "latest"
+"apt:curl"                = "latest"
+"apt:unzip"               = "latest"
+"apt:kitty-terminfo"      = "latest" # terminfo for bare kitty ssh
+"apt:ncurses-term"        = "latest" # terminfo for xterm-ghostty
+"apt:fish"                = "latest"
+"apt:gh"                  = "latest"
+"apt:unattended-upgrades" = "latest"
+
+# Build dependencies for mise-managed Python / Node and nvim treesitter
+"apt:build-essential"     = "latest"
+"apt:libssl-dev"          = "latest"
+"apt:libreadline-dev"     = "latest"
+"apt:libyaml-dev"         = "latest"
+"apt:libgmp-dev"          = "latest"
+"apt:zlib1g-dev"          = "latest"
+"apt:libffi-dev"          = "latest"
+"apt:libxml2-dev"         = "latest"
+"apt:libxslt1-dev"        = "latest"
+
+# ── Unattended security updates (security pockets only) ────────────────
+# exe.dev's image masks apt timers and drops docker-disable-periodic-update;
+# `zz-` sorts after it byte-wise.
+[bootstrap.files."/etc/apt/apt.conf.d/zz-initd-security-updates"]
+owner   = "root"
+group   = "root"
+mode    = "0644"
+content = """
+// Written by initd (mise config.vm.toml): install security fixes unattended, daily.
+APT::Periodic::Enable "1";
+APT::Periodic::Update-Package-Lists "1";
+APT::Periodic::Unattended-Upgrade "1";
+#clear Unattended-Upgrade::Allowed-Origins;
+Unattended-Upgrade::Allowed-Origins {
+  "${distro_id}:${distro_codename}-security";
+  "${distro_id}ESMApps:${distro_codename}-apps-security";
+  "${distro_id}ESM:${distro_codename}-infra-security";
+};
+"""
+
+[bootstrap.services."apt-daily.timer"]
+masked  = false
+enabled = true
+state   = "running"
+
+[bootstrap.services."apt-daily-upgrade.timer"]
+masked  = false
+enabled = true
+state   = "running"
+
+[bootstrap.services."unattended-upgrades.service"]
+masked  = false
+enabled = true
+state   = "running"
+
+[bootstrap.user]
+login_shell = "/usr/bin/fish"
+
+[bootstrap.hooks]
+pre-packages = [
+  '"{{ vars.initd_root }}/vm/hooks.sh" pre-packages',
+]
+# Runs after config.toml's post-packages `gh-auth` hook, so gh is already
+# authenticated when github-ssh and tmux query GitHub.
+post-packages = [
+  '"{{ vars.initd_root }}/vm/hooks.sh" docker',
+  '"{{ vars.initd_root }}/vm/hooks.sh" github-ssh',
+  '"{{ vars.initd_root }}/vm/hooks.sh" tmux',
+]

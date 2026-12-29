@@ -32,10 +32,10 @@ The suite lives in the `tests/` directory, organized by platform and scope:
 
 | Directory | Scope |
 | --- | --- |
-| `tests/linux/` | Linux setup, Firefox, Brave, audio, night-light, and the Quickshell bar logic |
-| `tests/macos/` | Homebrew and macOS bootstrap helpers |
-| `tests/shared/` | Cross-platform links, Fish, tmux, status, agents, and shared config helpers |
-| `tests/vm/` | Headless VM links and the apt/tmux helpers of `vm/bootstrap.sh` (runs on any host) |
+| `tests/linux/` | Real `mise` Linux env sets/dotfiles, `linux/hooks.sh`, Firefox, Brave, Ghostty, audio, night-light, and Quickshell bar logic |
+| `tests/macos/` | Real `mise` macOS env sets/dotfiles, `macos/hooks.sh`, and thin `macos/bootstrap.sh` wrapper |
+| `tests/shared/` | Dispatcher, wrapper step ordering, config coverage, Fish, tmux, status, agents, and shared config helpers |
+| `tests/vm/` | Real `mise` VM env sets/dotfiles, `vm/hooks.sh` (trust store, Docker, GitHub SSH, tmux-builds), and `vm/bootstrap.sh` (runs on any host) |
 
 The individual files are organized as follows:
 
@@ -49,7 +49,7 @@ The individual files are organized as follows:
 | `shared/watcher-lifecycle.test.mjs` | Locks and real watcher takeover |
 | `linux/audio-ports.test.mjs` | Audio parsing and command-line behavior |
 | `macos/bootstrap.test.mjs` | Real `mise` env sets, dotfiles/pruning, keyboard defaults, MDM cask skips, hook ordering, `macos/hooks.sh` helpers, and thin `macos/bootstrap.sh` wrapper |
-| `shared/bootstrap-steps.test.mjs` | Each platform's `main` and `linux/setup.sh` run every step in order; every config in the repo is linked or installed by something |
+| `shared/bootstrap-steps.test.mjs` | Each platform wrapper runs its `mise bootstrap` / `--update` lifecycle in order; refuses root; every config and script in the repo is linked or installed by something |
 | `shared/kitty-start-tmux.test.mjs` | What a kitty window opens: tmux, or fish when tmux is off or fails |
 | `shared/fonts.test.mjs` | Private font sync: clone, update, and every warn-and-continue path |
 | `linux/bar-logic.test.mjs` | Weather icons and colours, load colours, audio device classification, QML call sites |

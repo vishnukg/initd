@@ -13,10 +13,11 @@ usage() {
   cat <<EOF
 Usage: ${prog} [macos|linux|vm] [personal|work]
 
-  macos   macOS on Apple Silicon (alias: mac; optional profile: personal|work)
+  macos   macOS on Apple Silicon (alias: mac)
   linux   Fedora Workstation desktop (Hyprland)
   vm      headless Ubuntu dev box, e.g. exe.dev
 
+An optional profile (personal or work) selects or switches the mise env set.
 With no platform, macOS runs macos and Linux runs linux. A headless Ubuntu
 VM must be named: both are Linux, so the OS alone can't tell them apart.
 EOF
@@ -57,7 +58,7 @@ main() {
   esac
 
   local extra_arg=""
-  if [[ "$#" -eq 2 && "${mode}" == bootstrap && "${target}" == macos && ( "$2" == personal || "$2" == work ) ]]; then
+  if [[ "$#" -eq 2 && "${mode}" == bootstrap && ( "$2" == personal || "$2" == work ) ]]; then
     extra_arg="$2"
   elif [[ "$#" -gt 1 ]]; then
     printf 'Unexpected argument: %s\n\n' "$2" >&2
@@ -67,7 +68,7 @@ main() {
 
   # Catch the obvious mix-up before any installs: running the macOS bootstrap
   # on Linux, or a Linux one on a Mac. Fedora vs Ubuntu is checked by the
-  # platform bootstraps themselves (ensure_fedora / ensure_ubuntu).
+  # platform bootstraps themselves (ensure_supported_platform).
   if [[ "${os}" != "${expected}" ]]; then
     printf "'%s' needs %s, but this machine is %s.\n" "${target}" "${expected}" "${os}" >&2
     exit 1

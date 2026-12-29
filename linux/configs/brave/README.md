@@ -1,6 +1,6 @@
 # Brave on Linux
 
-Close Brave, then run `bash linux/setup.sh --brave-only` from the repository.
+Close Brave, then run `bash linux/hooks.sh brave` from the repository.
 Full Linux setup also applies these settings when Brave is installed.
 
 `appearance.json` records 100% default page zoom, 16px standard page text, and

@@ -5,8 +5,7 @@ replaces `nvm`, `rbenv`, `pyenv`, `tfenv`, and similar single-language tools
 with one binary that handles all of them. It also manages CLI tools and LSP
 servers — anything that needs a pinned version.
 
-This repo's tool inventory lives in `shared/configs/mise/.config/mise/config.toml`, symlinked
-to `~/.config/mise/config.toml` by `shared/lib/link.mjs`.
+This repo's tool inventory and bootstrap configuration live in `shared/configs/mise/.config/mise/`, symlinked to `~/.config/mise` by `ensure_mise_config_link` in `shared/lib/bootstrap.sh`.
 
 ## How mise manages versions
 
@@ -145,12 +144,12 @@ The hybrid costs and gains:
 ## Configuration
 
 `shared/configs/mise/.config/mise/` holds both the global runtime/tool inventory
-and the layered `mise bootstrap` / `mise dotfiles` configuration (currently used
-by macOS, with Linux and VM following next):
+and the layered `mise bootstrap` / `mise dotfiles` configuration for all three
+platforms:
 
 | File | What it contains |
 |---|---|
-| `miserc.toml` | `auto_env = false` and `[env_sets]` (`macos-personal`, `macos-work`); `--save-env` writes the chosen set into the gitignored `miserc.local.toml` |
+| `miserc.toml` | `auto_env = false` and `[env_sets]` (`macos-personal`, `macos-work`, `linux-personal`, `linux-work`, `vm-personal`, `vm-work`); `--save-env` writes the chosen set into the gitignored `miserc.local.toml` |
 | `config.toml` | `[settings]`, `[env]`, `[vars]` (`initd_root`, `git_email`), `[tools]` (runtimes, LSPs, CLI tools, linters/formatters), universal CLI `[dotfiles]`, and shared `[bootstrap.hooks]` |
 | `config.desktop.toml` | Cross-platform desktop `[dotfiles]` (Ghostty, kitty) and the private font sync hook |
 | `config.personal.toml` | Personal `vars.git_email` |
@@ -158,6 +157,8 @@ by macOS, with Linux and VM following next):
 | `config.work.toml` | Prompted `vars.git_email` (empty default) and `skip = true` overrides for MDM-managed macOS apps (`1password`, `google-chrome`, `firefox`) |
 | `config.macos.toml` | Xcode CLT, keyboard defaults, Homebrew formulae/casks, Colima LaunchAgent (`dev.mise.colima`), Fish login shell, macOS dotfiles, and `macos/hooks.sh` hooks |
 | `config.macos-personal.toml` | Personal macOS 1Password commit-signing dotfile group (`~/.config/git/signing.gitconfig`) |
+| `config.linux.toml` | Fedora COPRs, third-party RPM repos, dnf packages, `/etc` drop-ins with `on_change` reloads, `docker.socket`, Fish login shell, Linux desktop `[dotfiles]`, and `linux/hooks.sh` hooks |
+| `config.vm.toml` | Ubuntu apt config, Fish 4 PPA, `github-cli` deb822 source, headless CLI apt packages, unattended security updates + timers, Fish login shell, and `vm/hooks.sh` hooks |
 
 Claude Code is installed as `claude-code` from the mise registry
 (`aqua:anthropics/claude-code`), which downloads the platform-native binary

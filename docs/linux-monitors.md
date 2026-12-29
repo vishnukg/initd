@@ -168,7 +168,7 @@ lid open, the profile with the most enabled outputs wins, so for the BenQ that
 is `benq 32 above` rather than `home benq 32 only`.
 
 Lid close on external power is ignored (`linux/configs/logind/initd-lid-switch.conf`,
-installed into `/etc/systemd/logind.conf.d/` by `linux/setup.sh:configure_lid_switch`).
+installed into `/etc/systemd/logind.conf.d/` by `config.linux.toml`).
 logind's own docked check is not enough here. It skips the lid suspend only while
 an external display is connected *and enabled*, and Hyprland's DPMS off disables
 the output entirely. So hypridle's screen-off at 630 s made the monitor look
@@ -192,7 +192,7 @@ hyprmoncfg 1.20–1.25: the wake is retried while a display still reports off,
 the laptop panel is lit with a real mode when no external shows a picture
 (that is what brought another lid-closed Intel laptop's external back), and an
 enabled display that never wakes rolls the apply back. The paolino COPR stopped
-at 1.17.0, so `install_hyprmoncfg` in `linux/bootstrap.sh` now installs the upstream
+at 1.17.0, so `install_hyprmoncfg` in `linux/hooks.sh` now installs the upstream
 release rpm. If it happens again on 1.28+, the next step is diagnosis, not a
 workaround: `ddcutil detect` / `ddcutil getvcp D6` from the laptop panel
 (a monitor that answers DDC has a live link and a standby problem of its own),
@@ -253,7 +253,7 @@ Three more things about sleep, wake and the lid:
 
 - **Plugging the monitor into a sleeping, closed laptop wakes it.**
   `linux/configs/udev/90-initd-wakeup.rules` (installed by
-  `linux/setup.sh:configure_wakeup_sources`) enables wakeup on the USB root
+  `config.linux.toml`) enables wakeup on the USB root
   hubs, so the Dell's hub coming up on the cable wakes the machine, the
   profile applies with the panel off, and the Dell's power delivery keeps
   logind off the closed lid. Verified 2026-11-08: suspend at 16:59:49, the
@@ -437,7 +437,7 @@ timeouts in `hypridle.conf` are the schedule, not workarounds.
 
 | Shim | Where | Why it exists | Remove when |
 | --- | --- | --- | --- |
-| `initd-hyprland-session.service` and the `systemctl --user start` of it in the `hyprland.start` block | `linux/configs/systemd/user/`, `hyprland.lua` | 0.57 starts `hyprland-session.target` itself, but the sdegler COPR installs it under `/usr/lib64/systemd/user/`, which is not on the user manager's unit path (`systemd-analyze --user unit-paths`). Without the shim `graphical-session.target` is never reached and hyprmoncfgd, Quickshell and the portals never start. | `systemctl --user list-unit-files hyprland-session.target` finds the unit after a package update. Then drop the service, its `linux/links.json` entry, the start line, and the extra variables in the import. |
+| `initd-hyprland-session.service` and the `systemctl --user start` of it in the `hyprland.start` block | `linux/configs/systemd/user/`, `hyprland.lua` | 0.57 starts `hyprland-session.target` itself, but the sdegler COPR installs it under `/usr/lib64/systemd/user/`, which is not on the user manager's unit path (`systemd-analyze --user unit-paths`). Without the shim `graphical-session.target` is never reached and hyprmoncfgd, Quickshell and the portals never start. | `systemctl --user list-unit-files hyprland-session.target` finds the unit after a package update. Then drop the service, its `config.linux.toml` entry, the start line, and the extra variables in the import. |
 | Fixed `hl.monitor` rule for the BenQ at its profiles' mode and scale | `hyprland.lua`, Monitors section | hyprmoncfg's generated file names only the active profile's outputs, so a BenQ hotplugged after `laptop` would arrive through the catch-all at 1.33333x and be rescaled to 1.06667x seconds later; hyprlock lost its surface when the Dell changed mode that way. | hyprmoncfg emits rules for every saved profile's monitors (worth a feature request), or hyprlock survives a mode change. No issue tracks that (the nearest is [hyprwm/hyprlock#779](https://github.com/hyprwm/hyprlock/issues/779)), so test it on a new hyprlock release: drop the rule, lock on the `laptop` profile, plug the BenQ in, and the lock screen must still draw on it once it is rescaled. Until then, a mode or scale change in `hyprmoncfg tui` must be mirrored in the rule. |
 
 Retired so far: `hl.env("HYPRLAND_NO_RT", "1")` (Hyprland 0.57.2 includes PR #16843 dropping realtime scheduling), the `--wake-settle 8s` override (1.17 → 1.28, 2026-11-05;

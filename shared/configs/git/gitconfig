@@ -3,10 +3,10 @@
 
 [user]
 	name = Vishnu Ganesan
-	; No email here: every machine sets its own in the gitignored local.gitconfig
-	; (shared/lib/git-profile.mjs personal|work). useConfigOnly makes git refuse
-	; to commit without one instead of guessing, so a machine never falls back
-	; to the wrong identity.
+	; No email here: every machine renders its own into ~/.config/git/local.gitconfig
+	; via mise dotfiles (config.personal.toml or prompted vars.git_email on work).
+	; useConfigOnly makes git refuse to commit without one instead of guessing, so
+	; a machine never falls back to the wrong identity.
 	useConfigOnly = true
 
 [include]

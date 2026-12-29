@@ -1,7 +1,6 @@
-// Every platform's main, and linux/setup.sh's, runs all of its steps in order.
-// Each step has its own tests, but those call it directly: a step dropped from
-// main, or moved ahead of what it depends on, would pass every one of them.
-// Here the real main runs with each function it can call replaced by a recorder.
+// Every platform wrapper runs its mise bootstrap & update lifecycle in order,
+// refuses to run as root, and accounts for every config and session script in
+// the repository.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -12,98 +11,92 @@ import { fileURLToPath } from 'node:url';
 
 const root = path.resolve(fileURLToPath(new URL('../..', import.meta.url)));
 
-function runMain(t, script, setupStatus = 0) {
-    const home = fs.mkdtempSync(path.join(os.tmpdir(), 'initd-steps-'));
-    t.after(() => fs.rmSync(home, { recursive: true, force: true }));
-    // linux/bootstrap.sh runs setup.sh as a program, not a function.
-    fs.writeFileSync(path.join(home, 'setup.sh'), `#!/bin/bash\necho "step setup.sh"\nexit ${setupStatus}\n`, { mode: 0o755 });
-    return spawnSync('bash', ['-c', `
-source "$1"
-for fn in $(compgen -A function); do
-  case "$fn" in main|log|log_*|initd_*) continue ;; esac
-  eval "$fn() { echo \\"step $fn\\\${*:+ \\$*}\\"; }"
-done
-brew() { echo "step brew $1"; }
-[[ "$1" == */linux/bootstrap.sh ]] && LINUX_DIR="$HOME"
-main
-`, 'steps', path.join(root, script)], {
-        encoding: 'utf8', env: { PATH: '/usr/bin:/bin', HOME: home, TMPDIR: home, NO_COLOR: '1' },
-    });
-}
-
-function stepsOf(t, script) {
-    const result = runMain(t, script);
-    assert.equal(result.status, 0, result.stderr);
-    return result.stdout.split('\n').filter(line => line.startsWith('step '))
-        .map(line => line.slice(5).replace(`${root}/`, ''))
-        .filter(line => !line.startsWith('require_command'));
-}
-
-test('macOS bootstrap runs its wrapper steps in order', t => {
-    const home = fs.mkdtempSync(path.join(os.tmpdir(), 'initd-mac-steps-'));
+function runWrapperSteps(t, platform, args, { savedEnv = false } = {}) {
+    const home = fs.mkdtempSync(path.join(os.tmpdir(), `initd-${platform}-steps-`));
     t.after(() => fs.rmSync(home, { recursive: true, force: true }));
     const logFile = path.join(home, 'steps.log');
+    if (savedEnv) {
+        fs.mkdirSync(path.join(home, '.config/mise'), { recursive: true });
+        fs.writeFileSync(path.join(home, '.config/mise/miserc.local.toml'), `env = ["${platform}-personal"]\n`);
+    }
     const result = spawnSync('bash', ['-c', `
 source "$1"
 for fn in $(compgen -A function); do
-  case "$fn" in main|bootstrap_macos|log|log_*|initd_*) continue ;; esac
+  case "$fn" in dispatch_mise_bootstrap_cli|run_mise_bootstrap|run_mise_update|has_saved_env|mise_can_self_update|log|log_*|initd_*|usage) continue ;; esac
   eval "$fn() { echo \\"step $fn\\\${*:+ \\$*}\\" >> \\"$STEPS_LOG\\"; }"
 done
-resolve_env_set() { echo "step resolve_env_set\${*:+ \$*}" >> "$STEPS_LOG"; echo "macos-personal"; }
+resolve_env_set() { echo "step resolve_env_set\${*:+ \$*}" >> "$STEPS_LOG"; echo "${platform}-personal"; }
+mise_can_self_update() { return 0; }
 mise() { echo "step mise $*" >> "$STEPS_LOG"; }
-bootstrap_macos personal
-`, 'steps', path.join(root, 'macos/bootstrap.sh')], {
-        encoding: 'utf8', env: { PATH: '/usr/bin:/bin', HOME: home, TMPDIR: home, NO_COLOR: '1', STEPS_LOG: logFile },
+dispatch_mise_bootstrap_cli "${platform}" ${args}
+`, 'steps', path.join(root, `${platform}/bootstrap.sh`)], {
+        encoding: 'utf8',
+        env: { PATH: '/usr/bin:/bin', HOME: home, TMPDIR: home, NO_COLOR: '1', STEPS_LOG: logFile },
     });
     assert.equal(result.status, 0, result.stderr);
-    const steps = fs.readFileSync(logFile, 'utf8').trim().split('\n').map(line => line.slice(5));
-    assert.deepEqual(steps, [
-        'ensure_user_context',
-        'ensure_supported_platform',
-        'ensure_mise',
-        'ensure_mise_config_link',
-        'resolve_env_set personal',
-        'mise -E macos-personal bootstrap --upgrade --force-dotfiles --prune-dotfiles --prompt-vars --yes --raw --save-env',
-    ]);
-});
+    return fs.readFileSync(logFile, 'utf8').trim().split('\n').map(line => line.slice(5));
+}
 
-test('Linux bootstrap runs every step, in order', t => {
-    assert.deepEqual(stepsOf(t, 'linux/bootstrap.sh'), [
-        'ensure_user_context', 'ensure_fedora', 'queue_listed_packages', 'ensure_video_codecs', 'ensure_gh',
-        'ensure_1password', 'ensure_brave', 'queue_docker', 'install_queued_packages', 'ensure_hyprmoncfg',
-        'ensure_docker', 'ensure_mise_local', 'ensure_gh_auth', 'sync_fonts', 'setup_git_profile',
-        'link_managed_configs linux', 'sync_wallpapers', 'sync_ssh_keys', 'ensure_mise_tools',
-        'configure_agent_statuslines', 'setup.sh', 'ensure_fish', 'run_update linux',
-    ]);
-});
+for (const [platform, hasPrepare] of [['macos', true], ['linux', false], ['vm', false]]) {
+    test(`${platform} bootstrap runs its wrapper steps in order`, t => {
+        // Act
+        const steps = runWrapperSteps(t, platform, 'personal');
 
-test('a failing setup.sh stops the Linux bootstrap instead of finishing as if it worked', t => {
-    const result = runMain(t, 'linux/bootstrap.sh', 7);
-    assert.equal(result.status, 7, result.stderr);
-    assert.match(result.stdout, /^step setup\.sh$/m);
-    assert.doesNotMatch(result.stdout, /step ensure_fish|initd finished/);
-});
+        // Assert
+        assert.deepEqual(steps, [
+            'ensure_user_context',
+            'ensure_supported_platform',
+            ...(hasPrepare ? ['prepare_platform_env'] : []),
+            'ensure_mise_local',
+            'ensure_mise_config_link',
+            `resolve_env_set ${platform} personal`,
+            `mise -E ${platform}-personal bootstrap --upgrade --force-dotfiles --prune-dotfiles --prompt-vars --yes --raw --save-env`,
+        ]);
+    });
+}
 
-test('VM bootstrap runs every step, in order', t => {
-    assert.deepEqual(stepsOf(t, 'vm/bootstrap.sh'), [
-        'ensure_user_context', 'ensure_ubuntu', 'install_packages', 'ensure_trust_store',
-        'ensure_security_updates', 'ensure_fish_ppa', 'ensure_docker', 'ensure_gh', 'ensure_mise_local',
-        'ensure_gh_auth vm/bootstrap.sh', 'ensure_github_ssh', 'setup_git_profile', 'link_managed_configs vm',
-        'ensure_mise_tools', 'configure_agent_statuslines', 'ensure_tmux', 'ensure_fish', 'run_update vm',
-    ]);
-});
+for (const [platform, hasPrepare, hasPre] of [['macos', true, false], ['linux', false, false], ['vm', false, true]]) {
+    test(`${platform} --update runs its wrapper steps in order`, t => {
+        // Act
+        const steps = runWrapperSteps(t, platform, '--update', { savedEnv: true });
 
-test('Linux setup.sh runs every step, in order', t => {
-    assert.deepEqual(stepsOf(t, 'linux/setup.sh'), [
-        'install_nerd_font FiraCode Nerd Font FiraCode FiraCode.zip',
-        'install_nerd_font Symbols Nerd Font SymbolsNerdFont NerdFontsSymbolsOnly.zip',
-        'install_morewaita_icon_theme', 'disable_unused_daemons', 'configure_zram', 'configure_sysctl',
-        'configure_journald', 'configure_dnf', 'configure_lid_switch', 'configure_wakeup_sources',
-        'configure_wifi_powersave', 'configure_initramfs_bluetooth', 'configure_firewall',
-        'check_hyprland_session', 'mask_desktop_user_units', 'configure_user_units', 'apply_gsettings_theme',
-        'apply_gsettings_keyboard', 'configure_blueman_headless', 'run_node linux/setup-apps.mjs all',
-        'add_user_to_video_group', 'grant_i2c_access',
-    ]);
+        // Assert
+        assert.deepEqual(steps, [
+            'ensure_user_context',
+            'ensure_supported_platform',
+            ...(hasPrepare ? ['prepare_platform_env'] : []),
+            'ensure_mise_local',
+            'ensure_mise_config_link',
+            ...(hasPre ? ['pre_update_platform'] : []),
+            'mise bootstrap --self-update --upgrade --force-dotfiles --prune-dotfiles --yes --raw',
+            'post_update_platform',
+        ]);
+    });
+}
+
+test('ensure_mise_local upgrades an older mise that lacks mise bootstrap subcommands', t => {
+    // Arrange
+    const home = fs.mkdtempSync(path.join(os.tmpdir(), 'initd-old-mise-'));
+    t.after(() => fs.rmSync(home, { recursive: true, force: true }));
+    const bin = path.join(home, 'bin');
+    const log = path.join(home, 'calls.log');
+    fs.mkdirSync(bin);
+    fs.writeFileSync(path.join(bin, 'mise'), [
+        '#!/bin/bash',
+        'echo "mise $*" >> "$CALLS_LOG"',
+        '[[ "$1" == bootstrap ]] && exit 2',
+        'exit 0',
+    ].join('\n'), { mode: 0o755 });
+
+    // Act
+    const result = spawnSync('bash', ['-c', 'source "$1"\nensure_mise_local', 'upgrade', path.join(root, 'shared/lib/bootstrap.sh')], {
+        encoding: 'utf8',
+        env: { PATH: `${bin}:/usr/bin:/bin`, HOME: home, NO_COLOR: '1', CALLS_LOG: log },
+    });
+
+    // Assert
+    assert.equal(result.status, 0, result.stderr);
+    assert.ok(fs.readFileSync(log, 'utf8').includes('mise self-update --yes'));
 });
 
 test('bootstrap refuses to run as root', () => {
@@ -125,23 +118,8 @@ echo continued`;
     assert.equal(asUser.stdout, 'continued\n', asUser.stderr);
 });
 
-test('a mise tool that fails to install warns and lets bootstrap carry on', () => {
-    // Act
-    const result = spawnSync('bash', ['-c', `set -euo pipefail
-source "$1"
-ROOT_DIR=/initd
-mise() { [[ "$3" != install ]]; }
-ensure_mise_tools
-echo continued`, 'mise', path.join(root, 'shared/lib/bootstrap.sh')], { encoding: 'utf8' });
-
-    // Assert
-    assert.equal(result.status, 0, result.stderr);
-    assert.match(result.stderr, /mise install did not finish/);
-    assert.match(result.stdout, /continued/);
-});
-
-// The link tests read their expectations from links.json and mise configs, so
-// an entry dropped by accident would leave them green. Start from the files instead.
+// Start from every config and session script on disk so an entry dropped from
+// the mise configs or hooks cannot slip past tests that only read the configs.
 test('every config and session script in the repo is linked or installed by something', () => {
     // Arrange
     const read = file => fs.readFileSync(path.join(root, file), 'utf8');
@@ -149,10 +127,13 @@ test('every config and session script in the repo is linked or installed by some
     const miseConfigs = fs.readdirSync(path.join(root, miseDir))
         .filter(name => name.endsWith('.toml') && !name.endsWith('.local.toml'))
         .map(name => `${miseDir}/${name}`);
-    const users = ['shared/links.json', 'linux/links.json', 'vm/links.json', ...miseConfigs,
-        'macos/bootstrap.sh', 'macos/hooks.sh', 'linux/setup.sh', 'linux/setup-apps.mjs',
-        'shared/lib/bootstrap.sh'].map(read).join('\n')
-        .replaceAll('${CONFIGS_DIR}', 'linux/configs');
+    const users = [
+        ...miseConfigs,
+        'macos/bootstrap.sh', 'macos/hooks.sh',
+        'linux/bootstrap.sh', 'linux/hooks.sh', 'linux/setup-apps.mjs',
+        'vm/bootstrap.sh', 'vm/hooks.sh',
+        'shared/lib/bootstrap.sh',
+    ].map(read).join('\n');
     const children = dir => fs.readdirSync(path.join(root, dir)).filter(name => !name.startsWith('.'));
     const paths = [
         ...children('shared/configs').map(name => `configs/${name}`),
