@@ -67,6 +67,28 @@ also uses the cached `mise activate` hook so direct tool directories take
 precedence over shims; non-interactive contexts retain the stable shim fallback.
 There is no `/etc/paths` modification or Neovim-specific PATH workaround.
 
+### Check for old mise paths
+
+An older `config.fish` saved some mise install directories in the
+universal `fish_user_paths`, which outlives the config. They send tools like
+`zoxide` through a mise shim and make Fish start more slowly. Check each machine
+once, in Fish; no output means there is nothing to fix:
+
+```fish
+set -eg fish_user_paths   # look past this session's copy at the saved one
+string match -- '*/mise/installs/*' $fish_user_paths
+```
+
+If it prints something, remove those entries in the same shell, then open a new
+one:
+
+```fish
+set -U fish_user_paths (string match -v -- '*/mise/installs/*' $fish_user_paths)
+```
+
+`set -U | grep` is not a reliable check: `set` shortens long values. The personal
+Mac was clean on 2026-12-29.
+
 ## Abbreviations vs aliases
 
 Fish has both. Prefer `abbr` for commands you type interactively — they expand
