@@ -212,9 +212,9 @@ test('mise macos-personal declares keyboard defaults and hooks in the right orde
 
     const workPlan = f.mise('-E', 'macos-work', 'bootstrap', 'plan');
     assert.equal(workPlan.status, 0, workPlan.stderr);
-    for (const skipped of ['brew-cask:1password', 'brew-cask:google-chrome', 'brew-cask:firefox']) {
-        assert.doesNotMatch(workPlan.stdout, new RegExp(`package:${skipped}\\b`), `${skipped} must be skipped on macos-work`);
-    }
+    assert.doesNotMatch(workPlan.stdout, /package:brew-cask:google-chrome\b/, 'google-chrome must be skipped on macos-work');
+    assert.match(workPlan.stdout, /package:brew-cask:1password\b/);
+    assert.match(workPlan.stdout, /package:brew-cask:firefox\b/);
     assert.match(workPlan.stdout, /package:brew:fish\b/);
     assert.doesNotMatch(workPlan.stdout, /ssh-keys/, 'work machines must not schedule the personal ssh-keys hook');
 });

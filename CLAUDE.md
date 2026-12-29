@@ -139,7 +139,7 @@ update.sh [macos|linux|vm]                    # delegates to bootstrap.sh --upda
   ├─ mise [-E <env_set>] bootstrap [--self-update] --upgrade --force-dotfiles --prune-dotfiles [--prompt-vars --save-env] --yes --raw
   │    ├─ macos (config.macos*.toml):
   │    │    ├─ [bootstrap.macos]              # headless Xcode Command Line Tools
-  │    │    ├─ [bootstrap.packages]           # Homebrew formulae + casks (config.work.toml skips 1password, google-chrome, firefox)
+  │    │    ├─ [bootstrap.packages]           # Homebrew formulae + casks (config.work.toml skips google-chrome)
   │    │    ├─ post-packages hooks            # shared/lib/bootstrap.sh gh-auth, fonts
   │    │    ├─ [dotfiles] & [dotfile_groups]  # CLI + desktop + Colima template + ~/.hushlogin + rendered local.gitconfig + personal groups
   │    │    ├─ post-dotfiles hooks            # macos/hooks.sh 1password-agent, local-fonts; shared/lib/bootstrap.sh ssh-keys (personal)

@@ -7,9 +7,7 @@
 default = ""
 prompt  = "Work git email for this machine"
 
-# Skip apps commonly managed by corporate MDM / their own updaters on work Macs.
+# Skip apps managed by corporate MDM / their own updaters on work Macs.
 # Machine-local overrides can also be added in the gitignored config.work.local.toml.
 [bootstrap.packages]
-"brew-cask:1password"     = { skip = true }
 "brew-cask:google-chrome" = { skip = true }
-"brew-cask:firefox"       = { skip = true }

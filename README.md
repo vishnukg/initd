@@ -179,7 +179,7 @@ has a work profile). The chosen set is saved to the gitignored `miserc.local.tom
   directly into `/opt/homebrew` and `/Applications`. `config.macos.toml` sets
   `[bootstrap.brew] adopt = true` so existing `/Applications/*.app` bundles on
   personal Macs are adopted cleanly, while `config.work.toml` sets `skip = true`
-  on `brew-cask:1password`, `brew-cask:google-chrome`, and `brew-cask:firefox`
+  on `brew-cask:google-chrome`
   for MDM-managed work Macs (add per-machine skips in gitignored
   `config.work.local.toml`).
 - **Adding/pruning packages:** run `mise bootstrap packages use brew:<name>`

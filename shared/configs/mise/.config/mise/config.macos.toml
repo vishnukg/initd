@@ -32,7 +32,7 @@ key_repeat         = 2
 "brew:docker-compose"           = "latest"
 "brew:docker-credential-helper" = "latest"
 
-# Apps (work profile skips 1password, google-chrome, firefox via config.work.toml)
+# Apps (work profile skips google-chrome via config.work.toml)
 "brew-cask:1password"           = "latest"
 "brew-cask:betterdisplay"       = "latest"
 "brew-cask:google-chrome"       = "latest"
