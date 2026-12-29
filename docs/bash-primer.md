@@ -162,6 +162,7 @@ for file in bootstrap.sh update.sh test.sh \
   macos/bootstrap.sh macos/hooks.sh \
   linux/bootstrap.sh linux/hooks.sh linux/scripts/*.sh \
   linux/configs/networkmanager/90-initd-wifi-powersave \
+  linux/configs/networkmanager/90-initd-wifi-bgscan \
   vm/bootstrap.sh vm/hooks.sh; do
   bash -n "$file" || exit
 done

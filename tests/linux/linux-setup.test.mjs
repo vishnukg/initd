@@ -9,7 +9,7 @@
 //   2. Linux app setup (linux/setup-apps.mjs: Firefox profile discovery, links,
 //      zoom safety, default browser).
 //   3. Linux hooks (linux/hooks.sh: Docker conflict guard, video
-//      codecs, unused daemons, firewall, Wi-Fi power save script, i2c access,
+//      codecs, unused daemons, firewall, Wi-Fi power save and scan scripts, i2c access,
 //      gsettings, blueman headless, local fonts, wallpapers, firmware).
 //   4. Thin linux/bootstrap.sh wrapper and shared fisher hook.
 import { test } from 'node:test';
@@ -177,6 +177,7 @@ test('config.linux.toml declares COPRs, repos, dnf weak-deps config, /etc drop-i
     assert.match(toml, /initd-lid-switch\.conf"[\s\S]*?systemctl kill -s HUP systemd-logind\.service/);
     assert.match(toml, /90-initd-wakeup\.rules"[\s\S]*?udevadm trigger --action=add --subsystem-match=usb/);
     assert.match(toml, /90-initd-wifi-powersave"[\s\S]*?mode\s*=\s*"0755"[\s\S]*?90-initd-wifi-powersave apply/);
+    assert.match(toml, /90-initd-wifi-bgscan"\][\s\S]*?mode\s*=\s*"0755"[\s\S]*?90-initd-wifi-bgscan apply/);
     assert.match(toml, /initd-bluetooth\.conf"[\s\S]*?dracut -f --regenerate-all/);
 
     // Assert: Docker socket activation without stopping running containers
@@ -626,6 +627,54 @@ test('Wi-Fi power save script turns it off on AC, on on battery, and only for wi
     // Act / Assert: other dispatcher events and wired interfaces change nothing
     assert.deepEqual(run('wlan0', 'down'), []);
     assert.deepEqual(run('eth0', 'up'), []);
+});
+
+test('Wi-Fi scan script stops background scanning on the network in use, and only there', t => {
+    // Arrange: a busctl that answers like wpa_supplicant and records what gets set
+    const home = fs.mkdtempSync(path.join(os.tmpdir(), 'initd-wifi-bgscan-'));
+    t.after(() => fs.rmSync(home, { recursive: true, force: true }));
+    const sys = path.join(home, 'sys');
+    fs.mkdirSync(path.join(sys, 'class/net/wlan0/wireless'), { recursive: true });
+    fs.mkdirSync(path.join(sys, 'class/net/eth0'), { recursive: true });
+    const bin = path.join(home, 'bin');
+    fs.mkdirSync(bin);
+    const log = path.join(home, 'log');
+    fs.writeFileSync(path.join(bin, 'busctl'), `#!/bin/bash
+printf '<%s>' "$@" >> "$BUSCTL_LOG"; echo >> "$BUSCTL_LOG"
+case "$*" in
+  *GetInterface*) [ -n "$SUPPLICANT" ] || exit 1; echo 'o "/fi/w1/wpa_supplicant1/Interfaces/3"' ;;
+  *CurrentNetwork) echo "o \\"$NETWORK\\"" ;;
+esac
+`, { mode: 0o755 });
+    const script = path.join(root, 'linux/configs/networkmanager/90-initd-wifi-bgscan');
+    const network = '/fi/w1/wpa_supplicant1/Interfaces/3/Networks/7';
+    const run = (args, env = {}) => {
+        fs.rmSync(log, { force: true });
+        const result = spawnSync(script, args, {
+            env: { PATH: `${bin}:/usr/bin:/bin`, INITD_SYS: sys, BUSCTL_LOG: log, SUPPLICANT: '1', NETWORK: network, ...env },
+            encoding: 'utf8', timeout: 10000,
+        });
+        assert.equal(result.status, 0, result.stderr);
+        const calls = fs.existsSync(log) ? fs.readFileSync(log, 'utf8').trim().split('\n') : [];
+        return { calls, set: calls.filter(call => call.startsWith('<set-property>')) };
+    };
+    const cleared = [
+        `<set-property><fi.w1.wpa_supplicant1><${network}><fi.w1.wpa_supplicant1.Network><Properties><a{sv}><1><bgscan><s><>`,
+    ];
+
+    // Act / Assert: a new connection, and the one already up at install time
+    const up = run(['wlan0', 'up']);
+    assert.deepEqual(up.set, cleared);
+    assert.match(up.calls[0], /^<--auto-start=no>.*<GetInterface><s><wlan0>$/);
+    assert.deepEqual(run(['apply']).set, cleared);
+
+    // Act / Assert: not connected, or no wpa_supplicant - nothing to change
+    assert.deepEqual(run(['wlan0', 'up'], { NETWORK: '/' }).set, []);
+    assert.deepEqual(run(['wlan0', 'up'], { SUPPLICANT: '' }).set, []);
+
+    // Act / Assert: other dispatcher events and wired interfaces never reach D-Bus
+    assert.deepEqual(run(['wlan0', 'down']).calls, []);
+    assert.deepEqual(run(['eth0', 'up']).calls, []);
 });
 
 const rpmMock = installed => `

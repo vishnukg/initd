@@ -242,6 +242,13 @@ on_change = [
   "sudo /etc/NetworkManager/dispatcher.d/90-initd-wifi-powersave apply",
 ]
 
+[bootstrap.files."/etc/NetworkManager/dispatcher.d/90-initd-wifi-bgscan"]
+source    = "~/.config/initd/linux/configs/networkmanager/90-initd-wifi-bgscan"
+owner     = "root"
+group     = "root"
+mode      = "0755"
+on_change = "sudo /etc/NetworkManager/dispatcher.d/90-initd-wifi-bgscan apply"
+
 [bootstrap.files."/etc/dracut.conf.d/initd-bluetooth.conf"]
 source    = "~/.config/initd/linux/configs/dracut/initd-bluetooth.conf"
 owner     = "root"

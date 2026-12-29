@@ -201,7 +201,7 @@ has a work profile). The chosen set is saved to the gitignored `miserc.local.tom
   package list (`@c-development`, EasyEffects + LV2 plugins, codecs, etc. —
   Neovim is omitted so mise owns it), deploys all `/etc` drop-ins (ZRAM,
   sysctl/BBR, journald cap, logind lid-switch, USB wakeup & Wi-Fi power-save
-  udev/NM rules, dracut Bluetooth) with `on_change` reloads, enables
+  udev/NM rules, no background Wi-Fi scans, dracut Bluetooth) with `on_change` reloads, enables
   `docker.socket` (disabling `docker.service` without stopping running
   containers), sets `/usr/bin/fish` as login shell, and links all Linux desktop
   dotfiles and session scripts.

@@ -1,0 +1,54 @@
+#!/bin/bash
+# No background Wi-Fi scanning while connected. Installed (copied, root-owned -
+# NetworkManager refuses a dispatcher script anyone else can write) to
+# /etc/NetworkManager/dispatcher.d/ by config.linux.toml ([bootstrap.files]).
+#
+# Two callers:
+#   - NetworkManager, as a dispatcher script (`<interface> <action>`): on "up",
+#     because NM hands wpa_supplicant a new network, with its own scan setting,
+#     every time a connection activates.
+#   - on_change in config.linux.toml, as `apply`, for the connection already up.
+#
+# Why: NM has wpa_supplicant look for a better access point every 30 s while the
+# signal is weak. Each scan takes the radio off the router's channel for 4-5 s,
+# and SSH typing to the dev box went from 20 ms a key to 100-140 ms while it did.
+#
+# The cost is roaming: the laptop keeps its access point until the signal is
+# lost. NM has no setting for this in 1.58, short of locking each network to one
+# access point. Once `wifi.bgscan` ships (NetworkManager MR 2593), replace this
+# script with an empty `wifi.bgscan=` under [device] in NetworkManager.conf.
+
+set -u
+
+SYS="${INITD_SYS:-/sys}"
+WPA=fi.w1.wpa_supplicant1
+
+# busctl prints an object path as: o "/fi/w1/..."; keep what is in the quotes.
+object_path() {
+  local reply
+  reply="$(busctl "$@" 2>/dev/null)" || return 1
+  reply="${reply#*\"}"
+  reply="${reply%\"*}"
+  # "/" is how D-Bus says there is none.
+  [[ "${reply}" == /?* ]] && printf '%s\n' "${reply}"
+}
+
+# wpa_supplicant applies the change to the live connection, without a reconnect.
+# --auto-start=no: never start it on a machine that uses something else.
+stop_scanning() {
+  local interface network
+  interface="$(object_path --auto-start=no --timeout=5 \
+    call "${WPA}" /fi/w1/wpa_supplicant1 "${WPA}" GetInterface s "$1")" || return 0
+  network="$(object_path get-property "${WPA}" "${interface}" "${WPA}.Interface" CurrentNetwork)" || return 0
+  busctl set-property "${WPA}" "${network}" "${WPA}.Network" Properties 'a{sv}' 1 bgscan s '' || true
+}
+
+case "${1:-}:${2:-}" in
+  apply:*)
+    for interface in "${SYS}"/class/net/*; do
+      [[ -d "${interface}/wireless" ]] && stop_scanning "${interface##*/}"
+    done
+    ;;
+  *:up) [[ -d "${SYS}/class/net/${1}/wireless" ]] && stop_scanning "$1" ;;
+esac
+exit 0
