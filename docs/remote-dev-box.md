@@ -41,7 +41,8 @@ personal laptops. Work machines are deliberately left out.
   reconnect loop instead of a shell. Hyprland binds it to `SUPER+t`; on a
   personal Mac, `macos/hooks.sh videv-app` creates `~/Applications/videv.app`
   (icon: `macos/configs/videv/`), which starts it in a separate kitty, so `cmd+tab` moves between local and dev
-  box windows. The blue host name in tmux's status line marks the box. It was
+  box windows. A solid pastel blue `REMOTE` label with the host name, in
+  tmux's status line, marks the box. It was
   Ghostty until 2026-12-29; [terminals.md](terminals.md) says why. A connection
   dropped across sleep reconnects in place; a clean detach or last-window exit
   closes the window while the box's tmux keeps the session.
