@@ -94,24 +94,19 @@ This repo uses **both**, each where it is strongest:
   It also sets `mise_fish_mode disable_arrow` before sourcing. mise's script
   otherwise installs a PWD hook that re-evaluates the toolset on every `cd`
   and then again at the next prompt; the prompt hook alone suffices, since
-  fish_prompt handlers run before the prompt is drawn.
+  fish_prompt handlers run before the prompt is drawn. cd + prompt is ~30 ms
+  on 54 tools, ~23 ms of it the `hook-env` run: mise does a full
+  re-evaluation on every directory change (it schedules its enter/leave hooks
+  there), so `hook_env.cache_ttl` and `hook_env.chpwd_only` cannot skip it —
+  both measure the same ~23 ms. A prompt in the same directory takes the
+  early-exit path at ~7 ms.
 
-  **Outside a project, that prompt hook is skipped.** mise re-reads every
-  installed tool after each `cd`, on purpose
-  ([#15293](https://github.com/jdx/mise/issues/15293)): a project's hooks and
-  templates may depend on the directory. `hook_env.cache_ttl` and
-  `hook_env.chpwd_only` don't avoid it. But with no mise file in the directory
-  or above it, only the global config applies, so `config.fish` wraps
-  `__mise_env_eval` and runs it only when the global config, the installed
-  tools or a `MISE_*` variable changed (`__initd_mise_state`, ~1.4 ms). Inside a
-  project mise runs on every prompt as usual. If idiomatic version files
-  (`.nvmrc`) are ever turned on, add them there.
-
-  | Linux laptop on battery, median (2026-12-30) | Before | After |
-  |---|---|---|
-  | `cd` between plain folders, to a drawn prompt | 45 ms | 13 ms |
-  | Enter on an empty line | 12 ms | 9 ms |
-  | `cd` into or out of a project | 53 ms | unchanged |
+  **Tried and dropped (2026-12-30): skipping that run outside projects.** Wrapping
+  mise's `__mise_env_eval` took `cd` from 45 to 13 ms on the Linux laptop on
+  battery, but it relied on an internal function name and on our own list of
+  the files mise reads; a file missing from that list would mean a wrong tool
+  version with no warning. mise runs it on purpose
+  ([#15293](https://github.com/jdx/mise/issues/15293)). Commit `6b313e3` has it.
 
 `config.fish` deliberately does **not** put any `~/.local/share/mise/installs/…`
 directory on PATH itself. It used to add starship's and zoxide's so the prompt
@@ -141,9 +136,9 @@ The hybrid costs and gains:
 - **Per interactive shell:** generate mise activation, then Starship/zoxide
   init, at startup. Fresh generation avoids cache races,
   stale binary references after upgrades, and captured PATH from other shells.
-- **Per prompt:** nothing outside a project. Inside one, a `mise hook-env` call:
-  ~5 ms when nothing changed, ~35 ms after a `cd`. This replaces the ~25ms
-  previously paid on *every tool launch*.
+- **Per prompt:** one `mise hook-env` call — ~7 ms when the directory and
+  config files are unchanged (early exit), ~23 ms after a `cd`. This replaces
+  the ~25ms previously paid on *every tool launch*.
 - **Non-interactive contexts** are unchanged: shims stay on PATH as the
   fallback and keep working everywhere.
 

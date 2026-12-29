@@ -30,7 +30,7 @@ function fixture(t) {
         fs.writeFileSync(path.join(bin, tool), `#!${process.execPath}\nconsole.log('set -g __initd_seen_${tool} '+(process.env.INITD_TEST_VERSION || 'one')); process.exit(process.env.INITD_TEST_FAIL ? 1 : 0);\n`, { mode: 0o755 });
     }
     const env = { ...process.env, HOME: root, XDG_CONFIG_HOME: path.join(root, 'config'), XDG_CACHE_HOME: path.join(root, 'cache'), TMUX: 'fixture', TERM: 'xterm-256color', MISE_FISH_AUTO_ACTIVATE: '0' };
-    return { root, env, bin, run: (code, interactive = true, extra = {}) => plain(execFileSync(fish, [...(interactive ? ['-i'] : []), '-c', code], { cwd: root, env: { ...env, ...extra }, encoding: 'utf8' })) };
+    return { root, env, bin, run: (code, interactive = true, extra = {}) => plain(execFileSync(fish, [...(interactive ? ['-i'] : []), '-c', code], { env: { ...env, ...extra }, encoding: 'utf8' })) };
 }
 function cachedToolInit(shell) {
     // Fish may create its own cache directory; only persisted tool init is a
@@ -75,46 +75,6 @@ test('tool init is fresh, rejects failed output, and activates mise at startup',
     assert.equal(updated, 'two');
     assert.equal(failed, '');
     assert.deepEqual(cachedToolInit(shell), []);
-});
-test('the mise prompt check runs in projects and on changes, and is skipped everywhere else', { skip: noFish }, t => {
-    // Arrange: a mise whose prompt check only counts its runs
-    const shell = fixture(t);
-    fs.writeFileSync(path.join(shell.bin, 'mise'), '#!/bin/sh\necho "function __mise_env_eval; set -ga runs x; end"\n', { mode: 0o755 });
-    for (const dir of ['.config/mise', '.local/share/mise/installs/node', 'plain/sub', 'project/sub', 'old']) {
-        fs.mkdirSync(path.join(shell.root, dir), { recursive: true });
-    }
-    for (const file of ['.config/mise/config.toml', 'project/mise.toml', 'old/.tool-versions']) {
-        fs.writeFileSync(path.join(shell.root, file), '');
-    }
-    // Well in the past, so only the changes below count as changes
-    for (const file of ['.config/mise/config.toml', '.local/share/mise/installs/node']) {
-        fs.utimesSync(path.join(shell.root, file), 1e9, 1e9);
-    }
-    const steps = [
-        ['a plain folder', 'cd ~/plain', 0],
-        ['its subfolder', 'cd ~/plain/sub', 0],
-        ['the global config changed', 'touch -t 202001010000 ~/.config/mise/config.toml', 1],
-        ['no further change', 'true', 0],
-        ['a tool was installed or removed', 'touch -t 202001010000 ~/.local/share/mise/installs/node', 1],
-        ['mise shell set a version', 'set -gx MISE_NODE_VERSION 20', 1],
-        ['the version stays set', 'cd ~/plain', 0],
-        ['entering a project', 'cd ~/project', 1],
-        ['staying in the project', 'true', 1],
-        ['a project subfolder', 'cd ~/project/sub', 1],
-        ['leaving the project', 'cd ~/plain', 1],
-        ['outside again', 'cd ~/plain/sub', 0],
-        ['a .tool-versions project', 'cd ~/old', 1],
-        ['leaving that one', 'cd ~', 1],
-        ['a change in the current second', 'touch ~/.config/mise/config.toml', 1],
-        ['another one before the second is over', 'touch ~/.config/mise/config.toml', 1],
-    ];
-
-    // Act
-    const output = shell.run(steps.map(([, command]) => `${command}; set -g runs; __mise_env_eval; count $runs`).join('\n'));
-
-    // Assert
-    const runs = output.split('\n').map(Number);
-    assert.deepEqual(steps.map(([name], i) => [name, runs[i]]), steps.map(([name, , expected]) => [name, expected]));
 });
 test('concurrent Fish startups have independent init and do not write a shared cache', { skip: noFish }, async t => {
     // Arrange
