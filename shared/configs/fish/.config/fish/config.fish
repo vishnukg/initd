@@ -226,13 +226,49 @@ end
 # and the prompt hook alone is enough: fish_prompt handlers run before the
 # prompt is drawn, so the environment is current by the time anything can be
 # typed. Node still switches versions identically on entering and leaving a
-# project. cd + prompt is ~30 ms on 54 tools, of which ~23 ms is the hook-env
-# run itself: mise does a full re-evaluation on every directory change (it has
-# to schedule its enter/leave hooks there), so hook_env.cache_ttl and
-# hook_env.chpwd_only cannot skip it - both were measured at the same ~23 ms.
-# A prompt in the same directory takes the early-exit path, ~7 ms.
+# project.
 set -g mise_fish_mode disable_arrow
 __initd_tool_init mise activate fish
+
+# mise's prompt check costs ~5 ms on Enter and ~35 ms after a cd, because it
+# re-reads every installed tool whenever the directory changes. That is deliberate
+# (jdx/mise#15293): a project's hooks and templates may depend on the directory.
+# Outside a project only the global config applies, so the check is skipped there
+# until something it reads changes. Inside a project mise runs as it always does.
+function __initd_mise_state --description 'What mise reads outside a project; empty when it has to run'
+    set -l global ~/.config/mise
+    set -l dir $PWD
+    while true
+        set -l found $dir/{,.}mise*.toml $dir/{,.}mise{,/conf.d}/*.toml \
+            $dir/.config/mise*.toml $dir/.config/mise{,/conf.d}/*.toml
+        set -q found[1]; and string match -qv -- "$global/*" $found; and return
+        path is $dir/.tool-versions; and return
+        test $dir = /; and break
+        set dir (path dirname $dir)
+    end
+    set -l files $global/{,conf.d/}*.toml ~/.local/share/mise/installs/*/
+    path mtime -- $files
+    for name in (set -nx | string match 'MISE_*')
+        echo $name=$$name
+    end
+end
+if functions -q __mise_env_eval
+    functions -e __initd_mise_env_eval
+    functions -c __mise_env_eval __initd_mise_env_eval
+    function __mise_env_eval
+        set -l state (__initd_mise_state)
+        if test -n "$state"; and test "$state" = "$__initd_mise_seen"
+            return
+        end
+        __initd_mise_env_eval $argv
+        # mtimes are whole seconds, so a file changed just now may change again
+        # unseen. Remember nothing yet: the next prompt checks once more.
+        set -g __initd_mise_seen (__initd_mise_state)
+        contains -- (date +%s) $__initd_mise_seen; and set -g __initd_mise_seen
+    end
+    set -g __initd_mise_seen (__initd_mise_state)
+end
+
 __initd_tool_init zoxide init fish
 __initd_tool_init starship init fish --print-full-init
 # starship.toml sets no right_format, but starship's init always defines
