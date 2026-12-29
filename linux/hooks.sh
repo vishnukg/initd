@@ -511,6 +511,14 @@ update_firmware() {
   local status=0
   sudo fwupdmgr refresh >/dev/null 2>&1 || status=$?
   [[ "${status}" == 0 || "${status}" == 2 ]] || log_warn "Firmware metadata refresh failed (exit ${status}); using cached metadata."
+  # `update` exits 0 even with nothing to install; only `get-updates` says so (2).
+  status=0
+  sudo fwupdmgr get-updates --no-metadata-check --no-unreported-check >/dev/null 2>&1 || status=$?
+  case "${status}" in
+    0) ;;
+    2) log_success "Firmware already up to date."; return ;;
+    *) log_warn "Firmware check failed (exit ${status}); see fwupdmgr get-updates."; return ;;
+  esac
   status=0
   sudo fwupdmgr update --assume-yes --no-reboot-check --no-unreported-check || status=$?
   case "${status}" in

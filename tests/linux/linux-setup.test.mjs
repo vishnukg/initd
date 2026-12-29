@@ -965,13 +965,25 @@ test('ensure_local_fonts links shared/fonts/berkeley-mono idempotently and skips
     assert.match(linked.stdout, /already linked/);
 });
 
-for (const [status, message] of [[0, /Firmware updated/], [2, /already up to date/], [1, /Firmware update failed \(exit 1\)/]]) {
-    test(`fwupdmgr exiting ${status} is reported, never reboots mid-run, and lets the update carry on`, t => {
+// `fwupdmgr update` exits 0 even with nothing to install; only `get-updates` says so, with a 2.
+for (const [available, updated, message] of [
+    [0, 0, /Firmware updated/],
+    [0, 1, /Firmware update failed \(exit 1\)/],
+    [2, 0, /already up to date/],
+    [1, 0, /Firmware check failed \(exit 1\)/],
+]) {
+    test(`fwupdmgr get-updates exiting ${available} and update exiting ${updated} is reported, never reboots mid-run, and lets the update carry on`, t => {
         // Arrange
         const shell = fixture(t);
         const script = `
 fwupdmgr() { :; }
-sudo() { echo "$*" >> "$HOME/calls"; [[ "$2" == refresh ]] || return ${status}; }
+sudo() {
+  echo "$*" >> "$HOME/calls"
+  case "$2" in
+    get-updates) return ${available} ;;
+    update) return ${updated} ;;
+  esac
+}
 update_firmware
 echo continued
 `;
@@ -983,7 +995,12 @@ echo continued
         assert.equal(result.status, 0, result.stderr);
         assert.match(result.stdout + result.stderr, message);
         assert.match(result.stdout, /continued/);
-        assert.match(fs.readFileSync(path.join(shell.home, 'calls'), 'utf8'), /^fwupdmgr update .*--no-reboot-check/m);
+        const calls = fs.readFileSync(path.join(shell.home, 'calls'), 'utf8');
+        if (available === 0) assert.match(calls, /^fwupdmgr update .*--no-reboot-check/m);
+        else {
+            assert.doesNotMatch(calls, /^fwupdmgr update /m);
+            assert.doesNotMatch(result.stdout, /Firmware updated/);
+        }
     });
 }
 
