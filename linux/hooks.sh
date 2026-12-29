@@ -97,13 +97,6 @@ install_hyprmoncfg() (
   local work=""
   trap '[[ -z "${work}" ]] || rm -rf "${work}"' EXIT
 
-  retire_copr() {
-    if dnf copr list 2>/dev/null | grep -qE '/paolino/hyprmoncfg( |$)'; then
-      log "Removing the stale paolino/hyprmoncfg COPR (upstream rpm is the source now)..."
-      sudo dnf -y copr remove paolino/hyprmoncfg || log_warn "Could not remove the paolino/hyprmoncfg COPR; remove it by hand."
-    fi
-  }
-
   require_command curl "to download hyprmoncfg releases"
   work="$(mktemp -d)" || return 1
 
@@ -126,7 +119,6 @@ install_hyprmoncfg() (
   installed="$(rpm -q --qf '%{VERSION}' hyprmoncfg 2>/dev/null)" || installed=""
   if [[ "${installed}" == "${latest}" ]]; then
     log_success "hyprmoncfg ${latest} already installed."
-    retire_copr
     return 0
   fi
 
@@ -136,7 +128,6 @@ install_hyprmoncfg() (
   (cd "${work}" && awk -v f="${rpm_name}" '$2 == f { print; found = 1 } END { exit !found }' checksums | sha256sum -c --quiet -) \
     || { log_error "${rpm_name} does not match its published checksum; not installing it."; return 1; }
   sudo dnf install -y "${work}/${rpm_name}" || return 1
-  retire_copr
   if systemctl --user is-active --quiet hyprmoncfgd.service 2>/dev/null; then
     systemctl --user daemon-reload || return 1
     systemctl --user restart hyprmoncfgd.service || return 1
@@ -209,11 +200,6 @@ sync_wallpapers() {
   local wallpapers_dir="${HOME}/.local/share/wallpapers"
   local ssh_url="git@github.com:vishnukg/wallpapers.git"
   local https_url="https://github.com/vishnukg/wallpapers.git"
-
-  if [[ -L "${wallpapers_dir}" && "$(readlink "${wallpapers_dir}")" == */shared/wallpaper ]]; then
-    log "Removing the old initd wallpaper link..."
-    rm "${wallpapers_dir}"
-  fi
 
   if [[ -d "${wallpapers_dir}/.git" ]]; then
     log "Updating wallpapers..."

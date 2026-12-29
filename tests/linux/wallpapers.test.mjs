@@ -96,22 +96,6 @@ test('a clone that fails over both SSH and HTTPS warns without failing the boots
     assert.equal(fs.existsSync(f.wallpapers), false);
 });
 
-test('the old initd wallpaper link is replaced by a clone', t => {
-    // Arrange
-    const f = fixture(t);
-    fs.mkdirSync(path.dirname(f.wallpapers), { recursive: true });
-    fs.symlinkSync(path.join(f.dir, 'repo/shared/wallpaper'), f.wallpapers);
-    f.git('[ "$1" = clone ] && mkdir -p "$6/.git"\nexit 0');
-
-    // Act
-    const result = f.run();
-
-    // Assert
-    assert.equal(result.status, 0, result.stderr);
-    assert.equal(fs.lstatSync(f.wallpapers).isSymbolicLink(), false);
-    assert.equal(fs.existsSync(path.join(f.wallpapers, '.git')), true);
-});
-
 test('an existing clone is pulled in batch mode, and an offline pull keeps what is there', t => {
     // Arrange
     const f = fixture(t);

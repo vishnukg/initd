@@ -4,8 +4,8 @@
  * accent, #f0f2f7 text, semantic mint/amber/rose status colours).
  *
  * App windows stay opaque obsidian so reading and productivity stay crisp;
- * floating popovers, menus and tooltips use translucent glass (blurred natively
- * by Hyprland's `decoration.blur.popups = true`). Loaded at app launch. */
+ * floating popovers, menus and tooltips use translucent dark glass. Loaded at
+ * app launch. */
 
 /* ── Palette tokens (matching Quickshell Theme.qml / gtk-3.0/gtk.css) ─────── */
 @define-color accent_color #8cc8f2;

@@ -1,6 +1,6 @@
-// linux/hooks.sh install_hyprmoncfg: the upstream release rpm replaces the
-// stale COPR build. curl is a stub serving files by URL basename, and rpm,
-// sudo, dnf and systemctl are stubs that log their arguments, so nothing is
+// linux/hooks.sh install_hyprmoncfg: installs or upgrades hyprmoncfg from its
+// upstream release rpm. curl is a stub serving files by URL basename, and rpm,
+// sudo and systemctl are stubs that log their arguments, so nothing is
 // downloaded or installed. sha256sum is real: the checksum verification is
 // the part worth exercising.
 import { test } from 'node:test';
@@ -15,7 +15,7 @@ import { fileURLToPath } from 'node:url';
 const script = fileURLToPath(new URL('../../linux/hooks.sh', import.meta.url));
 const RPM = 'hyprmoncfg-1.28.0-1.x86_64.rpm';
 
-function fixture(t, { installed = '1.17.0', copr = true, daemonActive = true, checksum, unreachable = false } = {}) {
+function fixture(t, { installed = '1.17.0', daemonActive = true, checksum, unreachable = false } = {}) {
     const root = fs.mkdtempSync(path.join(os.tmpdir(), 'initd-hyprmoncfg-'));
     t.after(() => fs.rmSync(root, { recursive: true, force: true }));
     const bin = path.join(root, 'bin');
@@ -34,7 +34,6 @@ function fixture(t, { installed = '1.17.0', copr = true, daemonActive = true, ch
     // Real rpm writes "package <name> is not installed" to stdout on exit 1.
     stub('rpm', installed ? `printf '%s' "${installed}"` : `printf 'package hyprmoncfg is not installed\\n'; exit 1`);
     stub('sudo', 'exit 0');
-    stub('dnf', copr ? 'echo copr.fedorainfracloud.org/paolino/hyprmoncfg' : 'exit 0');
     stub('systemctl', `[ "$2" = is-active ] && exit ${daemonActive ? 0 : 3}; exit 0`);
     const run = (entry = 'install_hyprmoncfg') => spawnSync('bash', ['-c', `source "$1"\n${entry}`, 'hyprmoncfg', script], {
         encoding: 'utf8',
@@ -45,7 +44,7 @@ function fixture(t, { installed = '1.17.0', copr = true, daemonActive = true, ch
     return { run, calls };
 }
 
-test('an older install is upgraded from the verified upstream rpm, the COPR retired and the daemon restarted', t => {
+test('an older install is upgraded from the verified upstream rpm and the daemon restarted', t => {
     // Arrange
     const f = fixture(t, { installed: '1.17.0' });
     // Act
@@ -54,19 +53,17 @@ test('an older install is upgraded from the verified upstream rpm, the COPR reti
     assert.equal(result.status, 0, result.stderr);
     const calls = f.calls();
     assert.ok(calls.some((c) => /^sudo dnf install -y \S+\/hyprmoncfg-1\.28\.0-1\.x86_64\.rpm$/.test(c)), calls.join('\n'));
-    assert.ok(calls.includes('sudo dnf -y copr remove paolino/hyprmoncfg'));
     assert.ok(calls.includes('systemctl --user restart hyprmoncfgd.service'));
     assert.match(result.stdout, /hyprmoncfg 1\.28\.0 installed/);
 });
 
 test('the installed version downloads only the checksum file and installs nothing', t => {
-    const f = fixture(t, { installed: '1.28.0', copr: false });
+    const f = fixture(t, { installed: '1.28.0' });
     const result = f.run();
     assert.equal(result.status, 0, result.stderr);
     const calls = f.calls();
     assert.equal(calls.filter((c) => c.startsWith('curl')).length, 1);
     assert.ok(!calls.some((c) => c.includes('dnf install')));
-    assert.ok(!calls.some((c) => c.includes('copr remove')));
     assert.match(result.stdout, /already installed/);
 });
 

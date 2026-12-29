@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // Wallpapers: switching, a picker, and hourly rotation. The image collections
-// live in ~/.local/share/wallpapers (synced by linux/bootstrap.sh).
+// live in ~/.local/share/wallpapers (synced by linux/hooks.sh).
 //
 //   set <image>        show <image>
 //   next | prev        the next/previous image in the current one's collection

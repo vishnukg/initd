@@ -14,8 +14,6 @@
 *.lua       text eol=lf
 *.qml       text eol=lf
 *.md        text eol=lf
-Brewfile    text eol=lf
-packages.txt text eol=lf
 
 # Fonts and binaries — leave alone.
 *.ttf       binary

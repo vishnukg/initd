@@ -5,7 +5,7 @@
 //   - Brave: native Wayland launcher shadow + Preferences / Local State merges
 //   - Ghostty: launcher shadow dropping --gtk-single-instance & DBusActivatable
 //
-// Usage: setup-apps.mjs [all|firefox|brave|ghostty|update]
+// Usage: setup-apps.mjs [all|firefox|brave|ghostty]
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -15,7 +15,7 @@ import { fileURLToPath } from 'node:url';
 
 const filename = fileURLToPath(import.meta.url);
 const repo = path.resolve(path.dirname(filename), '..');
-const usage = 'Usage: setup-apps.mjs [all|firefox|brave|ghostty|update]';
+const usage = 'Usage: setup-apps.mjs [all|firefox|brave|ghostty]';
 
 // ── Shared file, symlink, & desktop-launcher helpers ─────────────────────────
 
@@ -194,11 +194,11 @@ export function configureFirefox({
     if (running.error || ![0, 1].includes(running.status)) {
         warn('!! Cannot determine whether Firefox is running — leaving default zoom unchanged.');
     } else if (running.status === 0) {
-        warn('!! Firefox is running — close it and rerun setup to set 140% zoom.');
+        warn('!! Firefox is running — close it and rerun linux/hooks.sh firefox to set 140% zoom.');
     } else {
         const database = path.join(profile, 'content-prefs.sqlite');
         if (!pathStat(database)?.isFile()) {
-            warn('!! Firefox preferences are not initialized — open Firefox once, close it, and rerun setup.');
+            warn('!! Firefox preferences are not initialized — open Firefox once, close it, and rerun linux/hooks.sh firefox.');
         } else {
             try {
                 setDefaultZoom(database);
@@ -345,13 +345,13 @@ function main(args) {
     if (args.length > 1) throw new Error(usage);
     const target = args[0] ?? 'all';
     if (target === '-h' || target === '--help') { console.log(usage); return; }
-    if (!['all', 'firefox', 'brave', 'ghostty', 'update'].includes(target)) throw new Error(usage);
-    if (target === 'all' || target === 'firefox' || target === 'update') {
+    if (!['all', 'firefox', 'brave', 'ghostty'].includes(target)) throw new Error(usage);
+    if (target === 'all' || target === 'firefox') {
         setDefaultBrowser();
         configureFirefox();
     }
     if (target === 'all' || target === 'brave') configureBrave();
-    if (target === 'all' || target === 'ghostty' || target === 'update') configureGhosttyLauncher();
+    if (target === 'all' || target === 'ghostty') configureGhosttyLauncher();
 }
 
 if (process.argv[1] && fs.realpathSync(process.argv[1]) === filename) {

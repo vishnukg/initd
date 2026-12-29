@@ -1,7 +1,5 @@
-/* Launcher: one centred frosted card, Spotlight / ChromeOS style.
- * Hyprland blurs behind it (the "rofi" layer rule in hyprland.lua).
- * Used by every rofi here: apps, windows, the exit prompt, the Docker menu
- * and the wallpaper picker. */
+/* Frosted card palette for rofi (wallpaper picker and exit prompt).
+ * Hyprland blurs behind it (the "rofi" layer rule in hyprland.lua). */
 configuration {
     modi:                "drun,window,run";
     font:                "Inter Medium 14";
