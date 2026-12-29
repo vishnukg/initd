@@ -8,7 +8,7 @@ Claude there to "follow docs/machine-checkup.md", or run them by hand.
 | Personal Mac | Clean 2026-12-29 | Tests pass 2026-12-29 |
 | Work Mac | Not checked | Not checked |
 | Fedora laptop | Clean 2026-12-29 | Both pass 2026-12-29 |
-| Ubuntu VM | Not checked | Not checked |
+| Ubuntu VM | Clean 2026-12-29 | Both pass 2026-12-29 |
 
 Afterwards, update the machine's row, commit to `main` and push. This repo is
 public: no email addresses, hostnames or files from the machine. When every row is
