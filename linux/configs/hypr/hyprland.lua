@@ -131,10 +131,11 @@ hl.bind("Print",                hl.dsp.exec_cmd("~/.config/screenshot.mjs full")
 hl.bind(mod .. " + SHIFT + s",  hl.dsp.exec_cmd("~/.config/screenshot.mjs region"))
 
 -- ── Apps ──────────────────────────────────────────────────────────────────────
--- No flags on the terminals: a flag reaches only this bind's windows, and one
--- shared process makes Ghostty's memory leak permanent (docs/terminals.md).
+-- No look or behaviour flags on the terminals: a flag reaches only this bind's
+-- windows (docs/terminals.md).
 hl.bind(mod .. " + Return", hl.dsp.exec_cmd("kitty"))
-hl.bind(mod .. " + t", hl.dsp.exec_cmd("ghostty"))
+-- The dev box. As kitty's shell, so a window opened from it is the box too.
+hl.bind(mod .. " + t", hl.dsp.exec_cmd([[kitty -o "shell=/bin/sh $HOME/.config/kitty/dev-box.sh"]]))
 -- The default browser through its .desktop entry, so it keeps those flags.
 hl.bind(mod .. " + SHIFT + Return", hl.dsp.exec_cmd([[gtk-launch "$(xdg-settings get default-web-browser)"]]))
 hl.bind(mod .. " + SHIFT + q", hl.dsp.window.close())
@@ -354,7 +355,7 @@ hl.window_rule({
 -- Tells Hyprland that nothing beneath a terminal needs drawing.
 hl.window_rule({
     name = "terminal-opaque",
-    match = { class = "^(com\\.mitchellh\\.ghostty|kitty)$" },
+    match = { class = "^kitty$" },
     opaque = true,
 })
 

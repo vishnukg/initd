@@ -3,9 +3,8 @@
 //   - Firefox: default browser, profile discovery/init, user.js/userChrome.css
 //     links, and transactional 140% default zoom in content-prefs.sqlite
 //   - Brave: native Wayland launcher shadow + Preferences / Local State merges
-//   - Ghostty: launcher shadow dropping --gtk-single-instance & DBusActivatable
 //
-// Usage: setup-apps.mjs [all|firefox|brave|ghostty]
+// Usage: setup-apps.mjs [all|firefox|brave]
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -15,7 +14,7 @@ import { fileURLToPath } from 'node:url';
 
 const filename = fileURLToPath(import.meta.url);
 const repo = path.resolve(path.dirname(filename), '..');
-const usage = 'Usage: setup-apps.mjs [all|firefox|brave|ghostty]';
+const usage = 'Usage: setup-apps.mjs [all|firefox|brave]';
 
 // ── Shared file, symlink, & desktop-launcher helpers ─────────────────────────
 
@@ -303,55 +302,18 @@ export function configureBrave({
     log('Brave: P3A/metrics and background mode off, Memory Saver on.');
 }
 
-// ── Ghostty launcher ─────────────────────────────────────────────────────────
-
-export const DESKTOP_ID = 'com.mitchellh.ghostty.desktop';
-
-// Drop Fedora's --gtk-single-instance=true and DBusActivatable=true so each
-// window gets its own process instead of accumulating memory in one server.
-export function separateProcessLauncher(text) {
-    let count = 0;
-    const result = text
-        .replace(/^Exec=(\S*ghostty)(.*)$/gm, (_, binary, args) => {
-            count++;
-            return `Exec=${binary}${args.replace(/\s+--gtk-single-instance(?:=\S+)?/g, '')}`;
-        })
-        .replace(/^DBusActivatable=.*\n?/gm, '');
-    if (!count) throw new Error('No Ghostty Exec entries found.');
-    return result;
-}
-
-export function configureGhosttyLauncher({
-    home = process.env.HOME,
-    dataHome = process.env.XDG_DATA_HOME || path.join(home, '.local/share'),
-    desktop = path.join('/usr/share/applications', DESKTOP_ID),
-    log = console.log,
-} = {}) {
-    if (!fs.existsSync(desktop)) {
-        log('Ghostty is not installed — skipping its launcher.');
-        return;
-    }
-    const target = path.join(dataHome, 'applications', DESKTOP_ID);
-    const contents = separateProcessLauncher(fs.readFileSync(desktop, 'utf8'));
-    const changed = replaceWithBackup(target, contents, 0o644);
-    log(changed
-        ? 'Ghostty launcher: one process per window (no single-instance server).'
-        : 'Ghostty launcher already opens one process per window.');
-}
-
 // ── CLI ──────────────────────────────────────────────────────────────────────
 
 function main(args) {
     if (args.length > 1) throw new Error(usage);
     const target = args[0] ?? 'all';
     if (target === '-h' || target === '--help') { console.log(usage); return; }
-    if (!['all', 'firefox', 'brave', 'ghostty'].includes(target)) throw new Error(usage);
+    if (!['all', 'firefox', 'brave'].includes(target)) throw new Error(usage);
     if (target === 'all' || target === 'firefox') {
         setDefaultBrowser();
         configureFirefox();
     }
     if (target === 'all' || target === 'brave') configureBrave();
-    if (target === 'all' || target === 'ghostty') configureGhosttyLauncher();
 }
 
 if (process.argv[1] && fs.realpathSync(process.argv[1]) === filename) {

@@ -6,7 +6,6 @@
 
 [bootstrap.dnf.repos]
 hyprland = { copr = "sdegler/hyprland" }
-ghostty  = { copr = "scottames/ghostty" }
 
 # ── Pre-packages /etc files (dnf config + third-party RPM repos) ───────
 [bootstrap.files."/etc/dnf/libdnf5.conf.d/90-initd.conf"]
@@ -99,7 +98,6 @@ gpgkey=https://brave-browser-rpm-release.s3.brave.com/brave-core.asc
 "dnf:slurp"                       = "latest"
 "dnf:wl-clipboard"                = "latest"
 "dnf:hyprsunset"                  = "latest"
-"dnf:ghostty"                     = "latest"
 "dnf:kitty"                       = "latest"
 
 # System utilities & video codecs (RPM Fusion enabled in pre-packages hook)
@@ -280,7 +278,6 @@ login_shell = "/usr/bin/fish"
 "~/.config/fontconfig"                                        = "{{ vars.initd_root }}/linux/configs/fontconfig"
 "~/.config/gtk-3.0"                                           = "{{ vars.initd_root }}/linux/configs/gtk-3.0"
 "~/.config/gtk-4.0"                                           = "{{ vars.initd_root }}/linux/configs/gtk-4.0"
-"~/.config/ghostty-linux.conf"                                = "{{ vars.initd_root }}/linux/configs/ghostty/linux.conf"
 "~/.gtkrc-2.0"                                                = "{{ vars.initd_root }}/linux/configs/gtkrc-2.0"
 "~/.icons/default/index.theme"                                = "{{ vars.initd_root }}/linux/configs/icons-default/index.theme"
 "~/.local/share/applications/whatsapp.desktop"                = "{{ vars.initd_root }}/linux/configs/applications/whatsapp.desktop"

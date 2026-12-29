@@ -60,6 +60,52 @@ ensure_1password_agent_link() {
   log_success "Linked 1Password's SSH agent socket to ${link}."
 }
 
+# videv.app opens the dev box in kitty, from Spotlight or the Dock. `open -n`
+# starts a separate kitty, so cmd+tab moves between local and dev box windows.
+# Personal machines only, like the 1Password link above.
+ensure_videv_app() {
+  local app="${HOME}/Applications/videv.app"
+  # shellcheck disable=SC2016  # $HOME is for the app to expand
+  local script='do shell script "open -na kitty --args -o \"shell=/bin/sh $HOME/.config/kitty/dev-box.sh\""'
+  local current=""
+  [[ -e "${app}" ]] && current="$(osadecompile "${app}" 2>/dev/null || true)"
+
+  if [[ -e "${app}" && "${current}" != *kitty/dev-box.sh* ]]; then
+    log_warn "Leaving existing ${app} untouched (initd did not make it)."
+    return
+  fi
+
+  if [[ "$(readlink "${HOME}/.ssh/config" 2>/dev/null || true)" != "${SHARED_DIR}/configs/ssh/.ssh/config" ]]; then
+    if [[ -e "${app}" ]]; then
+      rm -rf "${app}"
+      log "Removed the personal dev box app (${app})."
+    fi
+    return 0
+  fi
+
+  # macOS keeps a custom icon in a file named "Icon" plus a carriage return.
+  if [[ "${current}" == "${script}" && -e "${app}/Icon"$'\r' ]]; then
+    log_success "Dev box app already installed."
+    return
+  fi
+
+  mkdir -p "${HOME}/Applications"
+  if ! osacompile -o "${app}" -e "${script}"; then
+    log_warn "Could not create ${app}; use \`kitty ssh dev\` for the dev box."
+    return
+  fi
+  # The same call as pasting an icon in Finder's Get Info. Replacing the app's own
+  # applet.icns does nothing on macOS 26, which reads the icon from Assets.car.
+  osascript -l JavaScript -e '
+    ObjC.import("AppKit");
+    function run(argv) {
+      const image = $.NSImage.alloc.initWithContentsOfFile(argv[0]);
+      if (!$.NSWorkspace.sharedWorkspace.setIconForFileOptions(image, argv[1], 0)) throw new Error("icon not set");
+    }' "${MACOS_DIR}/configs/videv/icon.png" "${app}" >/dev/null ||
+    log_warn "Could not set the icon of ${app}; it works without one."
+  log_success "Installed the dev box app: open videv from Spotlight."
+}
+
 # Fonts that live in the repo (gitignored, optional private vishnukg/fonts —
 # currently Berkeley Mono) must be COPIED into ~/Library/Fonts: macOS CoreText
 # silently refuses to register fonts reached through a symlink. Kept as a hook
@@ -152,12 +198,13 @@ if [[ "${BASH_SOURCE[0]}" == "$0" ]]; then
   prepare_platform_env
   case "${1:-}" in
     1password-agent) ensure_1password_agent_link ;;
+    videv-app) ensure_videv_app ;;
     local-fonts) ensure_local_fonts ;;
     docker-config) ensure_docker_config ;;
     tmux-terminfo) ensure_tmux_terminfo ;;
     prescan-claude) prescan_claude ;;
     *)
-      printf 'Usage: %s <1password-agent|local-fonts|docker-config|tmux-terminfo|prescan-claude>\n' "${0##*/}" >&2
+      printf 'Usage: %s <1password-agent|videv-app|local-fonts|docker-config|tmux-terminfo|prescan-claude>\n' "${0##*/}" >&2
       exit 1
       ;;
   esac

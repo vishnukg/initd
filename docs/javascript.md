@@ -28,7 +28,7 @@ Read the small config helpers before the long-running tmux watcher:
 | `shared/lib/agent-statuslines.mjs` | Configure the Claude Code and Antigravity CLI status-line and agent-state hooks |
 | `shared/lib/dotnet-prune.mjs` | Remove unused .NET runtimes/packs/templates from mise's shared root |
 | `macos/docker-config.mjs` | Configure Docker credentials and plugin search paths |
-| `linux/setup-apps.mjs` | Configure Firefox profile/zoom, Brave launcher/profile, and Ghostty's separate-process launcher |
+| `linux/setup-apps.mjs` | Configure Firefox profile/zoom, and Brave launcher/profile |
 | `linux/scripts/audio-ports.mjs` | Read sound-card port availability |
 | `linux/scripts/screenshot.mjs` | Capture the screen or a slurp region to ~/Pictures/Screenshots (region also to the clipboard) |
 | `linux/scripts/wallpaper.mjs` | Pick, rotate, and pre-scale wallpapers for hyprpaper/hyprlock |
@@ -77,8 +77,8 @@ All bootstraps and hooks invoke Node helpers through `run_node`
 (`mise -C "$ROOT_DIR" exec node@lts -- node ...`) in `shared/lib/bootstrap.sh`,
 so Node is available on demand without pulling in every global tool first.
 `linux/setup-apps.mjs` owns Firefox profile linking (with backups that preserve
-broken symlinks and avoid overwriting earlier backups), Brave launcher/profile
-merging, and Ghostty's separate-process launcher shadow.
+broken symlinks and avoid overwriting earlier backups) and Brave launcher/profile
+merging.
 
 `linux/hooks.sh post-tools` invokes `linux/setup-apps.mjs all` during bootstrap
 and updates (or run `linux/hooks.sh firefox` / `linux/hooks.sh brave` standalone).

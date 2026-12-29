@@ -2,8 +2,8 @@
 
 `linux/configs/hypr/hyprland.lua` holds the settings. This file holds the
 reasons that would otherwise be long comments in it. Monitors, sleep and the
-lock screen's recovery are in [linux-monitors.md](linux-monitors.md); kitty and
-Ghostty are in [terminals.md](terminals.md).
+lock screen's recovery are in [linux-monitors.md](linux-monitors.md); kitty is
+in [terminals.md](terminals.md).
 
 ## Changing it
 

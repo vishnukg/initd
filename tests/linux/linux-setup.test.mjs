@@ -108,10 +108,8 @@ test('mise dotfiles deploys every Linux personal config and backs up unmanaged f
         ['.config/nvim', 'shared/configs/nvim/.config/nvim'],
         ['.config/starship.toml', 'shared/configs/starship/.config/starship.toml'],
         ['.config/tmux', 'shared/configs/tmux/.config/tmux'],
-        ['.config/ghostty', 'shared/configs/ghostty/.config/ghostty'],
         ['.config/kitty', 'shared/configs/kitty/.config/kitty'],
         ['.ssh/config', 'shared/configs/ssh/.ssh/config'],
-        ['.config/ghostty-dev-box.conf', 'shared/configs/ghostty/dev-box.conf'],
         ['.config/hypr', 'linux/configs/hypr'],
         ['.config/hyprmoncfg', 'linux/configs/hyprmoncfg'],
         ['.config/quickshell', 'linux/configs/quickshell'],
@@ -120,7 +118,6 @@ test('mise dotfiles deploys every Linux personal config and backs up unmanaged f
         ['.config/fontconfig', 'linux/configs/fontconfig'],
         ['.config/gtk-3.0', 'linux/configs/gtk-3.0'],
         ['.config/gtk-4.0', 'linux/configs/gtk-4.0'],
-        ['.config/ghostty-linux.conf', 'linux/configs/ghostty/linux.conf'],
         ['.gtkrc-2.0', 'linux/configs/gtkrc-2.0'],
         ['.icons/default/index.theme', 'linux/configs/icons-default/index.theme'],
         ['.local/share/applications/whatsapp.desktop', 'linux/configs/applications/whatsapp.desktop'],
@@ -159,7 +156,6 @@ test('config.linux.toml declares COPRs, repos, dnf weak-deps config, /etc drop-i
 
     // Assert: COPRs & pre-packages dnf config (weak deps off, parallel downloads)
     assert.match(toml, /copr = "sdegler\/hyprland"/);
-    assert.match(toml, /copr = "scottames\/ghostty"/);
     assert.match(dnfConf, /^max_parallel_downloads=10$/m);
     assert.match(dnfConf, /^install_weak_deps=False$/m);
     assert.match(toml, /\[bootstrap\.files\."\/etc\/dnf\/libdnf5\.conf\.d\/90-initd\.conf"\][\s\S]*?phase\s*=\s*"pre-packages"/);

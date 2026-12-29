@@ -183,11 +183,9 @@ test('dev box SSH config resolves a 10s keepalive budget for videv', { skip: old
     assert.equal(options.connecttimeout, '10');
 });
 
-test('Ghostty dev box command reconnects on 255 drops with capped backoff and exits on clean detach or interrupted sleep', t => {
+test('dev-box.sh reconnects on 255 drops with capped backoff and exits on clean detach or interrupted sleep', t => {
     // Arrange
-    const conf = fs.readFileSync(path.join(root, 'shared/configs/ghostty/dev-box.conf'), 'utf8');
-    const match = conf.match(/^command\s*=\s*(.+)$/m);
-    assert.ok(match, 'dev-box.conf must define command = ...');
+    const script = path.join(root, 'shared/configs/kitty/.config/kitty/dev-box.sh');
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'initd-dev-box-cmd-'));
     t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
     const stub = path.join(dir, 'stub.sh');
@@ -208,7 +206,7 @@ test('Ghostty dev box command reconnects on 255 drops with capped backoff and ex
     const runLoop = (name, env) => {
         const callsFile = path.join(dir, `${name}.calls`);
         const countFile = path.join(dir, `${name}.count`);
-        const result = spawnSync('/bin/sh', ['-c', match[1]], {
+        const result = spawnSync('/bin/sh', [script], {
             env: { PATH: `${dir}:/usr/bin:/bin`, INITD_CALLS: callsFile, INITD_SSH_COUNT: countFile, ...env },
             encoding: 'utf8', timeout: 20000,
         });

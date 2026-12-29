@@ -8,7 +8,7 @@ personal laptops. Work machines are deliberately left out.
 | Provider | [exe.dev](https://exe.dev), Personal plan, region `syd` |
 | VM name | `videv` (`videv.exe.xyz`), image `exeuntu` (Ubuntu 24.04) |
 | Login user | `exedev`, passwordless sudo |
-| Local shortcut | Any Ghostty window (Ghostty is the dev box terminal, kitty stays local) |
+| Local shortcut | `SUPER+t` on Linux, the videv app on a Mac (Spotlight or the Dock) |
 | Web | `https://videv.exe.xyz` (port 8000); ports 3000–9999 at `https://videv.exe.xyz:<port>/`, private by default |
 
 ## How it fits together
@@ -32,26 +32,25 @@ personal laptops. Work machines are deliberately left out.
   as Verified; the VM and work machines don't sign. The VM has its own GitHub
   key, registered on GitHub as "ViExeDev".
 - **Personal machines only.** The dev box files are declared in
-  `config.desktop-personal.toml` (`[dotfile_groups.personal]`): `~/.ssh/config`
-  and `~/.config/ghostty-dev-box.conf` (from `shared/configs/ghostty/dev-box.conf`).
-  A work machine gets neither; its `~/.ssh/config` stays its own, and its
-  Ghostty skips the missing include and stays a local terminal. Switching a
-  Mac from `personal` to `work` via `bash bootstrap.sh work`
-  (or `mise -E macos-work dot apply --prune`) removes initd-owned personal
-  links without touching user files.
-- **Ghostty is the dev box terminal, kitty stays local.** On personal machines
-  every Ghostty window runs `ssh dev` in a reconnect loop instead of a
-  shell, so `cmd+tab` moves between local (kitty) and remote (Ghostty). Both
-  run the same font (Berkeley Mono 16); the blue host name in tmux's status line
-  marks the box. A connection dropped across sleep reconnects in place; a clean
-  detach or last-window exit closes the window while the box's tmux keeps the
-  session.
+  `config.desktop-personal.toml` (`[dotfile_groups.personal]`): `~/.ssh/config`.
+  A work machine doesn't get it; its `~/.ssh/config` stays its own, and it has no
+  videv app. Switching a Mac from `personal` to `work` via
+  `bash bootstrap.sh work` (or `mise -E macos-work dot apply --prune`) removes
+  initd-owned personal links and the app without touching user files.
+- **kitty is the dev box terminal.** `kitty/dev-box.sh` runs `ssh dev` in a
+  reconnect loop instead of a shell. Hyprland binds it to `SUPER+t`; on a
+  personal Mac, `macos/hooks.sh videv-app` creates `~/Applications/videv.app`
+  (icon: `macos/configs/videv/`), which starts it in a separate kitty, so `cmd+tab` moves between local and dev
+  box windows. The blue host name in tmux's status line marks the box. It was
+  Ghostty until 2026-12-29; [terminals.md](terminals.md) says why. A connection
+  dropped across sleep reconnects in place; a clean detach or last-window exit
+  closes the window while the box's tmux keeps the session.
   The wait doubles from 1 s to 30 s, because `ssh` also gives up this way when
   you are offline or dismiss 1Password, and a retry every second would keep
   asking. Before each retry the loop turns off mouse tracking and similar modes
   that the dropped tmux left on; otherwise moving the mouse prints junk like
   `^[[<35;40;12M`. `C-c` during the wait closes the window.
-- **One tmux:** Ghostty runs `ssh dev` without starting fish, so the
+- **One tmux:** `dev-box.sh` runs `ssh dev` without starting fish, so the
   laptop's tmux never starts in it. Typing `ssh dev`
   inside the local tmux nests two tmuxes on the same `C-a` prefix instead.
 - **The VM itself** is built by `vm/bootstrap.sh`: CLI tools, fish 4, the
@@ -66,8 +65,8 @@ them except registering the key in step 5.
 2. Run `bash bootstrap.sh personal` (or `bash bootstrap.sh`
    on Fedora). That saves `<platform>-personal` in `miserc.local.toml`, renders
    `vishnukg@gmail.com` into `~/.config/git/local.gitconfig`, and links
-   `~/.ssh/config`, `~/.config/ghostty-dev-box.conf`, plus on macOS
-   `~/.config/git/signing.gitconfig` and `~/.1password/agent.sock`. Any existing
+   `~/.ssh/config`, plus on macOS `~/.config/git/signing.gitconfig`,
+   `~/.1password/agent.sock` and the videv app. Any existing
    `~/.ssh/config` is backed up under `~/.local/state/mise/dotfiles-backups/`.
 3. Nothing to do for Colima: the linked SSH config already carries its
    `Include ~/.colima/ssh_config`, so Colima finds it and never writes there.
@@ -90,8 +89,8 @@ them except registering the key in step 5.
    trust the host key. exe.dev's SSH proxy answers for `exe.dev` and every
    `*.exe.xyz` VM with the same RSA key, so accept it only if the fingerprint is
    `SHA256:JJOP/lwiBGOMilfONPWZCXUrfK154cnJFXcqlsi6lPo` (recorded 2026-10-16).
-   If it differs, stop: the key changed or someone is in the path. Then open a Ghostty window (reload its
-   config first with `cmd+shift+,` if it was already running).
+   If it differs, stop: the key changed or someone is in the path. Then open
+   the dev box: `SUPER+t` on Linux, videv from Spotlight on a Mac.
 
 ## Rebuild the VM from scratch
 
@@ -120,7 +119,7 @@ github.com/settings/keys. The new run registers its own.
   installed by `vm/hooks.sh tmux` during `vm/bootstrap.sh` and kept current by
   `update.sh`; Ubuntu's 3.4 stays installed as the fallback. A new version only takes over when the
   server restarts: `ssh dev tmux kill-server` ends every session on the box,
-  and the Ghostty window closes; open a new one.
+  and the kitty window closes; open a new one.
 - exe.dev commands: `ssh exe.dev help`, `ssh exe.dev ls`, `ssh exe.dev rm <vm>`.
   Arguments with spaces need the whole command quoted:
   `ssh exe.dev "new --comment='a b'"`

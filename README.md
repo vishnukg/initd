@@ -5,7 +5,7 @@
 It owns both:
 
 - **machine setup**: Homebrew (mac) / dnf (linux), apps, runtimes, OS defaults, Hyprland desktop
-- **user config**: Neovim, Ghostty, Fish, tmux, Git, Hyprland/Quickshell/rofi/dunst, and other dotfiles via managed symlinks
+- **user config**: Neovim, kitty, Fish, tmux, Git, Hyprland/Quickshell/rofi/dunst, and other dotfiles via managed symlinks
 
 ## Layout
 
@@ -22,7 +22,7 @@ initd/
 │   ├── lib/                     # bootstrap.sh (logging, mise bootstrap runner, shared hooks:
 │   │                            #   gh-auth, fonts, ssh-keys, agent-statuslines, dotnet-prune, fisher),
 │   │                            #   json-file.mjs, agent-statuslines.mjs, dotnet-prune.mjs
-│   └── configs/                 # colima, fish, git, ghostty, kitty, mise (miserc.toml + config.<env>.toml),
+│   └── configs/                 # colima, fish, git, kitty, mise (miserc.toml + config.<env>.toml),
 │                                #   nvim, starship, tmux
 ├── macos/                       # self-contained macOS bootstrap & hooks (driven by mise bootstrap)
 │   ├── bootstrap.sh             # thin wrapper: installs mise, links ~/.config/mise, runs `mise bootstrap`
@@ -32,10 +32,10 @@ initd/
 ├── linux/                       # self-contained Linux bootstrap & hooks (Fedora Workstation 44+, driven by mise bootstrap)
 │   ├── bootstrap.sh             # thin wrapper: installs mise, links ~/.config/mise, runs `mise bootstrap` + autoremove/firmware
 │   ├── hooks.sh                 # Fedora/Hyprland mise hooks (RPM Fusion/codecs, hyprmoncfg, groups, fonts, wallpapers, firewall, user units, gsettings)
-│   ├── setup-apps.mjs           # Firefox profile/zoom, Brave launcher/profile, Ghostty launcher
+│   ├── setup-apps.mjs           # Firefox profile/zoom, Brave launcher/profile
 │   ├── scripts/                 # live desktop session scripts invoked by hyprland.lua/Quickshell
 │   └── configs/                 # hypr, hyprmoncfg, quickshell, rofi, dunst, fontconfig,
-│                                #   systemd, gtk-3.0, gtk-4.0, ghostty, firefox, brave, /etc drop-ins
+│                                #   systemd, gtk-3.0, gtk-4.0, firefox, brave, /etc drop-ins
 └── vm/                          # self-contained headless VM bootstrap & hooks (Ubuntu 24.04+, driven by mise bootstrap)
     ├── bootstrap.sh             # thin wrapper: installs mise, links ~/.config/mise, runs `mise bootstrap` + apt autoremove
     └── hooks.sh                 # Ubuntu VM mise hooks (CA trust store guard, conditional Docker, GitHub SSH key, upstream tmux-builds)
@@ -102,10 +102,8 @@ Runtime paths in `$HOME` are symlinks back into this repo. Editing happens **ins
 
 | Runtime path | Source |
 |---|---|
-| `~/.config/ghostty` | `shared/configs/ghostty/.config/ghostty` |
 | `~/.config/kitty` | `shared/configs/kitty/.config/kitty` |
 | `~/.ssh/config` | `shared/configs/ssh/.ssh/config` (exe.dev dev box; personal profile only) |
-| `~/.config/ghostty-dev-box.conf` | `shared/configs/ghostty/dev-box.conf` (every Ghostty window runs `ssh dev`; personal profile only) |
 
 ### macOS-only
 
@@ -131,7 +129,7 @@ Runtime paths in `$HOME` are symlinks back into this repo. Editing happens **ins
 | `~/.config/systemd/user/night-light.service`, `night-light-schedule.service`, `night-light-schedule.timer` | `linux/configs/systemd/user/` (hyprsunset as a unit; warm 19:00–07:00) |
 | `~/.config/systemd/user/initd-quickshell.service`, `initd-wallpaper-rotate.service`, `initd-wallpaper-rotate.timer` | `linux/configs/systemd/user/` (the desktop shell; hourly wallpaper rotation) |
 | `~/.local/share/applications/whatsapp.desktop` | `linux/configs/applications/whatsapp.desktop` |
-| `~/.config/ghostty-linux.conf`, `~/.gtkrc-2.0`, `~/.icons/default/index.theme`, `~/.config/{night-light-toggle,audio-ports,screenshot,wallpaper}.mjs`, `~/.config/{idle,brightness}.sh` | `config.linux.toml` `[dotfiles]` |
+| `~/.gtkrc-2.0`, `~/.icons/default/index.theme`, `~/.config/{night-light-toggle,audio-ports,screenshot,wallpaper}.mjs`, `~/.config/{idle,brightness}.sh` | `config.linux.toml` `[dotfiles]` |
 | Firefox `user.js` and `chrome/userChrome.css` | linked into the dynamic Firefox profile by `linux/setup-apps.mjs` |
 
 ## Machine-local secrets
@@ -194,7 +192,7 @@ has a work profile). The chosen set is saved to the gitignored `miserc.local.tom
 ### Linux (`config.linux.toml`, `linux/hooks.sh`, `linux/setup-apps.mjs`)
 
 - **Declarative packages, COPRs, repos, and `/etc` drop-ins (`config.linux.toml`):**
-  enables the `sdegler/hyprland` and `scottames/ghostty` COPRs, deploys
+  enables the `sdegler/hyprland` COPR, deploys
   `/etc/dnf/libdnf5.conf.d/90-initd.conf` (`max_parallel_downloads=10`,
   `install_weak_deps=False`) plus the `docker-ce`, `1password`, and
   `brave-browser` RPM repos pre-packages, installs the full Hyprland/dev dnf
@@ -216,7 +214,7 @@ has a work profile). The chosen set is saved to the gitignored `miserc.local.tom
   `mdmonitor`/`raid-check`, `atd`), closing the `firewalld` default zone above
   1024 except mDNS and AirPlay, masking/enabling desktop user units, GTK/cursor/
   keyboard/blueman `gsettings`, `fwupdmgr` firmware updates (`update.sh`), and
-  Firefox/Brave/Ghostty setup (`linux/setup-apps.mjs`).
+  Firefox/Brave setup (`linux/setup-apps.mjs`).
 
 ### Headless Ubuntu VM (`config.vm.toml`, `vm/hooks.sh`)
 
@@ -254,6 +252,6 @@ Then re-run `./test.sh`.
 - `docs/linux-desktop.md` — the Linux desktop, component by component
 - `docs/hyprland.md` — the Hyprland config: autostart, Alt+Tab, what it avoids drawing
 - `docs/linux-monitors.md` — monitor hotplug/lid switching, per-monitor scale and overrides
-- `docs/terminals.md` — kitty and Ghostty: files, fonts, opacity and speed
+- `docs/terminals.md` — kitty: files, fonts, opacity and speed
 - `docs/tmux-sessions.md` — tmux session/window/pane workflow and keybindings
 - `docs/remote-dev-box.md` — the exe.dev dev box (`ssh dev`): setup on a new personal machine, rebuilding the VM

@@ -37,6 +37,7 @@ for f in bootstrap.sh update.sh test.sh \
   shared/configs/tmux/.config/tmux/agent-state.sh \
   shared/configs/tmux/.config/tmux/names.sh \
   shared/configs/kitty/.config/kitty/start-tmux.sh \
+  shared/configs/kitty/.config/kitty/dev-box.sh \
   macos/bootstrap.sh macos/hooks.sh \
   linux/bootstrap.sh linux/hooks.sh linux/scripts/*.sh \
   linux/configs/networkmanager/90-initd-wifi-powersave \
@@ -105,21 +106,21 @@ initd/
 │   ├── lib/                  # bootstrap.sh (logging, unified mise bootstrap/update runner, shared hooks:
 │   │                         #   gh-auth, fonts, ssh-keys, agent-statuslines, dotnet-prune, fisher),
 │   │                         #   agent-statuslines.mjs, json-file.mjs, dotnet-prune.mjs
-│   ├── configs/              # colima, fish, git, ghostty, kitty, mise (miserc.toml + config.<env>.toml),
+│   ├── configs/              # colima, fish, git, kitty, mise (miserc.toml + config.<env>.toml),
 │   │                         #   nvim, starship, tmux
 │   └── fonts/                # gitignored clone of the PRIVATE vishnukg/fonts repo (Berkeley Mono)
 ├── macos/                    # self-contained — `rm -rf macos/` and Linux still works
 │   ├── bootstrap.sh          # thin wrapper around `mise bootstrap` (platform guard, PATH prep, package prune check)
-│   ├── hooks.sh              # macOS-only hooks invoked by config.macos.toml (1Password socket, fonts copy, docker-config, terminfo, Claude prescan)
+│   ├── hooks.sh              # macOS-only hooks invoked by config.macos.toml (1Password socket, videv.app, fonts copy, docker-config, terminfo, Claude prescan)
 │   ├── docker-config.mjs     # credsStore + brew cli-plugins dir → ~/.docker/config.json
 │   └── configs/git/          # personal 1Password SSH commit signing (signing.gitconfig, allowed_signers)
 ├── linux/                    # self-contained — `rm -rf linux/` and macOS still works
 │   ├── bootstrap.sh          # thin wrapper around `mise bootstrap` (Fedora guard, full dnf upgrade/autoremove + firmware on --update)
 │   ├── hooks.sh              # Fedora/Hyprland hooks invoked by config.linux.toml (RPM Fusion/codecs, hyprmoncfg, groups, i2c, fonts, wallpapers, daemons, firewall, user units, gsettings, firmware)
-│   ├── setup-apps.mjs        # Firefox profile/zoom, Brave launcher/profile, Ghostty launcher
+│   ├── setup-apps.mjs        # Firefox profile/zoom, Brave launcher/profile
 │   ├── scripts/              # live session scripts invoked by Hyprland/Quickshell
 │   └── configs/              # hypr, hyprmoncfg, quickshell, rofi, dunst, fontconfig,
-│                             #   systemd, gtk-3.0, gtk-4.0, ghostty, firefox, brave, /etc drop-ins
+│                             #   systemd, gtk-3.0, gtk-4.0, firefox, brave, /etc drop-ins
 └── vm/                       # self-contained headless dev box (Ubuntu 24.04+, apt) — no desktop
     ├── bootstrap.sh          # thin wrapper around `mise bootstrap` (Ubuntu guard, full apt update/upgrade/autoremove on --update)
     └── hooks.sh              # Ubuntu VM hooks invoked by config.vm.toml (CA trust store guard, conditional Docker, GitHub SSH key, upstream tmux-builds)
@@ -144,17 +145,17 @@ update.sh [macos|linux|vm]                    # same, with --update
   │    │    ├─ [bootstrap.packages]           # Homebrew formulae + casks (config.work.toml skips google-chrome)
   │    │    ├─ post-packages hooks            # shared/lib/bootstrap.sh gh-auth, fonts
   │    │    ├─ [dotfiles] & [dotfile_groups]  # CLI + desktop + Colima template + ~/.hushlogin + rendered local.gitconfig + personal groups
-  │    │    ├─ post-dotfiles hooks            # macos/hooks.sh 1password-agent, local-fonts; shared/lib/bootstrap.sh ssh-keys (personal)
+  │    │    ├─ post-dotfiles hooks            # macos/hooks.sh 1password-agent, videv-app, local-fonts; shared/lib/bootstrap.sh ssh-keys (personal)
   │    │    ├─ [bootstrap.settings.macos.keyboard] & [bootstrap.macos.launchd.agents] (dev.mise.colima)
   │    │    ├─ [bootstrap.user]               # login_shell = /opt/homebrew/bin/fish
   │    │    ├─ [tools]                        # mise install + mise upgrade
   │    │    └─ post-tools hooks               # agent-statuslines, dotnet-prune, fisher, docker-config, tmux-terminfo, prescan-claude
   │    ├─ linux (config.linux.toml):
   │    │    ├─ pre-packages files & hooks     # 90-initd.conf, docker/gh/1password/brave repos; linux/hooks.sh pre-packages (docker conflicts, RPM Fusion + Intel driver)
-  │    │    ├─ [bootstrap.dnf.repos] & [bootstrap.packages]  # hyprland/ghostty COPRs + all dnf packages + @c-development
+  │    │    ├─ [bootstrap.dnf.repos] & [bootstrap.packages]  # hyprland COPR + all dnf packages + @c-development
   │    │    ├─ post-packages hooks            # gh-auth, linux/hooks.sh post-packages (hyprmoncfg rpm, docker/video groups, i2c), fonts
   │    │    ├─ [bootstrap.files] & [bootstrap.services]      # /etc drop-ins (ZRAM, sysctl/BBR, journald, logind, udev, NM, dracut) + reloads; docker.socket
-  │    │    ├─ [dotfiles] & [dotfile_groups]  # CLI + desktop + all 26 Linux configs/units/scripts + personal groups
+  │    │    ├─ [dotfiles] & [dotfile_groups]  # CLI + desktop + all 25 Linux configs/units/scripts + personal groups
   │    │    ├─ post-dotfiles hooks            # linux/hooks.sh post-dotfiles (fonts, wallpapers, Nerd Fonts, MoreWaita, daemons, firewall, user units, gsettings, blueman), ssh-keys (personal)
   │    │    ├─ [bootstrap.user]               # login_shell = /usr/bin/fish
   │    │    ├─ [tools]                        # mise install + mise upgrade
@@ -187,7 +188,7 @@ shared/lib/bootstrap.sh         ← logging (log_*, require_command), unified mi
 
 ### Managed dotfiles (`mise dotfiles` across all platforms)
 
-All three platforms use `mise`'s native `[dotfiles]` and `[dotfile_groups]` across the layered configs in `shared/configs/mise/.config/mise/` (`config.toml`, `config.desktop.toml`, `config.personal.toml`, `config.desktop-personal.toml`, `config.work.toml`, `config.macos.toml`, `config.macos-personal.toml`, `config.linux.toml`, `config.vm.toml`), selected via `[env_sets]` in `miserc.toml` (`macos-personal`, `macos-work`, `linux-personal`, `vm-personal`; persisted to the gitignored `miserc.local.toml` by `--save-env`). Personal-only links (`~/.ssh/config`, `~/.config/ghostty-dev-box.conf`, `~/.config/git/signing.gitconfig`) live in `[dotfile_groups]` so `--prune-dotfiles` removes them cleanly on `macos-work` without touching user-owned files.
+All three platforms use `mise`'s native `[dotfiles]` and `[dotfile_groups]` across the layered configs in `shared/configs/mise/.config/mise/` (`config.toml`, `config.desktop.toml`, `config.personal.toml`, `config.desktop-personal.toml`, `config.work.toml`, `config.macos.toml`, `config.macos-personal.toml`, `config.linux.toml`, `config.vm.toml`), selected via `[env_sets]` in `miserc.toml` (`macos-personal`, `macos-work`, `linux-personal`, `vm-personal`; persisted to the gitignored `miserc.local.toml` by `--save-env`). Personal-only links (`~/.ssh/config`, `~/.config/git/signing.gitconfig`) live in `[dotfile_groups]` so `--prune-dotfiles` removes them cleanly on `macos-work` without touching user-owned files.
 
 Paths that cannot be static `[dotfiles]` entries stay in platform hooks:
 - Private Berkeley Mono fonts (`shared/fonts/berkeley-mono` is optional and may not exist yet, and macOS CoreText rejects symlinks): copied by `macos/hooks.sh local-fonts` and linked by `linux/hooks.sh post-dotfiles`.
@@ -267,7 +268,6 @@ Fedora with Hyprland and Quickshell, Wayland only. **Read the component's entry 
 - **Nothing on the bar polls what it can read or subscribe to**, and colour there means state, never decoration.
 - **Never `firewall-cmd --reload`**: it drops Docker's runtime rules. One change per call.
 - **Monitors belong to `hyprmoncfg`**: never set them with `hyprctl keyword monitor`. `hyprmoncfg apply` needs `--confirm-timeout 0` when there is no terminal.
-- **No Ghostty single instance or server**: it leaks memory per closed window.
 - **Dropping a pref from Firefox's `user.js` doesn't reset it**: delete its line from `prefs.js` with Firefox closed.
 
 ### Reference docs
@@ -275,7 +275,7 @@ Fedora with Hyprland and Quickshell, Wayland only. **Read the component's entry 
 - `docs/bash-primer.md` — repo-specific Bash patterns
 - `docs/fish.md` — fish/bash/zsh syntax comparison
 - `docs/nvim.md` — Neovim plugin setup and Lazy.nvim usage, and why settings are the way they are
-- `docs/terminals.md` — kitty and Ghostty: files, fonts, opacity, speed, and why each window is its own process
+- `docs/terminals.md` — kitty: files, fonts, opacity, speed, and why Ghostty was dropped
 - `docs/mise.md` — mise tool management
 - `docs/colima.md` — Colima (Docker without Docker Desktop) setup and daily use
 - `docs/linux-desktop.md` — the Linux desktop, component by component: why each part is the way it is, and what was tried and dropped

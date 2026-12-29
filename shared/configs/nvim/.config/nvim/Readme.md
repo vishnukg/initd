@@ -95,7 +95,7 @@ This Neovim config is managed by the `initd` repo and linked into `~/.config/nvi
 
 > **macOS:** Neovim automatically uses the system `pbcopy` / `pbpaste` provider; no additional clipboard package is required.
 
-The shared terminal stack is intentionally portable: macOS bootstrap installs Ghostty, Fish, tmux, mise, and the Xcode command-line compiler; Ghostty reads the same XDG config on macOS and treats Option as terminal Alt; mise uses the same `~/.local/share/mise` data/shim layout on both supported platforms.
+The shared terminal stack is intentionally portable: macOS bootstrap installs kitty, Fish, tmux, mise, and the Xcode command-line compiler; kitty reads the same XDG config on macOS and treats Option as terminal Alt; mise uses the same `~/.local/share/mise` data/shim layout on both supported platforms.
 
 ### 3. Launch Neovim
 

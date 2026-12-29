@@ -1,8 +1,7 @@
 # Cross-platform desktop layer (macOS and Linux desktop; omitted on headless VMs).
 
 [dotfiles]
-"~/.config/ghostty" = "{{ vars.initd_root }}/shared/configs/ghostty/.config/ghostty"
-"~/.config/kitty"   = "{{ vars.initd_root }}/shared/configs/kitty/.config/kitty"
+"~/.config/kitty" = "{{ vars.initd_root }}/shared/configs/kitty/.config/kitty"
 
 [bootstrap.hooks]
 # Runs after config.toml's gh-auth hook so a fresh interactive bootstrap gets

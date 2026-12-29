@@ -1,13 +1,9 @@
-# kitty and Ghostty
+# kitty
 
-kitty is the local terminal on both platforms. On personal machines Ghostty is
-the dev box terminal: every window runs `ssh dev`
-([remote-dev-box.md](remote-dev-box.md)). Elsewhere it is a spare local
-terminal, on `SUPER+t` under Hyprland.
-
-The two look the same, so a font or colour change goes in both. Neither has
-split or tab shortcuts. tmux does that, and its panes survive the terminal
-closing.
+kitty is the terminal on both platforms, for local work and for the dev box
+(`SUPER+t` on Linux, the videv app on a personal Mac;
+[remote-dev-box.md](remote-dev-box.md)). It has no split or tab shortcuts: tmux
+does that, and its panes survive the terminal closing.
 
 ## Files
 
@@ -16,15 +12,9 @@ closing.
 | `shared/configs/kitty/.config/kitty/kitty.conf` | Everything the platforms share |
 | `…/kitty/macos.conf`, `…/kitty/linux.conf` | What differs, pulled in by `include ${KITTY_OS}.conf` |
 | `…/kitty/start-tmux.sh` | What each kitty window runs |
-| `shared/configs/ghostty/.config/ghostty/config` | Ghostty, both platforms |
-| `linux/configs/ghostty/linux.conf` | Linux-only Ghostty settings |
-| `shared/configs/ghostty/dev-box.conf` | The `ssh dev` loop, linked on personal machines only |
+| `…/kitty/dev-box.sh` | The `ssh dev` loop |
 
-The includes stay on the last lines, because a later value wins. Ghostty cannot
-choose a file by platform, so `config.linux.toml` links `linux.conf` to
-`~/.config/ghostty-linux.conf` and `config-file = ?~/.config/ghostty-linux.conf` skips it when it is missing.
-Options for the other platform (`macos_*`, `gtk-*`) are ignored, so those can
-sit in the shared files.
+The include stays on the last line, because a later value wins.
 
 Put a Linux-only value in a config file, never in a launch flag. A flag reaches
 only the windows opened by that one shortcut, not rofi or `.desktop` launches.
@@ -43,17 +33,15 @@ same for other terminals.
 
 ## Fonts
 
-Both run Berkeley Mono 16 with ligatures. It is a paid font from the private
-`vishnukg/fonts` repo, fetched by `shared/lib/bootstrap.sh fonts`. Without it, both fall
-back to the platform's default.
+Berkeley Mono 16 with ligatures. It is a paid font from the private
+`vishnukg/fonts` repo, fetched by `shared/lib/bootstrap.sh fonts`. Without it, kitty
+falls back to the platform's default.
 
 - **kitty needs exact names** (`postscript_name=`). In the italic files the
   basic name fields say "Berkeley Mono Oblique" / "Regular", and only the newer
   fields group them with the rest. macOS reads the basic ones, so asking for the
   family's italic finds nothing there. The names differ from the file names:
   `BoldOblique`, not `Bold-Oblique`.
-- **Ghostty uses plain style names**, since it lists all four faces under one
-  family.
 - **Linux needs `linux/configs/fontconfig/fonts.conf`.** Every face except
   Regular has a few glyphs of uneven width, so fontconfig decides they are not
   monospaced and kitty never sees them. Without that rule, bold and italic
@@ -65,18 +53,12 @@ back to the platform's default.
   ever moves to one, address the faces by `postscript_name` again: matching
   Fira Code by family and style picks Light for everything.
 
-Check what is used with `kitty --debug-font-fallback`, or
-`ghostty +show-face --string=Ag`. Ghostty prints only the family, so check
-italics by eye: `printf '\e[3mitalic \e[1mbold italic\e[0m\n'`.
-
-`font-thicken` and the two `adjust-cell-*` settings make Ghostty match kitty on
-a Retina Mac, where kitty rounds its cell up and Ghostty rounds to the nearest
-pixel (20x39 against 19x38). At 1.33x on the Linux laptop the heights already
-match and the extra pixel spaced letters out, so `linux.conf` resets the width.
+Check what is used with `kitty --debug-font-fallback`, and italics by eye:
+`printf '\e[3mitalic \e[1mbold italic\e[0m\n'`.
 
 ## Opacity and blur
 
-Both are opaque black (`#000000`) on both platforms.
+Opaque black (`#000000`) on both platforms.
 
 - On Linux, `terminal-opaque` and `no-blur-apps` keep Hyprland from running
   full-screen FP16 blur passes behind every terminal frame on the integrated
@@ -93,31 +75,18 @@ Both are opaque black (`#000000`) on both platforms.
 - `sync_to_monitor` and `input_delay` stay at their defaults. Hyprland drops
   unsynced frames anyway, and a lower input delay can make tmux and Neovim
   flicker.
-- Ghostty has no cursor trail. The dev box echoes each key about 19 ms later,
-  and animating on top of that made the cursor visibly late. On the Linux laptop
-  the shader also kept the GPU busy. kitty has a trail (`cursor_trail 3`), for
-  jumps of more than two cells.
+- `cursor_trail 3` only shows on jumps of more than two cells. The dev box echoes
+  each key about 20 ms later, and a trail on every key makes typing look late.
 
-## One process per window
+## Why not Ghostty
 
-Neither terminal shares one process between windows, because Ghostty leaks
-memory each time a window closes and only gives it back on exit.
+Ghostty was the dev box terminal until 2026-12-29, then removed.
 
-| Ghostty, one shared process | Before | After | With no windows open |
-|---|---|---|---|
-| 1.3.1, about 5 windows opened and closed | 69 MB | 204 MB | 204 MB |
-| 1.4.0, 10 windows | 81 MB | 261 MB | 260 MB |
-
-One reached 1,068 MB after a day. Upstream issues: #9433, #9786, #10269. kitty
-peaked at 162 MB on the same load and returned all of it.
-
-That is also why there is no Ghostty server and why kitty became the default. A
-new kitty window takes about 0.22 s. Ghostty takes 0.68 s cold, or 0.62 s
-through a server. Nothing tried made its cold start faster: renderer, font,
-accessibility and shell integration all measured 640–690 ms.
-
-- Fedora's desktop entry starts Ghostty with `--gtk-single-instance=true`, which
-  beats the config file, and D-Bus activation ignores the command line entirely.
-  `linux/setup-apps.mjs` replaces that entry with one that has
-  neither.
-- A shared instance also drops flags passed by later launches.
+- **Typing felt sticky.** Over SSH on the Linux laptop, keys felt heavy in
+  Ghostty and light in kitty on the same connection. A 2024
+  [camera test](https://github.com/vizenc/terminal-benchmark) on Hyprland had
+  Ghostty at 38 ms from key press to screen and kitty at 18 ms.
+- **It leaked memory.** A shared process went from 81 MB to 261 MB over 10 windows
+  and kept it after they closed (1.4.0; upstream #9433, #9786, #10269). kitty gave
+  all of it back on the same load.
+- **It started slowly.** 0.68 s for a cold window, against 0.22 s for kitty.

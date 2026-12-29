@@ -306,8 +306,8 @@ For an implementation tour, see [JavaScript in initd](javascript.md).
   again only when it redraws the status line. Real updates from the watcher and
   agent hooks trigger immediate redraws via `tmux set-option`, so 5 s serves as
   a quiet fallback cadence without forcing 1 Hz server-side redraws when idle.
-- **`sync` in `terminal-features`**: kitty and Ghostty can draw a frame whole but
-  do not say so in terminfo. Without it, full-screen programs such as Claude
+- **`sync` in `terminal-features`**: kitty can draw a frame whole but does
+  not say so in terminfo. Without it, full-screen programs such as Claude
   Code tear and flicker.
 - **Numbered `terminal-features[100]` entries**: appending with `-a` would add a
   duplicate on every reload.

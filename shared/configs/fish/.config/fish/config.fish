@@ -46,7 +46,7 @@ set -q EDITOR; or set -gx EDITOR nvim
 set -q VISUAL; or set -gx VISUAL $EDITOR
 
 # Claude Code alt-screen renderer: avoids scroll-jump flicker and scrollback
-# churn in tmux, kitty, and Ghostty (matches agy's altScreenMode). Set before
+# churn in tmux and kitty (matches agy's altScreenMode). Set before
 # local.env.fish so a machine or one-off command can override it.
 set -q CLAUDE_CODE_NO_FLICKER; or set -gx CLAUDE_CODE_NO_FLICKER 1
 

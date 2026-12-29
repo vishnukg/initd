@@ -32,7 +32,7 @@ The suite lives in the `tests/` directory, organized by platform and scope:
 
 | Directory | Scope |
 | --- | --- |
-| `tests/linux/` | Real `mise` Linux env sets/dotfiles, `linux/hooks.sh`, Firefox, Brave, Ghostty, audio, night-light, and Quickshell bar logic |
+| `tests/linux/` | Real `mise` Linux env sets/dotfiles, `linux/hooks.sh`, Firefox, Brave, audio, night-light, and Quickshell bar logic |
 | `tests/macos/` | Real `mise` macOS env sets/dotfiles, `macos/hooks.sh`, and thin `macos/bootstrap.sh` wrapper |
 | `tests/shared/` | Dispatcher, wrapper step ordering, config coverage, Fish, tmux, status, agents, and shared config helpers |
 | `tests/vm/` | Real `mise` VM env sets/dotfiles, `vm/hooks.sh` (trust store, Docker, GitHub SSH, tmux-builds), and `vm/bootstrap.sh` (runs on any host) |
