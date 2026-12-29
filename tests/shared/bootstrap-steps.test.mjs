@@ -146,29 +146,76 @@ for (const platform of process.platform === 'darwin' ? ['linux', 'vm'] : ['macos
     });
 }
 
-test('ensure_mise_local upgrades an older mise that lacks mise bootstrap subcommands', t => {
-    // Arrange
-    const home = fs.mkdtempSync(path.join(os.tmpdir(), 'initd-old-mise-'));
+// Runs ensure_mise_local with fake mise binaries. `local` and `other` are the
+// versions in ~/.local/bin and in a package manager's directory ahead of it on
+// PATH. The fake curl prints an installer that writes a current mise.
+function ensureMise(t, { local, other, selfUpdate = 0 }) {
+    const home = fs.mkdtempSync(path.join(os.tmpdir(), 'initd-mise-'));
     t.after(() => fs.rmSync(home, { recursive: true, force: true }));
-    const bin = path.join(home, 'bin');
+    const [localBin, otherBin, tools] = ['.local/bin', 'brew/bin', 'tools'].map(dir => path.join(home, dir));
     const log = path.join(home, 'calls.log');
-    fs.mkdirSync(bin);
-    fs.writeFileSync(path.join(bin, 'mise'), [
+    for (const dir of [localBin, otherBin, tools]) fs.mkdirSync(dir, { recursive: true });
+    fs.writeFileSync(log, '');
+    const fake = (dir, version) => fs.writeFileSync(path.join(dir, 'mise'), [
         '#!/bin/bash',
-        'echo "mise $*" >> "$CALLS_LOG"',
-        '[[ "$1" == bootstrap ]] && exit 2',
-        'exit 0',
+        `[[ "$1" == --version ]] && { echo "${version} test-arch (2026-12-01)"; exit 0; }`,
+        `echo "$0 $*" >> "$CALLS_LOG"`,
+        `exit ${selfUpdate}`,
     ].join('\n'), { mode: 0o755 });
-
-    // Act
-    const result = spawnSync('bash', ['-c', 'source "$1"\nensure_mise_local', 'upgrade', path.join(root, 'shared/lib/bootstrap.sh')], {
+    if (local) fake(localBin, local);
+    if (other) fake(otherBin, other);
+    fs.writeFileSync(path.join(tools, 'curl'), `#!/bin/bash
+echo "curl $*" >> "$CALLS_LOG"
+echo 'printf "#!/bin/sh\\necho 2026.12.99\\n" > "$MISE_INSTALL_PATH"; chmod +x "$MISE_INSTALL_PATH"'
+`, { mode: 0o755 });
+    const result = spawnSync('bash', ['-c', 'set -euo pipefail\nsource "$1"\nensure_mise_local\necho "using $(command -v mise)"', 'mise', path.join(root, 'shared/lib/bootstrap.sh')], {
         encoding: 'utf8',
-        env: { PATH: `${bin}:/usr/bin:/bin`, HOME: home, NO_COLOR: '1', CALLS_LOG: log },
+        env: { PATH: `${tools}:${otherBin}:${localBin}:/usr/bin:/bin`, HOME: home, NO_COLOR: '1', CALLS_LOG: log },
     });
+    const calls = fs.readFileSync(log, 'utf8');
+    return { ...result, calls, localMise: path.join(localBin, 'mise'), otherMise: path.join(otherBin, 'mise') };
+}
+
+test('ensure_mise_local keeps a current standalone mise', t => {
+    // Act
+    const result = ensureMise(t, { local: '2026.12.16' });
 
     // Assert
     assert.equal(result.status, 0, result.stderr);
-    assert.ok(fs.readFileSync(log, 'utf8').includes('mise self-update --yes'));
+    assert.equal(result.calls, '');
+    assert.equal(result.stderr, '');
+    assert.match(result.stdout, /already installed/);
+});
+
+test('ensure_mise_local self-updates a standalone mise too old for the config', t => {
+    // Act: 9 sorts after 16 as text, so this also checks the version ordering.
+    const result = ensureMise(t, { local: '2026.12.9' });
+
+    // Assert
+    assert.equal(result.status, 0, result.stderr);
+    assert.equal(result.calls, `${result.localMise} self-update --yes\n`);
+    assert.match(result.stdout, /2026\.12\.9 is older than 2026\.12\.16/);
+});
+
+test('ensure_mise_local reinstalls when the self-update fails', t => {
+    // Act
+    const result = ensureMise(t, { local: '2026.12.9', selfUpdate: 1 });
+
+    // Assert
+    assert.equal(result.status, 0, result.stderr);
+    assert.match(result.calls, /self-update --yes\ncurl .*https:\/\/mise\.run\n$/);
+});
+
+test('ensure_mise_local installs the standalone mise beside a package-managed one and uses it', t => {
+    // Act: even a current version, since that copy cannot update itself.
+    const result = ensureMise(t, { other: '2026.12.20' });
+
+    // Assert
+    assert.equal(result.status, 0, result.stderr);
+    assert.match(result.calls, /^curl .*https:\/\/mise\.run\n$/);
+    assert.ok(result.stdout.includes(`${result.otherMise} is not the standalone mise`), result.stdout);
+    assert.ok(result.stdout.endsWith(`using ${result.localMise}\n`), result.stdout);
+    assert.ok(result.stderr.includes(`Another mise is installed: ${result.otherMise}.`), result.stderr);
 });
 
 test('bootstrap refuses to run as root', () => {

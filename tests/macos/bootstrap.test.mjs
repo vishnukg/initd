@@ -411,6 +411,7 @@ test('run_mise_update runs mise bootstrap --self-update --upgrade and checks for
     const result = f.run(`
 ensure_user_context() { :; }
 ensure_supported_platform() { :; }
+prepare_platform_env() { :; }  # would put a real /opt/homebrew/bin/mise ahead of the stub
 ensure_mise_local() { :; }
 ensure_mise_config_link() { :; }
 run_mise_update macos

@@ -58,12 +58,16 @@ async function server(t) {
     // Pass argv elements directly so tmux execs the binary without wrapping it
     // in $SHELL -c (under Fish 4.10+, fish -c keeps itself as pane_current_command).
     const agent = [claude, '-e', 'setInterval(Object, 1e9)'];
-    tmux('-f', path.join(tmuxDir, 'tmux.conf'), 'new-session', '-d', '-s', 'nova', '-x', '120', '-y', '30', ...agent);
-    tmux('new-window', '-t', 'nova', ...agent);
-    tmux('new-session', '-d', '-s', 'vega', '-x', '120', '-y', '30', ...agent);
-    await waitUntil(() => tmux('list-panes', '-a', '-F', '#{pane_current_command}').split('\n')
-        .every(command => command === 'claude'), 'every agent pane to report claude');
-    const [nova0, nova1, vega0] = tmux('list-panes', '-a', '-F', '#{pane_id}').split('\n');
+    // Ids come from creation, not from list-panes: a pane whose agent died is
+    // missing there, which would leave an id undefined and fail far from here.
+    const id = ['-P', '-F', '#{pane_id}'];
+    const nova0 = tmux('-f', path.join(tmuxDir, 'tmux.conf'), 'new-session', '-d', ...id, '-s', 'nova', '-x', '120', '-y', '30', ...agent);
+    const nova1 = tmux('new-window', ...id, '-t', 'nova', ...agent);
+    const vega0 = tmux('new-session', '-d', ...id, '-s', 'vega', '-x', '120', '-y', '30', ...agent);
+    const running = () => tmux('list-panes', '-a', '-F', '#{pane_id} #{pane_current_command}').split('\n');
+    for (const pane of [nova0, nova1, vega0]) {
+        await waitUntil(() => running().includes(`${pane} claude`), `agent pane ${pane} to report claude`);
+    }
     const serverPid = tmux('display-message', '-p', '#{pid}');
 
     return {
@@ -84,15 +88,26 @@ async function server(t) {
                 `tmux -S ${socket} attach -t ${pane}`], { env });
             await waitUntil(() => tmux('list-clients', '-F', '#{client_name}') !== '', 'the client to attach');
             tmux('switch-client', '-t', pane);
+            const type = async (...keys) => {
+                for (const key of keys) {
+                    execFileSync('tmux', ['-S', outer, 'send-keys', key], { env });
+                    await delay(150);
+                }
+            };
+            const screen = () => execFileSync('tmux', ['-S', outer, 'capture-pane', '-p'], { encoding: 'utf8', env });
             return {
-                type: async (...keys) => {
-                    for (const key of keys) {
-                        execFileSync('tmux', ['-S', outer, 'send-keys', key], { env });
-                        await delay(150);
-                    }
-                },
+                type,
+                screen,
                 at: () => tmux('list-clients', '-F', '#{pane_id}'),
-                screen: () => execFileSync('tmux', ['-S', outer, 'capture-pane', '-p'], { encoding: 'utf8', env }),
+                // fzf draws its prompt before the rows arrive, and keys typed in
+                // between act on an empty list, so wait for its match count.
+                openPicker: async rows => {
+                    await type('C-a', 'g');
+                    await waitUntil(() => screen().includes(`${rows}/${rows}`), `the picker to list ${rows} rows`);
+                },
+                // The client moves before the popup closes, and until it does the
+                // popup still takes every key. Its title outlasts fzf's own screen.
+                pickerClosed: () => waitUntil(() => !screen().includes('agents and projects'), 'the picker to close'),
             };
         },
     };
@@ -334,17 +349,16 @@ test('C-a g picks an agent with C-n/C-p and jumps to it on Enter', { ...options,
     hook(vega0, 'working');
 
     // Act: rows are blocked, working, done; C-n C-n C-p lands on working.
-    await client.type('C-a', 'g');
-    await waitUntil(() => client.screen().includes('❯'), 'the picker to open');
+    await client.openPicker(3);
     await client.type('C-n', 'C-n', 'C-p', 'Enter');
     await waitUntil(() => client.at() !== shell, 'the jump out of the picker');
+    await client.pickerClosed();
 
     // Assert
     assert.equal(client.at(), vega0);
 
     // Act: from the top, Enter takes the longest-blocked agent.
-    await client.type('C-a', 'g');
-    await waitUntil(() => client.screen().includes('❯'), 'the picker to open');
+    await client.openPicker(3);
     await client.type('Enter');
     await waitUntil(() => client.at() === nova1, 'the jump to the blocked agent');
 
@@ -382,10 +396,11 @@ test('C-a g finds a project with no agent by name and jumps to it', { ...options
     const client = await attach(nova0);
 
     // Act
-    await client.type('C-a', 'g');
-    await waitUntil(() => client.screen().includes('❯'), 'the picker to open');
+    await client.openPicker(4);
     const screen = client.screen();
-    await client.type('q', 'u', 'i', 'Enter');
+    await client.type('q', 'u', 'i');
+    await waitUntil(() => client.screen().includes('1/4'), 'the search to narrow to one row');
+    await client.type('Enter');
     await waitUntil(() => client.at() !== nova0, 'the jump out of the picker');
 
     // Assert: the headings are shown, and are not a row you can pick.

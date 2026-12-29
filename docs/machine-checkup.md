@@ -11,7 +11,7 @@ The user asked for this check and cleanup on every machine below.
 | Machine | Env set | Status |
 |---|---|---|
 | Personal Mac | `macos-personal` | Done 2026-12-29: removed the old `sh.brew.colima` agent, nothing else found |
-| Work Mac | `macos-work` | Not checked |
+| Work Mac | `macos-work` | Done 2026-12-29: replaced Homebrew's mise with the standalone one, restored the Git email from the old `local.gitconfig` and deleted that file, replaced the `homebrew.mxcl.colima` agent with `dev.mise.colima` |
 | Fedora laptop | `linux-personal` | Not checked |
 | Ubuntu VM | `vm-personal` | Not checked |
 

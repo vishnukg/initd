@@ -57,29 +57,48 @@ is_interactive() {
   [[ -t 0 ]]
 }
 
+# The first release that can parse this repo's mise configs (`skip = true`).
+MISE_MIN_VERSION="2026.12.16"
+
+# Only mise.run's build in ~/.local/bin is used: update.sh runs mise's own
+# self-update, which a copy from Homebrew or another package manager refuses.
 ensure_mise_local() {
-  prepend_local_bin
-  if command -v mise >/dev/null 2>&1; then
-    # Existing machines may have an older mise that predates `mise bootstrap`
-    # subcommands (files, services, packages prune). Upgrade in place first.
-    if mise bootstrap files --help >/dev/null 2>&1 \
-        && mise bootstrap services --help >/dev/null 2>&1 \
-        && mise bootstrap packages prune --help >/dev/null 2>&1; then
+  local local_mise="${HOME}/.local/bin/mise" found="" version=""
+
+  if [[ -x "${local_mise}" ]]; then
+    version="$("${local_mise}" --version 2>/dev/null | awk 'NR == 1 { print $1 }')" || version=""
+    if [[ -n "${version}" ]] && printf '%s\n' "${MISE_MIN_VERSION}" "${version}" | sort -V -C; then
       log_success "mise already installed."
-      return
+    else
+      log "mise ${version:-(unknown version)} is older than ${MISE_MIN_VERSION}, which this config needs; upgrading..."
+      "${local_mise}" self-update --yes || install_mise_local
     fi
-    log "Upgrading older mise to a release with full mise bootstrap support..."
-    if mise self-update --yes; then
-      log_success "mise upgraded."
-      return
+  else
+    found="$(command -v mise)" || found=""
+    if [[ -n "${found}" ]]; then
+      log "${found} is not the standalone mise, so it may not be able to update itself."
     fi
+    install_mise_local
   fi
 
+  # ~/.local/bin can already be on PATH but behind another copy's directory.
+  if [[ "$(command -v mise)" != "${local_mise}" ]]; then
+    export PATH="${HOME}/.local/bin:${PATH}"
+  fi
+  found="$(type -aP mise | grep -vxF "${local_mise}" | sort -u | paste -sd ' ' -)" || found=""
+  if [[ -n "${found}" ]]; then
+    log_warn "Another mise is installed: ${found}. Only ${local_mise} is used; remove the other with its package manager."
+  fi
+}
+
+install_mise_local() {
   require_command curl "to install mise"
-  log "Installing mise from mise.run..."
-  curl -fsSL --max-time 60 https://mise.run | sh
-  prepend_local_bin
-  require_command mise "after mise.run install"
+  log "Installing the standalone mise from mise.run into ~/.local/bin..."
+  curl -fsSL --max-time 60 https://mise.run | MISE_INSTALL_PATH="${HOME}/.local/bin/mise" sh
+  if [[ ! -x "${HOME}/.local/bin/mise" ]]; then
+    log_error "mise.run did not install ~/.local/bin/mise."
+    exit 1
+  fi
 }
 
 # ── Shared mise bootstrap & update runner ─────────────────────────────────────
