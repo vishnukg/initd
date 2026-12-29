@@ -11,7 +11,7 @@ The user asked for this check and cleanup on every machine below.
 | Machine | Env set | Status |
 |---|---|---|
 | Personal Mac | `macos-personal` | Done 2026-12-29: removed the old `sh.brew.colima` agent, nothing else found |
-| Work Mac | `macos-work` | Done 2026-12-29: replaced Homebrew's mise with the standalone one, restored the Git email from the old `local.gitconfig` and deleted that file, replaced the `homebrew.mxcl.colima` agent with `dev.mise.colima` |
+| Work Mac | `macos-work` | Homebrew program still to remove ([step](#remove-the-homebrew-program)). 2026-12-29: replaced Homebrew's mise with the standalone one, restored the Git email from the old `local.gitconfig` and deleted that file, replaced the `homebrew.mxcl.colima` agent with `dev.mise.colima` |
 | Fedora laptop | `linux-personal` | Not checked |
 | Ubuntu VM | `vm-personal` | Not checked |
 
@@ -83,6 +83,62 @@ until docker info >/dev/null 2>&1; do sleep 1; done; docker ps -a
 
 If `dev.mise.colima` isn't loaded at all, run
 `mise bootstrap macos launchd-agents apply` instead of the `kickstart`.
+
+### Remove the Homebrew program
+
+The user wants every Mac set up like the personal one: no `brew`, with mise
+managing what is in `/opt/homebrew`. **Keep the packages**: fish (the login
+shell), git, tmux and the apps live there. Never run Homebrew's uninstall script,
+which deletes them too.
+
+```bash
+command -v brew                                 # expect nothing
+mise bootstrap packages status --json | grep managed_by   # expect only "mise"
+```
+
+If either differs, do this in order. It was written from mise's docs and the
+personal Mac's end state, not tried on a Mac that still had `brew`, so stop and
+tell the user if a step behaves differently.
+
+1. **Look first.** Show the user `brew services list`, `brew tap`,
+   `brew leaves` and `brew list --cask`. Ask about any service, third-party tap
+   or package that `config.macos.toml` doesn't cover. Look for `brew` in
+   `~/.zprofile`, `~/.bash_profile` and `local*.fish`: those lines would fail.
+2. **Hand the casks to mise.** mise never upgrades a cask Homebrew installed, so
+   without `brew` some would never update. With Homebrew's record out of the way,
+   `adopt = true` takes over the app in place, but only if it is identical to
+   the current release. Start with `iterm2`, then do the other apps one at a time:
+
+   ```bash
+   cask=iterm2
+   brew upgrade --cask --greedy "$cask"          # can restart or replace the app
+   mkdir -p ~/homebrew-backup/Caskroom
+   mv "/opt/homebrew/Caskroom/$cask" ~/homebrew-backup/Caskroom/
+   mise bootstrap packages apply "brew-cask:$cask"
+   ```
+
+   If `apply` fails, move the record back and tell the user. Ask before
+   upgrading the terminal this session runs in. For the `font-*` casks, run
+   `brew uninstall --cask <font>` and then the same `apply`. For
+   `google-chrome`, which the work profile skips, only move the record: the app
+   stays and updates itself.
+3. **Check** that `managed_by` now shows only `"mise"`. Don't go on until it does.
+4. **Move Homebrew's own files aside.** `/opt/homebrew` is Homebrew's Git
+   checkout, so Git knows which files are its own. Show the user the list, which
+   must not contain `Cellar`, `Caskroom`, `opt`, `etc`, `var`, `lib` or `share`,
+   and ask before moving anything:
+
+   ```bash
+   git -C /opt/homebrew ls-tree --name-only HEAD | grep -vx bin   # the list
+   git -C /opt/homebrew ls-tree --name-only HEAD bin/             # expect only bin/brew
+   ```
+
+   Move each listed entry, then `bin/brew`, then `.git` last, into
+   `~/homebrew-backup/`. Delete only the links this leaves dangling, such as
+   `brew`'s completions and man page:
+   `find /opt/homebrew/{bin,share,etc} -type l ! -exec test -e {} \; -print`.
+5. **Prove it.** In a new terminal: `fish`, `git`, `gh`, `tmux` and `docker ps`
+   work, and `sup` finishes. The user can delete `~/homebrew-backup` after that.
 
 ## 3. Linux
 
