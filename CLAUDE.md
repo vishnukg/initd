@@ -133,7 +133,7 @@ update.sh [macos|linux|vm]                    # delegates to bootstrap.sh --upda
 <platform>/bootstrap.sh [personal|work | --update]  (dispatched via shared/lib/bootstrap.sh)
   ├─ ensure_user_context, ensure_supported_platform, [prepare_platform_env]
   ├─ ensure_mise_local                        # mise.run into ~/.local/bin if missing
-  ├─ ensure_mise_config_link                  # ~/.config/mise → shared/configs/mise/.config/mise + mise trust --all
+  ├─ ensure_mise_config_link                  # ~/.config/mise → shared/configs/mise/.config/mise + mise trust
   ├─ resolve_env_set                          # macos-personal|macos-work on macOS; linux-personal / vm-personal on Linux/VM (saved to miserc.local.toml)
   ├─ [pre_update_platform]                    # vm --update: apt-get update
   ├─ mise [-E <env_set>] bootstrap [--self-update] --upgrade --force-dotfiles --prune-dotfiles [--prompt-vars --save-env] --yes --raw

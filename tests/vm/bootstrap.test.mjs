@@ -87,7 +87,7 @@ function miseFixture(t) {
         delete env[key];
     }
     const mise = (...args) => spawnSync('mise', args, { env, cwd: home, encoding: 'utf8', timeout: 15000 });
-    const trusted = mise('trust', '--all', path.join(home, '.config/mise'));
+    const trusted = mise('trust', miseConfigSource);
     assert.equal(trusted.status, 0, trusted.stderr);
     return { home, env, mise };
 }

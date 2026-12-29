@@ -90,7 +90,7 @@ function miseFixture(t) {
         delete env[key];
     }
     const mise = (...args) => spawnSync('mise', args, { env, cwd: home, encoding: 'utf8', timeout: 15000 });
-    const trusted = mise('trust', '--all', path.join(home, '.config/mise'));
+    const trusted = mise('trust', miseConfigSource);
     assert.equal(trusted.status, 0, trusted.stderr);
     return { home, env, mise };
 }
@@ -381,7 +381,7 @@ test('ensure_mise_config_link backs up an existing unmanaged ~/.config/mise and 
     assert.equal(result.status, 0, result.stderr);
     assert.equal(fs.readlinkSync(path.join(f.home, '.config/mise')), miseConfigSource);
     assert.equal(fs.readFileSync(path.join(f.home, 'backup/.config/mise/config.toml'), 'utf8'), 'old config\n');
-    assert.ok(f.calls().includes(`mise trust --all ${path.join(f.home, '.config/mise')}`));
+    assert.ok(f.calls().includes(`mise trust ${miseConfigSource}`));
 });
 
 test('resolve_env_set uses explicit profile, reuses saved miserc.local.toml, and fails non-interactively when unset', t => {

@@ -105,7 +105,10 @@ ensure_mise_config_link() {
     log_success "Linked ${target} -> ${source}"
   fi
 
-  mise trust --all "${target}"
+  # Trust the checkout's mise config directory directly (never `--all`, which
+  # recursively walks $PWD and trips macOS TCC / trusts unrelated repos under ~;
+  # and not "${target}", which mise normalizes from ~/.config/mise to ~).
+  mise trust "${source}"
 }
 
 has_saved_env() {
