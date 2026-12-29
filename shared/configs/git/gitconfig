@@ -10,10 +10,7 @@
 	useConfigOnly = true
 
 [include]
-	path = ~/.config/initd/shared/configs/git/local.gitconfig
-	; Rendered by mise dotfiles from shared/configs/git/local.gitconfig.tera
-	; (listed second so mise-managed machines always take precedence over any
-	; legacy in-repo local.gitconfig, and work from any checkout path).
+	; Rendered by mise dotfiles from shared/configs/git/local.gitconfig.tera.
 	path = ~/.config/git/local.gitconfig
 	; Commit signing via 1Password, linked on personal Macs only
 	; (macos/configs/git/signing.gitconfig). Elsewhere the file is absent,

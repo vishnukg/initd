@@ -22,11 +22,10 @@ function runWrapperSteps(t, platform, args, { savedEnv = false } = {}) {
     const result = spawnSync('bash', ['-c', `
 source "$1"
 for fn in $(compgen -A function); do
-  case "$fn" in dispatch_mise_bootstrap_cli|run_mise_bootstrap|run_mise_update|has_saved_env|mise_can_self_update|log|log_*|initd_*|usage) continue ;; esac
+  case "$fn" in dispatch_mise_bootstrap_cli|run_mise_bootstrap|run_mise_update|has_saved_env|log|log_*|initd_*|usage) continue ;; esac
   eval "$fn() { echo \\"step $fn\\\${*:+ \\$*}\\" >> \\"$STEPS_LOG\\"; }"
 done
 resolve_env_set() { echo "step resolve_env_set\${*:+ \$*}" >> "$STEPS_LOG"; echo "${platform}-personal"; }
-mise_can_self_update() { return 0; }
 mise() { echo "step mise $*" >> "$STEPS_LOG"; }
 dispatch_mise_bootstrap_cli "${platform}" ${args}
 `, 'steps', path.join(root, `${platform}/bootstrap.sh`)], {

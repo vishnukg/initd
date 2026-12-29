@@ -4,9 +4,6 @@ bin/
 # Claude Code local settings (machine-specific).
 .claude/
 
-# Machine-local git identity (email) — never commit this.
-shared/configs/git/local.gitconfig
-
 # Machine-local mise env selection (`--save-env` writes miserc.local.toml) and
 # per-machine config overrides (e.g. config.work.local.toml).
 shared/configs/mise/.config/mise/*.local.toml
@@ -23,11 +20,9 @@ shared/configs/fish/.config/fish/fish_variables
 shared/configs/fish/.config/fish/fisher_records
 shared/configs/fish/.config/fish/local.fish
 shared/configs/fish/.config/fish/local.env.fish
-shared/configs/fish/.config/fish/conf.d/local.fish
 shared/configs/fish/.config/fish/functions/
 shared/configs/fish/.config/fish/completions/
-shared/configs/fish/.config/fish/conf.d/*
-!shared/configs/fish/.config/fish/conf.d/00-initd-env.fish
+shared/configs/fish/.config/fish/conf.d/
 
 # Neovim — generated plugin directory.
 shared/configs/nvim/.config/nvim/plugin/

@@ -202,7 +202,6 @@ test('mise macos-personal declares keyboard defaults and hooks in the right orde
         'post-dotfiles:1password-agent',
         'post-dotfiles:local-fonts',
         'post-dotfiles:ssh-keys',
-        'pre-defaults:stop-legacy-colima',
         'post-tools:agent-statuslines',
         'post-tools:dotnet-prune',
         'post-tools:fisher',
@@ -313,48 +312,6 @@ test('ensure_tmux_terminfo skips recompiling when Smulx is present and warns on 
     assert.match(failed.stderr, /Failed to compile tmux-256color terminfo/);
 });
 
-test('stop_legacy_colima is a no-op once dev.mise.colima is loaded alone, and hands off legacy brew/manual colima cleanly', t => {
-    const already = hooksFixture(t);
-    already.stub('launchctl', '[[ "$1" == print && "$2" == */dev.mise.colima ]]');
-    already.stub('colima');
-    const r1 = already.run('stop_legacy_colima');
-    assert.equal(r1.status, 0, r1.stderr);
-    assert.match(r1.stdout, /already loaded/);
-    assert.equal(already.calls().some(call => call.startsWith('colima')), false);
-
-    for (const label of ['sh.brew.colima', 'homebrew.mxcl.colima']) {
-        const handoff = hooksFixture(t);
-        const legacyPlist = path.join(handoff.home, `Library/LaunchAgents/${label}.plist`);
-        fs.mkdirSync(path.dirname(legacyPlist), { recursive: true });
-        fs.writeFileSync(legacyPlist, '<plist/>');
-        handoff.stub('launchctl', `[[ "$1" == print && "$2" == */${label} ]]`);
-        handoff.stub('brew', 'printf "TMUX=%s\\n" "${TMUX-unset}" >> "$INITD_STUB_LOG"');
-        handoff.stub('colima', 'exit 0');
-
-        const r2 = handoff.run('stop_legacy_colima', { TMUX: '/tmp/tmux-501/default,1,0' });
-        assert.equal(r2.status, 0, `${label}: ${r2.stderr}`);
-        assert.equal(fs.existsSync(legacyPlist), false, `${label}: plist should be removed`);
-        assert.ok(handoff.calls().includes('TMUX=unset'));
-        assert.ok(handoff.calls().includes('brew services stop colima'));
-        assert.ok(handoff.calls().includes('colima stop'));
-    }
-
-    // Both dev.mise.colima and sh.brew.colima loaded at once: boot out legacy and kickstart mise's agent.
-    const both = hooksFixture(t);
-    const legacyPlist = path.join(both.home, 'Library/LaunchAgents/sh.brew.colima.plist');
-    fs.mkdirSync(path.dirname(legacyPlist), { recursive: true });
-    fs.writeFileSync(legacyPlist, '<plist/>');
-    both.stub('launchctl', '[[ "$1" == print && ( "$2" == */dev.mise.colima || "$2" == */sh.brew.colima ) ]] || [[ "$1" == bootout || "$1" == kickstart ]]');
-    both.stub('colima');
-
-    const r3 = both.run('stop_legacy_colima');
-    assert.equal(r3.status, 0, r3.stderr);
-    assert.equal(fs.existsSync(legacyPlist), false);
-    assert.ok(both.calls().some(call => call.startsWith('launchctl bootout ') && call.endsWith('/sh.brew.colima')));
-    assert.ok(both.calls().some(call => call.startsWith('launchctl kickstart -k ') && call.endsWith('/dev.mise.colima')));
-    assert.equal(both.calls().some(call => call.startsWith('colima')), false);
-});
-
 test('ensure_1password_agent_link manages personal links, cleans up on work, and preserves custom sockets', t => {
     const f = hooksFixture(t);
     const sshConfig = path.join(f.home, '.ssh/config');
@@ -427,49 +384,45 @@ test('ensure_mise_config_link backs up an existing unmanaged ~/.config/mise and 
     assert.ok(f.calls().includes(`mise trust --all ${path.join(f.home, '.config/mise')}`));
 });
 
-test('migrate_legacy_git_profile migrates work emails into mise vars and deletes the stale in-repo file', t => {
+test('resolve_env_set uses explicit profile, reuses saved miserc.local.toml, and fails non-interactively when unset', t => {
     const f = wrapperFixture(t);
-    const shared = path.join(f.home, 'repo/shared');
-    const legacy = path.join(shared, 'configs/git/local.gitconfig');
-    fs.mkdirSync(path.dirname(legacy), { recursive: true });
-    fs.writeFileSync(legacy, '[user]\n\temail = me@work.example\n');
-    f.stub('mise');
 
-    const result = f.run(`SHARED_DIR=${JSON.stringify(shared)}\nresolve_env_set macos`);
+    const explicit = f.run('resolve_env_set macos work');
+    assert.equal(explicit.status, 0, explicit.stderr);
+    assert.equal(explicit.stdout.trim(), 'macos-work');
 
-    assert.equal(result.status, 0, result.stderr);
-    assert.equal(result.stdout.trim(), 'macos-work');
-    assert.equal(fs.existsSync(legacy), false);
-    assert.ok(f.calls().includes('mise vars git_email=me@work.example'));
+    const unset = f.run('resolve_env_set macos </dev/null');
+    assert.equal(unset.status, 1);
+    assert.match(unset.stderr, /No saved mise env set/);
+
+    fs.mkdirSync(path.join(f.home, '.config/mise'), { recursive: true });
+    fs.writeFileSync(path.join(f.home, '.config/mise/miserc.local.toml'), 'env = ["macos-personal"]\n');
+    const saved = f.run('resolve_env_set macos </dev/null');
+    assert.equal(saved.status, 0, saved.stderr);
+    assert.equal(saved.stdout.trim(), '');
 });
 
-test('run_mise_update skips --self-update for Homebrew mise and enables it for mise.run', t => {
-    for (const [label, binDir, expectSelfUpdate] of [
-        ['mise.run install', 'local/bin', true],
-        ['Homebrew install', 'opt/homebrew/bin', false],
-    ]) {
-        const f = wrapperFixture(t);
-        const miseDir = path.join(f.home, binDir);
-        f.stub('mise', '', miseDir);
-        fs.mkdirSync(path.join(f.home, '.config/mise'), { recursive: true });
-        fs.writeFileSync(path.join(f.home, '.config/mise/miserc.local.toml'), 'env = ["macos-personal"]\n');
+test('run_mise_update runs mise bootstrap --self-update --upgrade and checks for extra Homebrew packages', t => {
+    const f = wrapperFixture(t);
+    const miseDir = path.join(f.home, 'local/bin');
+    f.stub('mise', '', miseDir);
+    fs.mkdirSync(path.join(f.home, '.config/mise'), { recursive: true });
+    fs.writeFileSync(path.join(f.home, '.config/mise/miserc.local.toml'), 'env = ["macos-personal"]\n');
 
-        const result = f.run(`
+    const result = f.run(`
 ensure_user_context() { :; }
 ensure_supported_platform() { :; }
 ensure_mise_local() { :; }
 ensure_mise_config_link() { :; }
-${expectSelfUpdate ? '' : 'mise_can_self_update() { return 1; }'}
 run_mise_update macos
 `, { PATH: `${miseDir}:/usr/bin:/bin` });
 
-        assert.equal(result.status, 0, `${label}: ${result.stderr}`);
-        const bootstrapCall = f.calls().find(call => call.startsWith('mise bootstrap '));
-        assert.ok(bootstrapCall, `${label}: expected mise bootstrap call`);
-        assert.equal(bootstrapCall.includes('--self-update'), expectSelfUpdate, `${label}: ${bootstrapCall}`);
-        assert.equal(bootstrapCall.includes('--update'), false, 'must use --upgrade without git-pulling checkout');
-        assert.ok(f.calls().includes('mise bootstrap packages prune --dry-run'));
-    }
+    assert.equal(result.status, 0, result.stderr);
+    const bootstrapCall = f.calls().find(call => call.startsWith('mise bootstrap '));
+    assert.ok(bootstrapCall, 'expected mise bootstrap call');
+    assert.equal(bootstrapCall.includes('--self-update'), true, bootstrapCall);
+    assert.equal(bootstrapCall.includes('--update'), false, 'must use --upgrade without git-pulling checkout');
+    assert.ok(f.calls().includes('mise bootstrap packages prune --dry-run'));
 });
 
 test('prepare_platform_env puts /opt/homebrew/bin on PATH and keeps ~/.local/bin ahead of it', t => {

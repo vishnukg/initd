@@ -32,7 +32,6 @@ require_command() {
 }
 
 # ── Core helpers ──────────────────────────────────────────────────────────────
-INITD_PERSONAL_EMAIL="vishnukg@gmail.com"
 
 # mise.run installs to ~/.local/bin; non-fish or SSH shells may omit it.
 prepend_local_bin() {
@@ -70,7 +69,7 @@ ensure_mise_local() {
       return
     fi
     log "Upgrading older mise to a release with full mise bootstrap support..."
-    if mise_can_self_update && mise self-update --yes; then
+    if mise self-update --yes; then
       log_success "mise upgraded."
       return
     fi
@@ -114,50 +113,11 @@ has_saved_env() {
   [[ -f "${local_rc}" ]] && grep -qE '^[[:space:]]*env[[:space:]]*=' "${local_rc}"
 }
 
-# Read a legacy in-repo shared/configs/git/local.gitconfig without invoking git
-# when the file is absent (avoids triggering Xcode CLT prompts on fresh Macs).
-legacy_git_email() {
-  local file="${SHARED_DIR:-${ROOT_DIR}/shared}/configs/git/local.gitconfig"
-  [[ -f "${file}" ]] || return 0
-  GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1 \
-    git config --file "${file}" user.email 2>/dev/null || true
-}
-
-# One-time migration for machines that predate mise bootstrap: detect personal
-# vs work from shared/configs/git/local.gitconfig, preserve any work email in
-# mise vars, and remove the stale in-repo file so it cannot shadow
-# ~/.config/git/local.gitconfig when switching profiles later.
-migrate_legacy_git_profile() {
-  local legacy_file="${SHARED_DIR:-${ROOT_DIR}/shared}/configs/git/local.gitconfig"
-  [[ -f "${legacy_file}" ]] || return 1
-
-  local email
-  email="$(legacy_git_email)"
-  [[ -n "${email}" ]] || return 1
-
-  if [[ "${email}" == "${INITD_PERSONAL_EMAIL}" ]]; then
-    rm -f "${legacy_file}"
-    log_info "Migrated legacy personal Git profile from ${legacy_file}." >&2
-    printf 'personal\n'
-    return 0
-  fi
-
-  mise vars "git_email=${email}" >/dev/null
-  rm -f "${legacy_file}"
-  log_info "Migrated legacy work Git email (${email}) into mise vars." >&2
-  printf 'work\n'
-  return 0
-}
-
 # Echoes the env set to pass via `-E` (<platform>-personal or <platform>-work),
 # or empty when the saved env in miserc.local.toml should be reused.
 resolve_env_set() {
   local platform="$1"
   local requested="${2:-}"
-  local migrated=""
-  # Always drain any legacy in-repo local.gitconfig so a stale personal email
-  # can never leak into a work machine via shared/configs/git/gitconfig's include.
-  migrated="$(migrate_legacy_git_profile || true)"
 
   case "${requested}" in
     personal) printf '%s-personal\n' "${platform}"; return 0 ;;
@@ -170,11 +130,6 @@ resolve_env_set() {
   esac
 
   if has_saved_env; then
-    return 0
-  fi
-
-  if [[ -n "${migrated}" ]]; then
-    printf '%s-%s\n' "${platform}" "${migrated}"
     return 0
   fi
 
@@ -195,14 +150,6 @@ resolve_env_set() {
       return 1
       ;;
   esac
-}
-
-# Homebrew-installed mise (/opt/homebrew/bin/mise) disables `mise self-update`;
-# skip --self-update there so updates don't abort before upgrading packages/tools.
-mise_can_self_update() {
-  local mise_bin
-  mise_bin="$(command -v mise 2>/dev/null || true)"
-  [[ -n "${mise_bin}" && "${mise_bin}" != /opt/homebrew/* ]]
 }
 
 # Callers may define ensure_supported_platform, prepare_platform_env,
@@ -258,13 +205,9 @@ run_mise_update() {
   export INITD_ROOT="${ROOT_DIR}"
   export MISE_DOTFILES_ROOT="${ROOT_DIR}"
 
-  local -a cmd=(mise bootstrap)
-  if mise_can_self_update; then
-    cmd+=(--self-update)
-  fi
   # --upgrade (not --update): upgrades system packages and mise tools without
   # running `git pull --ff-only` on a locally edited initd checkout.
-  cmd+=(--upgrade --force-dotfiles --prune-dotfiles --yes --raw)
+  local -a cmd=(mise bootstrap --self-update --upgrade --force-dotfiles --prune-dotfiles --yes --raw)
 
   log "Updating ${platform} via mise bootstrap..."
   "${cmd[@]}"

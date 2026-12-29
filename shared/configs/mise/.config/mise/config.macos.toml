@@ -71,10 +71,6 @@ post-dotfiles = [
   '"{{ vars.initd_root }}/macos/hooks.sh" 1password-agent',
   '"{{ vars.initd_root }}/macos/hooks.sh" local-fonts',
 ]
-# Hand off cleanly from legacy `brew services start colima` or manual `colima start`.
-pre-defaults = [
-  '"{{ vars.initd_root }}/macos/hooks.sh" stop-legacy-colima',
-]
 post-tools = [
   '"{{ vars.initd_root }}/macos/hooks.sh" docker-config',
   '"{{ vars.initd_root }}/macos/hooks.sh" tmux-terminfo',

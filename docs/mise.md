@@ -101,12 +101,6 @@ This repo uses **both**, each where it is strongest:
   both measure the same ~23 ms. A prompt in the same directory takes the
   early-exit path at ~7 ms.
 
-Fish also sets `MISE_FISH_AUTO_ACTIVATE=0` in
-`~/.config/fish/conf.d/00-initd-env.fish`. mise's Homebrew formula ships a
-vendor conf.d hook that would run `mise activate fish | source` (uncached) on
-every shell; disabling it keeps the call in `config.fish` as the single
-activation path on both macOS and Linux.
-
 `config.fish` deliberately does **not** put any `~/.local/share/mise/installs/…`
 directory on PATH itself. It used to add starship's and zoxide's so the prompt
 would skip the shim, but mise's `hook-env` treats install dirs it finds in the

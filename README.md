@@ -26,7 +26,7 @@ initd/
 │                                #   nvim, starship, tmux
 ├── macos/                       # self-contained macOS bootstrap & hooks (driven by mise bootstrap)
 │   ├── bootstrap.sh             # thin wrapper: installs mise, links ~/.config/mise, runs `mise bootstrap`
-│   ├── hooks.sh                 # macOS-only mise hooks (1Password socket, fonts copy, Colima handoff, terminfo, Claude prescan)
+│   ├── hooks.sh                 # macOS-only mise hooks (1Password socket, fonts copy, terminfo, Claude prescan)
 │   ├── docker-config.mjs        # credsStore + brew cli-plugins dir -> ~/.docker/config.json
 │   └── configs/git/             # personal 1Password SSH commit signing (signing.gitconfig, allowed_signers)
 ├── linux/                       # self-contained Linux bootstrap & hooks (Fedora Workstation 44+, driven by mise bootstrap)
@@ -187,8 +187,7 @@ and `vm-work`. The chosen set is saved to the gitignored `miserc.local.toml`
 - **Docker via Colima (no Docker Desktop):** `config.macos.toml` installs
   `colima`, `docker`, `docker-buildx`, `docker-compose`, and
   `docker-credential-helper`, links `~/.colima/_templates/default.yaml`, manages
-  Colima as a LaunchAgent (`dev.mise.colima`, with `macos/hooks.sh stop-legacy-colima`
-  handing off from older `brew services` runs), and runs `macos/docker-config.mjs`
+  Colima as a LaunchAgent (`dev.mise.colima`), and runs `macos/docker-config.mjs`
   for Keychain credentials and brew CLI plugins. See `docs/colima.md`.
 - **Remaining macOS hooks (`macos/hooks.sh`):** 1Password's Group Container
   socket link (dangles until the agent is enabled), copying optional private

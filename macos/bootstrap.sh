@@ -43,8 +43,7 @@ prepare_platform_env() {
   if [[ ":${PATH}:" != *":/opt/homebrew/bin:"* ]]; then
     export PATH="/opt/homebrew/bin:/opt/homebrew/sbin:${PATH}"
   fi
-  # Prepend ~/.local/bin after /opt/homebrew/bin so mise.run's binary always
-  # takes precedence over any legacy Homebrew-installed mise.
+  # Keep ~/.local/bin ahead of /opt/homebrew/bin so mise.run's binary stays first.
   prepend_local_bin
 }
 

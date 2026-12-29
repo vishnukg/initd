@@ -106,7 +106,7 @@ initd/
 │   └── fonts/                # gitignored clone of the PRIVATE vishnukg/fonts repo (Berkeley Mono)
 ├── macos/                    # self-contained — `rm -rf macos/` and Linux still works
 │   ├── bootstrap.sh          # thin wrapper around `mise bootstrap` (platform guard, PATH prep, package prune check)
-│   ├── hooks.sh              # macOS-only hooks invoked by config.macos.toml (1Password socket, fonts copy, Colima handoff, docker-config, terminfo, Claude prescan)
+│   ├── hooks.sh              # macOS-only hooks invoked by config.macos.toml (1Password socket, fonts copy, docker-config, terminfo, Claude prescan)
 │   ├── docker-config.mjs     # credsStore + brew cli-plugins dir → ~/.docker/config.json
 │   └── configs/git/          # personal 1Password SSH commit signing (signing.gitconfig, allowed_signers)
 ├── linux/                    # self-contained — `rm -rf linux/` and macOS still works
@@ -134,7 +134,7 @@ update.sh [macos|linux|vm]                    # delegates to bootstrap.sh --upda
   ├─ ensure_user_context, ensure_supported_platform, [prepare_platform_env]
   ├─ ensure_mise_local                        # mise.run into ~/.local/bin if missing
   ├─ ensure_mise_config_link                  # ~/.config/mise → shared/configs/mise/.config/mise + mise trust --all
-  ├─ resolve_env_set                          # <platform>-personal | <platform>-work (migrates legacy local.gitconfig once; saved to miserc.local.toml)
+  ├─ resolve_env_set                          # <platform>-personal | <platform>-work (saved to miserc.local.toml)
   ├─ [pre_update_platform]                    # vm --update: apt-get update
   ├─ mise [-E <env_set>] bootstrap [--self-update] --upgrade --force-dotfiles --prune-dotfiles [--prompt-vars --save-env] --yes --raw
   │    ├─ macos (config.macos*.toml):
@@ -143,7 +143,6 @@ update.sh [macos|linux|vm]                    # delegates to bootstrap.sh --upda
   │    │    ├─ post-packages hooks            # shared/lib/bootstrap.sh gh-auth, fonts
   │    │    ├─ [dotfiles] & [dotfile_groups]  # CLI + desktop + Colima template + ~/.hushlogin + rendered local.gitconfig + personal groups
   │    │    ├─ post-dotfiles hooks            # macos/hooks.sh 1password-agent, local-fonts; shared/lib/bootstrap.sh ssh-keys (personal)
-  │    │    ├─ pre-defaults hook              # macos/hooks.sh stop-legacy-colima
   │    │    ├─ [bootstrap.settings.macos.keyboard] & [bootstrap.macos.launchd.agents] (dev.mise.colima)
   │    │    ├─ [bootstrap.user]               # login_shell = /opt/homebrew/bin/fish
   │    │    ├─ [tools]                        # mise install + mise upgrade
@@ -177,7 +176,7 @@ All platform bootstraps and hooks scripts source a single file:
 ```
 shared/lib/bootstrap.sh         ← logging (log_*, require_command), unified mise bootstrap/update runner
                                    (ensure_user_context, ensure_mise_local, ensure_mise_config_link, resolve_env_set,
-                                   migrate_legacy_git_profile, run_mise_bootstrap, run_mise_update,
+                                   run_mise_bootstrap, run_mise_update,
                                    dispatch_mise_bootstrap_cli), and shared hooks (gh-auth, fonts, ssh-keys,
                                    agent-statuslines, dotnet-prune, fisher). Bash 3.2 safe; no OS branching.
 ```
@@ -210,7 +209,7 @@ These paths are gitignored and never committed:
 | Path | Purpose |
 |---|---|
 | `shared/configs/mise/.config/mise/*.local.toml` | Machine-local mise env selection (`miserc.local.toml`, written by `--save-env`) and per-machine overrides (e.g. `config.work.local.toml`) |
-| `~/.config/git/local.gitconfig` | Rendered by `mise` from `vars.git_email` (`$MISE_STATE_DIR/vars.toml`); any legacy `shared/configs/git/local.gitconfig` is migrated automatically on first run |
+| `~/.config/git/local.gitconfig` | Rendered by `mise` from `vars.git_email` (`$MISE_STATE_DIR/vars.toml`) |
 | `shared/configs/fish/.config/fish/local.env.fish` | Machine-specific environment variables, loaded by every Fish shell before tmux auto-attach |
 | `shared/configs/fish/.config/fish/local.fish` | Interactive-only aliases and preferences |
 | `shared/fonts/` | Clone of the PRIVATE `vishnukg/fonts` repo (Berkeley Mono — paid, per-user licensed; this repo is public, so committing the OTFs would redistribute them). Synced by `shared/lib/bootstrap.sh fonts`, which warns-and-skips without `gh` auth |

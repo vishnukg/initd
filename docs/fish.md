@@ -124,27 +124,10 @@ fish/.config/fish/
   config.fish          # main config — runs for every fish invocation (see below)
   fish_plugins         # fisher plugin list — committed to git
   fish_variables       # universal variables — NOT committed (machine-local state)
-  conf.d/              # auto-sourced snippets (load order: alphabetical)
-    00-initd-env.fish  # early env vars that must exist before vendor snippets
-  functions/           # autoloaded functions
+  conf.d/              # auto-sourced snippets (gitignored; managed by fisher)
+  functions/           # autoloaded functions (gitignored; managed by fisher)
   themes/              # .theme files (if any custom themes are added)
 ```
-
-### Why `00-initd-env.fish` exists
-
-Fish loads files from `conf.d/` before it loads `config.fish`. Homebrew packages
-can also install their own fish snippets in vendor `conf.d/` directories.
-
-The mise Homebrew formula installs a vendor snippet that runs the full
-`mise activate fish` hook unless `MISE_FISH_AUTO_ACTIVATE` is disabled first.
-This repo uses mise shims instead, so full shell activation is unnecessary
-startup work. `00-initd-env.fish` exists only to set that variable early enough:
-
-```fish
-set -gx MISE_FISH_AUTO_ACTIVATE 0
-```
-
-The name starts with `00-` so it is easy to spot as an early startup file.
 
 ## Interactive vs non-interactive
 

@@ -17,7 +17,7 @@ developer can follow like a checklist.
 | `test.sh` | Runs platform + shared tests (or `test.sh all`). |
 | `shared/lib/bootstrap.sh` | Logging, unified `mise bootstrap` / `--update` runner, and shared hooks (`gh-auth`, `fonts`, `ssh-keys`, `agent-statuslines`, `dotnet-prune`, `fisher`). |
 | `macos/bootstrap.sh` | Thin macOS wrapper: Apple Silicon guard, `/opt/homebrew/bin` PATH prep, and post-update package prune check. |
-| `macos/hooks.sh` | macOS-only hooks invoked by `config.macos.toml` (1Password socket, fonts copy, Colima handoff, Docker config, terminfo, Claude prescan). |
+| `macos/hooks.sh` | macOS-only hooks invoked by `config.macos.toml` (1Password socket, fonts copy, Docker config, terminfo, Claude prescan). |
 | `linux/bootstrap.sh` | Thin Fedora wrapper: Fedora guard, and post-update `dnf autoremove` + firmware check. |
 | `linux/hooks.sh` | Fedora/Hyprland hooks invoked by `config.linux.toml` (RPM Fusion/codecs, hyprmoncfg RPM, groups, i2c, fonts, wallpapers, daemons, firewall, user units, gsettings, firmware). |
 | `vm/bootstrap.sh` | Thin Ubuntu VM wrapper: Ubuntu guard, pre-update `apt-get update`, and post-update `apt-get autoremove`. |

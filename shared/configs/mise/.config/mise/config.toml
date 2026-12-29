@@ -11,8 +11,7 @@ pypi.uvx                  = true
 # --ignore-scripts. Costs some install speed, nothing else.
 npm.package_manager       = "npm"
 # Let mise update itself before eligible commands, checking daily rather than
-# the default 7d. Takes effect on mise.run installs (Linux, VM, and fresh Macs);
-# existing Homebrew-installed mise ignores self_update until replaced.
+# the default 7d.
 self_update.auto           = true
 self_update.check_duration = "1d"
 # Cache resolved tool/env evaluation across hook-env runs (auto-invalidated on

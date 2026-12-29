@@ -95,47 +95,6 @@ ensure_local_fonts() {
   fi
 }
 
-# Hand off cleanly before mise loads dev.mise.colima.plist: if an older
-# `brew services start colima` agent or a manually started colima is still up,
-# `colima start -f` exits immediately and launchd respawns it in a loop.
-stop_legacy_colima() {
-  local domain="gui/$(id -u)"
-  local label legacy_plist stopped_legacy=0
-
-  # Homebrew renamed its LaunchAgent prefix from homebrew.mxcl.* to sh.brew.*.
-  # Clean up either legacy agent even if dev.mise.colima is already loaded so
-  # both never stay loaded side by side or race at login.
-  for label in sh.brew.colima homebrew.mxcl.colima; do
-    legacy_plist="${HOME}/Library/LaunchAgents/${label}.plist"
-    if launchctl print "${domain}/${label}" >/dev/null 2>&1; then
-      log "Stopping legacy Homebrew colima service (${label})..."
-      if command -v brew >/dev/null 2>&1; then
-        env -u TMUX brew services stop colima >/dev/null 2>&1 || true
-      fi
-      launchctl bootout "${domain}/${label}" >/dev/null 2>&1 || true
-      rm -f "${legacy_plist}"
-      stopped_legacy=1
-    elif [[ -f "${legacy_plist}" ]]; then
-      rm -f "${legacy_plist}"
-    fi
-  done
-
-  if launchctl print "${domain}/dev.mise.colima" >/dev/null 2>&1; then
-    if (( stopped_legacy > 0 )); then
-      log "Restarting dev.mise.colima after removing legacy Homebrew colima service..."
-      launchctl kickstart -k "${domain}/dev.mise.colima" >/dev/null 2>&1 || true
-    else
-      log_success "colima launchd agent (dev.mise.colima) already loaded."
-    fi
-    return 0
-  fi
-
-  if command -v colima >/dev/null 2>&1 && colima status >/dev/null 2>&1; then
-    log "Stopping manually-started colima before enabling the mise launchd agent."
-    colima stop || log_warn "Could not stop running colima cleanly; dev.mise.colima may need a restart."
-  fi
-}
-
 # Two settings the docker formula needs that Docker Desktop used to provide:
 # credsStore=osxkeychain and cliPluginsExtraDirs for brew-installed plugins.
 ensure_docker_config() {
@@ -150,9 +109,6 @@ ensure_docker_config() {
 ensure_tmux_terminfo() {
   local ncurses_prefix="" infocmp tic
   ncurses_prefix="$(mise -C "${ROOT_DIR}" bootstrap packages where brew:ncurses 2>/dev/null)" || ncurses_prefix=""
-  if [[ -z "${ncurses_prefix}" ]] && command -v brew >/dev/null 2>&1; then
-    ncurses_prefix="$(brew --prefix ncurses 2>/dev/null)" || ncurses_prefix=""
-  fi
   infocmp="${ncurses_prefix}/bin/infocmp"
   tic="${ncurses_prefix}/bin/tic"
 
@@ -192,12 +148,11 @@ if [[ "${BASH_SOURCE[0]}" == "$0" ]]; then
   case "${1:-}" in
     1password-agent) ensure_1password_agent_link ;;
     local-fonts) ensure_local_fonts ;;
-    stop-legacy-colima) stop_legacy_colima ;;
     docker-config) ensure_docker_config ;;
     tmux-terminfo) ensure_tmux_terminfo ;;
     prescan-claude) prescan_claude ;;
     *)
-      printf 'Usage: %s <1password-agent|local-fonts|stop-legacy-colima|docker-config|tmux-terminfo|prescan-claude>\n' "${0##*/}" >&2
+      printf 'Usage: %s <1password-agent|local-fonts|docker-config|tmux-terminfo|prescan-claude>\n' "${0##*/}" >&2
       exit 1
       ;;
   esac
