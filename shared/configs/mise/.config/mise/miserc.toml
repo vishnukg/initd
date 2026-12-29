@@ -6,10 +6,9 @@ auto_env = false
 # Named environment sets for `mise -E <set> bootstrap --save-env`.
 # `--save-env` writes `env = ["<set>"]` into the gitignored `miserc.local.toml`
 # so later `mise bootstrap` and `update.sh` runs remember this machine's role.
+# Only macOS has a work profile; Linux and VM are personal-only.
 [env_sets]
 macos-personal = ["macos", "desktop", "personal", "desktop-personal", "macos-personal"]
 macos-work     = ["macos", "desktop", "work"]
 linux-personal = ["linux", "desktop", "personal", "desktop-personal"]
-linux-work     = ["linux", "desktop", "work"]
 vm-personal    = ["vm", "personal"]
-vm-work        = ["vm", "work"]

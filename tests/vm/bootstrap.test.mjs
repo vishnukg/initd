@@ -1,7 +1,7 @@
 // Headless Ubuntu VM bootstrap, hooks, and real mise configuration tests.
 // Exercises:
 //   1. Declarative mise config & dotfiles against the real `mise` binary in a
-//      disposable $HOME (vm-personal / vm-work env sets, universal CLI links
+//      disposable $HOME (vm-personal env set, universal CLI links
 //      only with zero desktop/SSH leaks even on vm-personal, apt config, fish
 //      PPA, github-cli deb822 source, unattended security updates, and hooks).
 //   2. VM hooks (vm/hooks.sh: CA trust store guard, conditional Docker install,
@@ -94,27 +94,20 @@ function miseFixture(t) {
 
 // ── Real mise config & dotfiles integration ───────────────────────────────────
 
-test('miserc.toml loads only CLI and profile layers for vm-personal and vm-work', { skip: noMise }, t => {
+test('miserc.toml loads only CLI and personal layers for vm-personal', { skip: noMise }, t => {
     // Arrange
     const f = miseFixture(t);
 
     // Act
     const personal = f.mise('-E', 'vm-personal', 'config', 'ls');
-    const work = f.mise('-E', 'vm-work', 'config', 'ls');
 
     // Assert
     assert.equal(personal.status, 0, personal.stderr);
-    assert.equal(work.status, 0, work.stderr);
     const files = out => out.trim().split('\n').map(line => line.trim().split(/\s+/)[0]);
     assert.deepEqual(files(personal.stdout), [
         '~/.config/mise/config.toml',
         '~/.config/mise/config.vm.toml',
         '~/.config/mise/config.personal.toml',
-    ]);
-    assert.deepEqual(files(work.stdout), [
-        '~/.config/mise/config.toml',
-        '~/.config/mise/config.vm.toml',
-        '~/.config/mise/config.work.toml',
     ]);
 });
 
@@ -431,14 +424,21 @@ test('vm/bootstrap.sh pre_update_platform refreshes apt and post_update_platform
     ]);
 });
 
-test('vm/bootstrap.sh CLI prints usage and rejects unknown arguments', () => {
+test('vm/bootstrap.sh CLI prints usage, resolves vm-personal without prompting, and rejects work/unknown arguments', () => {
     // Act
     const help = spawnSync('bash', [path.join(root, 'vm/bootstrap.sh'), '--help'], { encoding: 'utf8' });
     const bad = spawnSync('bash', [path.join(root, 'vm/bootstrap.sh'), '--update', 'extra'], { encoding: 'utf8' });
+    const work = spawnSync('bash', [path.join(root, 'vm/bootstrap.sh'), 'work'], { encoding: 'utf8' });
+    const env = fixture('vm/bootstrap.sh');
+    const resolved = env.run('resolve_env_set vm </dev/null');
 
     // Assert
     assert.equal(help.status, 0);
     assert.match(help.stdout, /Usage: bootstrap\.sh/);
     assert.equal(bad.status, 1);
     assert.match(bad.stderr, /Unknown argument: extra/);
+    assert.equal(work.status, 1);
+    assert.match(work.stderr, /Unknown argument: work/);
+    assert.equal(resolved.status, 0, resolved.stderr);
+    assert.equal(resolved.stdout.trim(), 'vm-personal');
 });

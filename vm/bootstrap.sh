@@ -11,20 +11,19 @@ ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 SHARED_DIR="${ROOT_DIR}/shared"
 
 export BACKUP_ROOT="${BACKUP_ROOT:-${HOME}/.config/initd-backups/$(date +%Y%m%d%H%M%S).$$}"
+INITD_DEFAULT_ENV_SET="vm-personal"
 
 # shellcheck disable=SC1091
 source "${SHARED_DIR}/lib/bootstrap.sh"
 
 usage() {
   cat <<EOF
-Usage: ${0##*/} [personal|work]
+Usage: ${0##*/}
        ${0##*/} --update
 
 Bootstrap or update a headless Ubuntu VM via mise bootstrap.
 
 Options:
-  personal    Bootstrap or switch this VM to the vm-personal env set.
-  work        Bootstrap or switch this VM to the vm-work env set.
   --update    Update apt packages, tmux, mise tools, dotfiles, and hooks.
   -h, --help  Show this help.
 EOF

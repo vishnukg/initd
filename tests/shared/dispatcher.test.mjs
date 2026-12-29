@@ -84,7 +84,7 @@ test('an unknown platform prints the usage and fails', t => {
     assert.equal(result.status, 1);
     assert.equal(result.stdout, '');
     assert.match(result.stderr, /Unknown platform: windows/);
-    assert.match(result.stderr, /Usage: bootstrap\.sh \[macos\|linux\|vm\]/);
+    assert.match(result.stderr, /Usage: bootstrap\.sh \[macos \[personal\|work\] \| linux \| vm\]/);
 });
 
 test('an unsupported OS with no platform fails', t => {
@@ -108,11 +108,11 @@ test('--help prints the usage and runs nothing', t => {
 
     // Assert
     assert.equal(result.status, 0);
-    assert.match(result.stdout, /Usage: bootstrap\.sh \[macos\|linux\|vm\]/);
+    assert.match(result.stdout, /Usage: bootstrap\.sh \[macos \[personal\|work\] \| linux \| vm\]/);
     assert.doesNotMatch(result.stdout, /^ran /m);
 });
 
-test('bootstrap.sh forwards an optional personal|work profile to every platform and rejects anything else', t => {
+test('bootstrap.sh forwards an optional personal|work profile to macOS only and rejects it on Linux/VM', t => {
     // Arrange
     const mac = fixture(t, 'Darwin');
     const linux = fixture(t, 'Linux');
@@ -120,27 +120,24 @@ test('bootstrap.sh forwards an optional personal|work profile to every platform 
     // Act
     const macPersonal = mac('macos', 'personal');
     const macWork = mac('mac', 'work');
-    const linuxPersonal = linux('linux', 'personal');
-    const vmWork = linux('vm', 'work');
     const macBad = mac('macos', 'invalid');
-    const linuxBad = linux('linux', 'invalid');
-    const updateExtra = linux.update('linux', 'personal');
+    const linuxExtra = linux('linux', 'personal');
+    const vmExtra = linux('vm', 'work');
+    const updateExtra = mac.update('macos', 'work');
 
     // Assert
     assert.equal(macPersonal.status, 0, macPersonal.stderr);
     assert.equal(macPersonal.stdout.trim(), 'ran macos 1 personal');
     assert.equal(macWork.status, 0, macWork.stderr);
     assert.equal(macWork.stdout.trim(), 'ran macos 1 work');
-    assert.equal(linuxPersonal.status, 0, linuxPersonal.stderr);
-    assert.equal(linuxPersonal.stdout.trim(), 'ran linux 1 personal');
-    assert.equal(vmWork.status, 0, vmWork.stderr);
-    assert.equal(vmWork.stdout.trim(), 'ran vm 1 work');
     assert.equal(macBad.status, 1);
     assert.match(macBad.stderr, /Unexpected argument: invalid/);
-    assert.equal(linuxBad.status, 1);
-    assert.match(linuxBad.stderr, /Unexpected argument: invalid/);
+    assert.equal(linuxExtra.status, 1);
+    assert.match(linuxExtra.stderr, /Unexpected argument: personal/);
+    assert.equal(vmExtra.status, 1);
+    assert.match(vmExtra.stderr, /Unexpected argument: work/);
     assert.equal(updateExtra.status, 1);
-    assert.match(updateExtra.stderr, /Unexpected argument: personal/);
+    assert.match(updateExtra.stderr, /Unexpected argument: work/);
 });
 
 test('update.sh dispatches --update to the matching platform bootstrap and prints its own usage', t => {
@@ -160,7 +157,7 @@ test('update.sh dispatches --update to the matching platform bootstrap and print
     assert.equal(vmRun.status, 0, vmRun.stderr);
     assert.equal(vmRun.stdout.trim(), 'ran vm 1 --update');
     assert.equal(help.status, 0);
-    assert.match(help.stdout, /Usage: update\.sh \[macos\|linux\|vm\]/);
+    assert.match(help.stdout, /Usage: update\.sh \[macos \[personal\|work\] \| linux \| vm\]/);
     assert.equal(mismatch.status, 1);
     assert.match(mismatch.stderr, /'vm' needs Linux/);
 });

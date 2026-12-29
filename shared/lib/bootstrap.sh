@@ -113,11 +113,24 @@ has_saved_env() {
   [[ -f "${local_rc}" ]] && grep -qE '^[[:space:]]*env[[:space:]]*=' "${local_rc}"
 }
 
-# Echoes the env set to pass via `-E` (<platform>-personal or <platform>-work),
-# or empty when the saved env in miserc.local.toml should be reused.
+# Echoes the env set to pass via `-E`, or empty when the saved env in
+# miserc.local.toml should be reused. Platforms that set INITD_DEFAULT_ENV_SET
+# have a single env set and never prompt for personal/work.
 resolve_env_set() {
   local platform="$1"
   local requested="${2:-}"
+
+  if [[ -n "${INITD_DEFAULT_ENV_SET:-}" ]]; then
+    if [[ -n "${requested}" ]]; then
+      log_error "Profile selection is not supported for ${platform}."
+      return 1
+    fi
+    if has_saved_env; then
+      return 0
+    fi
+    printf '%s\n' "${INITD_DEFAULT_ENV_SET}"
+    return 0
+  fi
 
   case "${requested}" in
     personal) printf '%s-personal\n' "${platform}"; return 0 ;;
@@ -165,7 +178,7 @@ run_mise_bootstrap() {
   ensure_mise_config_link
 
   local env_set
-  env_set="$(resolve_env_set "${platform}" "${profile}")"
+  env_set="$(resolve_env_set "${platform}" ${profile:+"${profile}"})"
 
   export INITD_ROOT="${ROOT_DIR}"
   export MISE_DOTFILES_ROOT="${ROOT_DIR}"
@@ -236,13 +249,21 @@ dispatch_mise_bootstrap_cli() {
         exit 1
       fi
       ;;
-    ""|personal|work)
+    "")
+      run_mise_bootstrap "${platform}"
+      ;;
+    personal|work)
+      if [[ -n "${INITD_DEFAULT_ENV_SET:-}" ]]; then
+        log_error "Unknown argument: $1"
+        usage >&2
+        exit 1
+      fi
       if [[ "$#" -gt 1 ]]; then
         log_error "Unknown argument: $2"
         usage >&2
         exit 1
       fi
-      run_mise_bootstrap "${platform}" "${1:-}"
+      run_mise_bootstrap "${platform}" "$1"
       ;;
     *)
       log_error "Unknown argument: $1"

@@ -52,8 +52,9 @@ The dispatcher runs `<platform>/bootstrap.sh` for the platform you name, and ref
 platform that doesn't match the OS (`macos` on Linux, say) before installing anything.
 With no platform it picks `macos` on macOS and `linux` on Linux, so a headless VM
 must always be named. Every platform wrapper installs `mise` via `mise.run` if
-missing, links `~/.config/mise`, selects `<platform>-personal` or `<platform>-work`
-(saved in gitignored `miserc.local.toml`), and hands off to `mise bootstrap`, which:
+missing, links `~/.config/mise`, selects its env set (`macos-personal`/`macos-work`
+on macOS; `linux-personal` on Fedora; `vm-personal` on Ubuntu VM — saved in
+gitignored `miserc.local.toml`), and hands off to `mise bootstrap`, which:
 
 - installs system packages (Homebrew bottles/casks on macOS without needing `brew` CLI, `dnf` + COPRs on Fedora, `apt` + PPAs/deb822 sources on Ubuntu)
 - deploys `/etc` drop-ins and system services on Linux/VM, or Xcode CLT, keyboard defaults, and Colima's LaunchAgent on macOS
@@ -70,18 +71,18 @@ Linux host gets the Fedora desktop bootstrap:
 
 ```bash
 git clone https://github.com/vishnukg/initd ~/.config/initd
-bash ~/.config/initd/bootstrap.sh vm [personal|work]
+bash ~/.config/initd/bootstrap.sh vm
 ```
 
 ## Common tasks
 
 | Action | Command |
 |---|---|
-| Full bootstrap | `bash bootstrap.sh <macos\|linux\|vm> [personal\|work]` |
+| Full bootstrap | `bash bootstrap.sh macos [personal\|work]` / `linux` / `vm` |
 | Re-apply dotfiles | `mise dot apply --prune` |
 | Preview bootstrap changes | `mise bootstrap plan` / `mise bootstrap --dry-run` |
-| Switch profile | `bash bootstrap.sh <macos\|linux\|vm> personal` / `work` |
-| Set work Git email | `mise vars git_email=<email> && mise dot apply` |
+| Switch macOS profile | `bash bootstrap.sh macos personal` / `work` |
+| Set work Mac Git email | `mise vars git_email=<email> && mise dot apply` |
 | Add a macOS brew formula/cask | `mise bootstrap packages use brew:<name>` / `brew-cask:<name>` |
 | Update machine & tools | `bash update.sh [macos\|linux\|vm]` |
 | Run platform + shared tests | `./test.sh [macos\|linux\|vm]` |
@@ -162,8 +163,8 @@ If a managed dotfile path already exists and isn't an initd symlink, `mise dotfi
 
 All three platforms are declared across layered mise config files under
 `shared/configs/mise/.config/mise/` and selected via `[env_sets]` in `miserc.toml`:
-`macos-personal`, `macos-work`, `linux-personal`, `linux-work`, `vm-personal`,
-and `vm-work`. The chosen set is saved to the gitignored `miserc.local.toml`
+`macos-personal`, `macos-work`, `linux-personal`, and `vm-personal` (only macOS
+has a work profile). The chosen set is saved to the gitignored `miserc.local.toml`
 (`--save-env`), so subsequent `mise` and `update.sh` runs reuse it automatically.
 
 - **Git identity (all platforms):** personal env sets set

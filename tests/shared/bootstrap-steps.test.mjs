@@ -36,10 +36,10 @@ dispatch_mise_bootstrap_cli "${platform}" ${args}
     return fs.readFileSync(logFile, 'utf8').trim().split('\n').map(line => line.slice(5));
 }
 
-for (const [platform, hasPrepare] of [['macos', true], ['linux', false], ['vm', false]]) {
+for (const [platform, arg, hasPrepare] of [['macos', 'personal', true], ['linux', '', false], ['vm', '', false]]) {
     test(`${platform} bootstrap runs its wrapper steps in order`, t => {
         // Act
-        const steps = runWrapperSteps(t, platform, 'personal');
+        const steps = runWrapperSteps(t, platform, arg);
 
         // Assert
         assert.deepEqual(steps, [
@@ -48,7 +48,7 @@ for (const [platform, hasPrepare] of [['macos', true], ['linux', false], ['vm', 
             ...(hasPrepare ? ['prepare_platform_env'] : []),
             'ensure_mise_local',
             'ensure_mise_config_link',
-            `resolve_env_set ${platform} personal`,
+            arg ? `resolve_env_set ${platform} ${arg}` : `resolve_env_set ${platform}`,
             `mise -E ${platform}-personal bootstrap --upgrade --force-dotfiles --prune-dotfiles --prompt-vars --yes --raw --save-env`,
         ]);
     });

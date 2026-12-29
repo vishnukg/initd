@@ -11,20 +11,19 @@ LINUX_DIR="${ROOT_DIR}/linux"
 SHARED_DIR="${ROOT_DIR}/shared"
 
 export BACKUP_ROOT="${BACKUP_ROOT:-${HOME}/.config/initd-backups/$(date +%Y%m%d%H%M%S).$$}"
+INITD_DEFAULT_ENV_SET="linux-personal"
 
 # shellcheck disable=SC1091
 source "${SHARED_DIR}/lib/bootstrap.sh"
 
 usage() {
   cat <<EOF
-Usage: ${0##*/} [personal|work]
+Usage: ${0##*/}
        ${0##*/} --update
 
 Bootstrap or update Fedora Workstation (Hyprland) via mise bootstrap.
 
 Options:
-  personal    Bootstrap or switch this machine to the linux-personal env set.
-  work        Bootstrap or switch this machine to the linux-work env set.
   --update    Update dnf packages, firmware, hyprmoncfg, mise tools, dotfiles, and hooks.
   -h, --help  Show this help.
 EOF

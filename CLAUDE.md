@@ -68,8 +68,8 @@ mise bootstrap --dry-run
 shared/lib/bootstrap.sh fonts
 shared/lib/bootstrap.sh ssh-keys
 
-# Set or switch the Git identity / profile (all platforms)
-bash bootstrap.sh <macos|linux|vm> personal     # or: work
+# Switch macOS profile or set the work Mac Git email
+bash bootstrap.sh macos personal                # or: work
 mise vars git_email=<email> && mise dot apply   # set work email directly
 
 # macOS — add a Homebrew formula/cask to mise bootstrap packages and install it
@@ -124,7 +124,7 @@ initd/
 ### Execution flow
 
 ```
-bootstrap.sh [macos|linux|vm] [personal|work] # refuses a platform that does not match uname -s
+bootstrap.sh [macos [personal|work] | linux | vm] # refuses a platform that does not match uname -s
   └─ exec macos/bootstrap.sh                  # macos, or no arg on Darwin
   └─ exec linux/bootstrap.sh                  # linux, or no arg on Linux
   └─ exec vm/bootstrap.sh                     # vm only - never picked by uname alone
@@ -134,7 +134,7 @@ update.sh [macos|linux|vm]                    # delegates to bootstrap.sh --upda
   ├─ ensure_user_context, ensure_supported_platform, [prepare_platform_env]
   ├─ ensure_mise_local                        # mise.run into ~/.local/bin if missing
   ├─ ensure_mise_config_link                  # ~/.config/mise → shared/configs/mise/.config/mise + mise trust --all
-  ├─ resolve_env_set                          # <platform>-personal | <platform>-work (saved to miserc.local.toml)
+  ├─ resolve_env_set                          # macos-personal|macos-work on macOS; linux-personal / vm-personal on Linux/VM (saved to miserc.local.toml)
   ├─ [pre_update_platform]                    # vm --update: apt-get update
   ├─ mise [-E <env_set>] bootstrap [--self-update] --upgrade --force-dotfiles --prune-dotfiles [--prompt-vars --save-env] --yes --raw
   │    ├─ macos (config.macos*.toml):
@@ -185,7 +185,7 @@ shared/lib/bootstrap.sh         ← logging (log_*, require_command), unified mi
 
 ### Managed dotfiles (`mise dotfiles` across all platforms)
 
-All three platforms use `mise`'s native `[dotfiles]` and `[dotfile_groups]` across the layered configs in `shared/configs/mise/.config/mise/` (`config.toml`, `config.desktop.toml`, `config.personal.toml`, `config.desktop-personal.toml`, `config.work.toml`, `config.macos.toml`, `config.macos-personal.toml`, `config.linux.toml`, `config.vm.toml`), selected via `[env_sets]` in `miserc.toml` (`<platform>-personal` / `<platform>-work`, persisted to the gitignored `miserc.local.toml` by `--save-env`). Personal-only links (`~/.ssh/config`, `~/.config/ghostty-dev-box.conf`, `~/.config/git/signing.gitconfig`) live in `[dotfile_groups]` so `--prune-dotfiles` removes them cleanly on work profiles without touching user-owned files.
+All three platforms use `mise`'s native `[dotfiles]` and `[dotfile_groups]` across the layered configs in `shared/configs/mise/.config/mise/` (`config.toml`, `config.desktop.toml`, `config.personal.toml`, `config.desktop-personal.toml`, `config.work.toml`, `config.macos.toml`, `config.macos-personal.toml`, `config.linux.toml`, `config.vm.toml`), selected via `[env_sets]` in `miserc.toml` (`macos-personal`, `macos-work`, `linux-personal`, `vm-personal`; persisted to the gitignored `miserc.local.toml` by `--save-env`). Personal-only links (`~/.ssh/config`, `~/.config/ghostty-dev-box.conf`, `~/.config/git/signing.gitconfig`) live in `[dotfile_groups]` so `--prune-dotfiles` removes them cleanly on `macos-work` without touching user-owned files.
 
 Paths that cannot be static `[dotfiles]` entries stay in platform hooks:
 - Private Berkeley Mono fonts (`shared/fonts/berkeley-mono` is optional and may not exist yet, and macOS CoreText rejects symlinks): copied by `macos/hooks.sh local-fonts` and linked by `linux/hooks.sh post-dotfiles`.

@@ -143,7 +143,7 @@ platforms:
 
 | File | What it contains |
 |---|---|
-| `miserc.toml` | `auto_env = false` and `[env_sets]` (`macos-personal`, `macos-work`, `linux-personal`, `linux-work`, `vm-personal`, `vm-work`); `--save-env` writes the chosen set into the gitignored `miserc.local.toml` |
+| `miserc.toml` | `auto_env = false` and `[env_sets]` (`macos-personal`, `macos-work`, `linux-personal`, `vm-personal`); `--save-env` writes the chosen set into the gitignored `miserc.local.toml` |
 | `config.toml` | `[settings]`, `[env]`, `[vars]` (`initd_root`, `git_email`), `[tools]` (runtimes, LSPs, CLI tools, linters/formatters), universal CLI `[dotfiles]`, and shared `[bootstrap.hooks]` |
 | `config.desktop.toml` | Cross-platform desktop `[dotfiles]` (Ghostty, kitty) and the private font sync hook |
 | `config.personal.toml` | Personal `vars.git_email` |

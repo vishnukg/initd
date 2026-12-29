@@ -2,7 +2,7 @@
 // configuration tests.
 // Exercises:
 //   1. Declarative mise config & dotfiles against the real `mise` binary in a
-//      disposable $HOME (linux-personal / linux-work env sets, all 26 Linux +
+//      disposable $HOME (linux-personal env set, all 26 Linux +
 //      shared CLI/desktop/personal symlinks, backups, personal -> work pruning,
 //      declarative COPRs, dnf drop-in, /etc drop-ins + reloads, Docker socket
 //      activation, and hook ordering).
@@ -73,17 +73,15 @@ function miseFixture(t) {
 
 // ── Real mise config & dotfiles integration ───────────────────────────────────
 
-test('miserc.toml loads the expected layered config files for linux-personal and linux-work', { skip: noMise }, t => {
+test('miserc.toml loads the expected layered config files for linux-personal', { skip: noMise }, t => {
     // Arrange
     const f = miseFixture(t);
 
     // Act
     const personal = f.mise('-E', 'linux-personal', 'config', 'ls');
-    const work = f.mise('-E', 'linux-work', 'config', 'ls');
 
     // Assert
     assert.equal(personal.status, 0, personal.stderr);
-    assert.equal(work.status, 0, work.stderr);
     const files = out => out.trim().split('\n').map(line => line.trim().split(/\s+/)[0]);
     assert.deepEqual(files(personal.stdout), [
         '~/.config/mise/config.toml',
@@ -92,15 +90,9 @@ test('miserc.toml loads the expected layered config files for linux-personal and
         '~/.config/mise/config.personal.toml',
         '~/.config/mise/config.desktop-personal.toml',
     ]);
-    assert.deepEqual(files(work.stdout), [
-        '~/.config/mise/config.toml',
-        '~/.config/mise/config.linux.toml',
-        '~/.config/mise/config.desktop.toml',
-        '~/.config/mise/config.work.toml',
-    ]);
 });
 
-test('mise dotfiles deploys every Linux personal config, backs up unmanaged files, and prunes cleanly on switch to linux-work', { skip: noMise }, t => {
+test('mise dotfiles deploys every Linux personal config and backs up unmanaged files', { skip: noMise }, t => {
     // Arrange
     const f = miseFixture(t);
     fs.writeFileSync(path.join(f.home, '.gtkrc-2.0'), 'user original gtkrc\n');
@@ -158,18 +150,6 @@ test('mise dotfiles deploys every Linux personal config, backs up unmanaged file
     const backups = fs.readdirSync(backupRoot, { recursive: true }).filter(p => p.endsWith('.gtkrc-2.0'));
     assert.equal(backups.length, 1);
     assert.equal(fs.readFileSync(path.join(backupRoot, backups[0]), 'utf8'), 'user original gtkrc\n');
-
-    // Act: switch to linux-work -> prunes personal links, leaves Linux desktop links.
-    assert.equal(f.mise('vars', 'git_email=me@work.example').status, 0);
-    const applyWork = f.mise('-E', 'linux-work', '--no-hooks', 'dot', 'apply', '--prune', '--yes');
-
-    // Assert
-    assert.equal(applyWork.status, 0, applyWork.stderr);
-    for (const rel of ['.ssh/config', '.config/ghostty-dev-box.conf']) {
-        assert.equal(fs.lstatSync(path.join(f.home, rel), { throwIfNoEntry: false }), undefined, `${rel} should be pruned on work`);
-    }
-    assert.equal(fs.readlinkSync(path.join(f.home, '.config/hypr')), path.join(root, 'linux/configs/hypr'));
-    assert.equal(fs.readFileSync(localGit, 'utf8'), '[user]\n\temail = me@work.example\n');
 });
 
 test('config.linux.toml declares COPRs, repos, dnf weak-deps config, /etc drop-ins with live reloads, and Docker socket activation', () => {
@@ -914,14 +894,21 @@ post_update_platform
     ]);
 });
 
-test('linux/bootstrap.sh CLI prints usage and rejects unknown arguments', () => {
+test('linux/bootstrap.sh CLI prints usage, resolves linux-personal without prompting, and rejects work/unknown arguments', t => {
     // Act
     const help = spawnSync('bash', [path.join(root, 'linux/bootstrap.sh'), '--help'], { encoding: 'utf8' });
     const bad = spawnSync('bash', [path.join(root, 'linux/bootstrap.sh'), '--update', 'extra'], { encoding: 'utf8' });
+    const work = spawnSync('bash', [path.join(root, 'linux/bootstrap.sh'), 'work'], { encoding: 'utf8' });
+    const shell = fixture(t);
+    const resolved = shell.run('resolve_env_set linux </dev/null', 'linux/bootstrap.sh');
 
     // Assert
     assert.equal(help.status, 0);
     assert.match(help.stdout, /Usage: bootstrap\.sh/);
     assert.equal(bad.status, 1);
     assert.match(bad.stderr, /Unknown argument: extra/);
+    assert.equal(work.status, 1);
+    assert.match(work.stderr, /Unknown argument: work/);
+    assert.equal(resolved.status, 0, resolved.stderr);
+    assert.equal(resolved.stdout.trim(), 'linux-personal');
 });

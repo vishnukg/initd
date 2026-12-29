@@ -36,8 +36,8 @@ personal laptops. Work machines are deliberately left out.
   and `~/.config/ghostty-dev-box.conf` (from `shared/configs/ghostty/dev-box.conf`).
   A work machine gets neither; its `~/.ssh/config` stays its own, and its
   Ghostty skips the missing include and stays a local terminal. Switching a
-  machine from `personal` to `work` via `bash bootstrap.sh <macos|linux> work`
-  (or `mise -E <platform>-work dot apply --prune`) removes initd-owned personal
+  Mac from `personal` to `work` via `bash bootstrap.sh macos work`
+  (or `mise -E macos-work dot apply --prune`) removes initd-owned personal
   links without touching user files.
 - **Ghostty is the dev box terminal, kitty stays local.** On personal machines
   every Ghostty window runs `ssh dev` in a reconnect loop instead of a
@@ -63,7 +63,7 @@ Run these from `~/.config/initd` on the new machine. An agent can do all of
 them except registering the key in step 5.
 
 1. `git pull`
-2. Run `bash bootstrap.sh macos personal` (or `bash bootstrap.sh linux personal`
+2. Run `bash bootstrap.sh macos personal` (or `bash bootstrap.sh linux`
    on Fedora). That saves `<platform>-personal` in `miserc.local.toml`, renders
    `vishnukg@gmail.com` into `~/.config/git/local.gitconfig`, and links
    `~/.ssh/config`, `~/.config/ghostty-dev-box.conf`, plus on macOS
