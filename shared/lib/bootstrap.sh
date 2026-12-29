@@ -353,6 +353,16 @@ update_fisher_plugins() {
   fi
 }
 
+run_dotnet_prune() {
+  local shared_dir="${SHARED_DIR:-${ROOT_DIR}/shared}"
+
+  log "Pruning .NET runtimes the installed SDKs no longer use..."
+  # mise removes an old SDK but not the runtimes, packs and templates it shared
+  # the dotnet root with; see shared/lib/dotnet-prune.mjs. Not fatal.
+  run_node "${shared_dir}/lib/dotnet-prune.mjs" \
+    || log_warn ".NET prune failed; run shared/lib/dotnet-prune.mjs --dry-run to see why."
+}
+
 # Shared convergence + upgrade tail for each platform's update_platform().
 # Usage: update_shared_tools <platform> [--self-update] [--from-bootstrap]
 #   --self-update     run `mise self-update --yes` (non-fatal; for mise.run installs)
@@ -369,8 +379,6 @@ update_shared_tools() {
     esac
     shift
   done
-
-  local shared_dir="${SHARED_DIR:-${ROOT_DIR}/shared}"
 
   require_command mise "to upgrade mise-managed tools"
 
@@ -392,11 +400,7 @@ update_shared_tools() {
   log "Upgrading mise-managed tools..."
   mise -C "${ROOT_DIR}" upgrade --yes
 
-  log "Pruning .NET runtimes the installed SDKs no longer use..."
-  # mise removes an old SDK but not the runtimes, packs and templates it shared
-  # the dotnet root with; see shared/lib/dotnet-prune.mjs. Not fatal.
-  run_node "${shared_dir}/lib/dotnet-prune.mjs" \
-    || log_warn ".NET prune failed; run shared/lib/dotnet-prune.mjs --dry-run to see why."
+  run_dotnet_prune
 
   if [[ "${from_bootstrap}" -eq 0 ]]; then
     configure_agent_statuslines
@@ -449,11 +453,22 @@ dispatch_bootstrap_cli() {
 
 if [[ "${BASH_SOURCE[0]}" == "$0" ]]; then
   set -euo pipefail
+  prepend_local_bin
   case "${1:-}" in
+    gh-auth) ensure_gh_auth ;;
     fonts) sync_fonts ;;
     ssh-keys) sync_ssh_keys ;;
+    agent-statuslines) configure_agent_statuslines ;;
+    dotnet-prune) run_dotnet_prune ;;
+    fisher)
+      if ! command -v fish >/dev/null 2>&1; then
+        log_warn "fish not found; skipping fisher plugin sync."
+      else
+        sync_fisher_plugins
+      fi
+      ;;
     *)
-      printf 'Usage: %s <fonts|ssh-keys>\n' "${0##*/}" >&2
+      printf 'Usage: %s <gh-auth|fonts|ssh-keys|agent-statuslines|dotnet-prune|fisher>\n' "${0##*/}" >&2
       exit 1
       ;;
   esac

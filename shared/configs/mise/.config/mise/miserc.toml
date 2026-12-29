@@ -1,0 +1,11 @@
+# Keep platform-named config files (config.macos.toml, etc.) explicit through
+# [env_sets] rather than auto-loaded on every mise invocation; also silences
+# mise's upcoming 2027.6.0 auto_env warning.
+auto_env = false
+
+# Named environment sets for `mise -E <set> bootstrap --save-env`.
+# `--save-env` writes `env = ["<set>"]` into the gitignored `miserc.local.toml`
+# so later `mise bootstrap` and `update.sh` runs remember this machine's role.
+[env_sets]
+macos-personal = ["macos", "desktop", "personal", "desktop-personal", "macos-personal"]
+macos-work     = ["macos", "desktop", "work"]

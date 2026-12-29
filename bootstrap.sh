@@ -11,9 +11,9 @@ ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 usage() {
   local prog="${1:-bootstrap.sh}"
   cat <<EOF
-Usage: ${prog} [macos|linux|vm]
+Usage: ${prog} [macos|linux|vm] [personal|work]
 
-  macos   macOS on Apple Silicon (alias: mac)
+  macos   macOS on Apple Silicon (alias: mac; optional profile: personal|work)
   linux   Fedora Workstation desktop (Hyprland)
   vm      headless Ubuntu dev box, e.g. exe.dev
 
@@ -56,7 +56,10 @@ main() {
       ;;
   esac
 
-  if [[ "$#" -gt 1 ]]; then
+  local extra_arg=""
+  if [[ "$#" -eq 2 && "${mode}" == bootstrap && "${target}" == macos && ( "$2" == personal || "$2" == work ) ]]; then
+    extra_arg="$2"
+  elif [[ "$#" -gt 1 ]]; then
     printf 'Unexpected argument: %s\n\n' "$2" >&2
     usage "${prog}" >&2
     exit 1
@@ -72,6 +75,9 @@ main() {
 
   if [[ "${mode}" == update ]]; then
     exec "${ROOT_DIR}/${target}/bootstrap.sh" --update
+  fi
+  if [[ -n "${extra_arg}" ]]; then
+    exec "${ROOT_DIR}/${target}/bootstrap.sh" "${extra_arg}"
   fi
   exec "${ROOT_DIR}/${target}/bootstrap.sh"
 }

@@ -1,5 +1,5 @@
-// Behavior tests for the Bash install helpers. Node owns isolation, assertions
-// and reporting; the scripts under test remain the production implementation.
+// Behavior tests for the link.mjs manifest installer and git-profile.mjs helper
+// (used by linux/ and vm/; macOS uses mise dotfiles tested in tests/macos/bootstrap.test.mjs).
 import { test, after } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -12,8 +12,7 @@ import { configureProfile } from '../../shared/lib/git-profile.mjs';
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
 const root = path.resolve(__dirname, '../..');
-const platform = process.platform === 'darwin' ? 'macos' : process.platform === 'linux' ? 'linux' : null;
-if (!platform) throw new Error(`Unsupported platform: ${process.platform}`);
+const platform = 'linux';
 const testRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'initd-install-'));
 after(() => fs.rmSync(testRoot, { recursive: true, force: true }));
 
@@ -62,7 +61,7 @@ test('clean install creates every managed symlink', () => {
 test('managed links stay within the current platform and shared roots', () => {
     // Arrange
     const allowed = [path.join(root, 'shared') + path.sep, path.join(root, platform) + path.sep];
-    const forbidden = path.join(root, platform === 'macos' ? 'linux' : 'macos') + path.sep;
+    const forbidden = path.join(root, 'macos') + path.sep;
 
     // Act
     const entries = links();
@@ -429,7 +428,7 @@ test('backups outside HOME stay beneath backupRoot', () => {
     assert.equal(fs.readFileSync(backup, 'utf8'), 'keep');
 });
 
-test('personal links (SSH config, Ghostty dev box, commit signing) are made on a personal profile only', () => {
+test('personal links (SSH config, Ghostty dev box) are made on a personal profile only', () => {
     // Arrange: a copy of the link manifests whose local.gitconfig we control.
     const copy = newHome('profile-root');
     for (const file of ['shared/links.json', `${platform}/links.json`]) {
@@ -439,9 +438,7 @@ test('personal links (SSH config, Ghostty dev box, commit signing) are made on a
     const localConfig = path.join(copy, 'shared/configs/git/local.gitconfig');
     fs.mkdirSync(path.dirname(localConfig), { recursive: true });
     const home = path.join(testRoot, 'profile-home');
-    // macOS also signs commits through 1Password, behind the same gate.
-    const devBox = ['.ssh/config', '.config/ghostty-dev-box.conf',
-        ...(platform === 'macos' ? ['.config/git/signing.gitconfig'] : [])].map(file => path.join(home, file));
+    const devBox = ['.ssh/config', '.config/ghostty-dev-box.conf'].map(file => path.join(home, file));
     const devBoxLinks = email => {
         if (email) fs.writeFileSync(localConfig, `[user]\n\temail = ${email}\n`);
         else fs.rmSync(localConfig, { force: true });
@@ -475,24 +472,18 @@ test('switching from personal to work removes initd personal links without touch
         fs.mkdirSync(path.dirname(entry.source), { recursive: true });
         if (!fs.existsSync(entry.source)) fs.writeFileSync(entry.source, 'stub');
     }
-    const personalPaths = ['.ssh/config', '.config/ghostty-dev-box.conf',
-        ...(platform === 'macos' ? ['.config/git/signing.gitconfig'] : [])].map(file => path.join(home, file));
+    const personalPaths = ['.ssh/config', '.config/ghostty-dev-box.conf'].map(file => path.join(home, file));
 
     // Act: link as personal, then switch to work and re-link.
     installManagedLinks(platform, { root: copy, home, backupRoot: path.join(home, 'backups'), log() {} });
     for (const file of personalPaths) assert.equal(fs.lstatSync(file).isSymbolicLink(), true);
-    const macSocket = path.join(home, '.1password/agent.sock');
-    if (platform === 'macos') {
-        fs.mkdirSync(path.dirname(macSocket), { recursive: true });
-        fs.symlinkSync(path.join(home, 'Library/Group Containers/2BUA8C4S2C.com.1password/t/agent.sock'), macSocket);
-    }
 
     fs.writeFileSync(localConfig, '[user]\n\temail = vishnu@work.example\n');
     const logs = [];
     installManagedLinks(platform, { root: copy, home, backupRoot: path.join(home, 'backups'), log: line => logs.push(line) });
 
-    // Assert: every initd personal link was removed (including macOS 1Password socket).
-    for (const file of [...personalPaths, ...(platform === 'macos' ? [macSocket] : [])]) {
+    // Assert: every initd personal link was removed.
+    for (const file of personalPaths) {
         assert.equal(fs.lstatSync(file, { throwIfNoEntry: false }), undefined, `${file} should be removed on work profile`);
     }
     assert.match(logs.join('\n'), /Removed inactive profile link/);
@@ -500,7 +491,6 @@ test('switching from personal to work removes initd personal links without touch
     // Arrange: user's own work SSH config at ~/.ssh/config must never be touched.
     fs.mkdirSync(path.join(home, '.ssh'), { recursive: true });
     fs.writeFileSync(path.join(home, '.ssh/config'), 'Host work-bastion\n');
-    if (platform === 'macos') fs.symlinkSync('/tmp/custom-work-agent.sock', macSocket);
     const secondLogs = [];
 
     // Act
@@ -508,11 +498,10 @@ test('switching from personal to work removes initd personal links without touch
 
     // Assert
     assert.equal(fs.readFileSync(path.join(home, '.ssh/config'), 'utf8'), 'Host work-bastion\n');
-    if (platform === 'macos') assert.equal(fs.readlinkSync(macSocket), '/tmp/custom-work-agent.sock');
     assert.doesNotMatch(secondLogs.join('\n'), /Removed inactive profile link/);
 });
 
-test('Colima template is macOS-only and retired from Linux without touching user files', () => {
+test('Colima template is retired from Linux without touching user files', () => {
     // Arrange
     const home = newHome('colima-scope');
     const colimaRel = '.colima/_templates/default.yaml';
@@ -520,7 +509,6 @@ test('Colima template is macOS-only and retired from Linux without touching user
     const colimaSource = path.join(root, 'shared/configs/colima/.colima/_templates/default.yaml');
 
     // Act / Assert: manifest membership
-    assert.ok(managedLinks(root, 'macos', home).some(entry => entry.home === colimaHome), 'macOS keeps Colima');
     assert.equal(managedLinks(root, 'linux', home).some(entry => entry.home === colimaHome), false, 'Linux drops Colima');
 
     // Arrange: simulate an existing Linux machine that received the old link.
@@ -539,8 +527,8 @@ test('Colima template is macOS-only and retired from Linux without touching user
     assert.equal(fs.readFileSync(colimaHome, 'utf8'), 'cpu: 4\n');
 });
 
-test('each platform manifest works with the other platform directories removed', () => {
-    for (const target of ['macos', 'linux', 'vm']) {
+test('each link.mjs platform manifest works with the other platform directories removed', () => {
+    for (const target of ['linux', 'vm']) {
         const copy = newHome(`isolated-${target}`);
         for (const file of ['shared/links.json', `${target}/links.json`]) {
             fs.mkdirSync(path.join(copy, path.dirname(file)), { recursive: true });

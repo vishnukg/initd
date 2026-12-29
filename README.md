@@ -19,16 +19,17 @@ initd/
 ├── tests/                       # behavior tests and isolated integration tests
 ├── docs/                        # configuration guides and testing conventions
 ├── shared/                      # cross-platform
-│   ├── lib/                     # bootstrap.sh (logging, profile, fonts, ssh-keys, shared helpers), link.mjs,
-│   │                            #   git-profile.mjs, json-file.mjs, agent-statuslines.mjs, dotnet-prune.mjs
-│   ├── links.json               # declarative CLI + cross-platform desktop symlink manifest
-│   └── configs/                 # colima, fish, git, ghostty, kitty, mise, nvim, starship, tmux
-├── macos/                       # self-contained macOS bootstrap & updater
-│   ├── bootstrap.sh             # bootstrap + --update (Homebrew, defaults, Colima, terminfo)
-│   ├── Brewfile
-│   ├── brewinstall.mjs          # add a formula/cask to the Brewfile and install it
+│   ├── lib/                     # bootstrap.sh (logging, profile, fonts, ssh-keys, shared helpers),
+│   │                            #   link.mjs & git-profile.mjs (linux/vm), json-file.mjs,
+│   │                            #   agent-statuslines.mjs, dotnet-prune.mjs
+│   ├── links.json               # declarative CLI + cross-platform desktop symlink manifest (linux/vm)
+│   └── configs/                 # colima, fish, git, ghostty, kitty, mise (incl. miserc.toml + config.<env>.toml),
+│                                #   nvim, starship, tmux
+├── macos/                       # self-contained macOS bootstrap & hooks (driven by mise bootstrap)
+│   ├── bootstrap.sh             # thin wrapper: installs mise, links ~/.config/mise, runs `mise bootstrap`
+│   ├── hooks.sh                 # macOS-only mise hooks (1Password socket, fonts copy, Colima handoff, terminfo, Claude prescan)
 │   ├── docker-config.mjs        # credsStore + brew cli-plugins dir -> ~/.docker/config.json
-│   └── links.json               # macOS-only links (Colima, personal 1Password signing)
+│   └── configs/git/             # personal 1Password SSH commit signing (signing.gitconfig, allowed_signers)
 ├── linux/                       # self-contained Linux bootstrap & updater
 │   ├── bootstrap.sh             # Fedora Workstation 44+ (dnf5), bootstrap + --update
 │   ├── packages.txt             # dnf package list (some via COPR — see below)
@@ -48,7 +49,7 @@ initd/
 
 ```bash
 git clone https://github.com/vishnukg/initd ~/.config/initd
-bash ~/.config/initd/bootstrap.sh macos    # or: linux, vm
+bash ~/.config/initd/bootstrap.sh macos [personal|work]   # or: linux, vm
 ```
 
 The dispatcher runs `<platform>/bootstrap.sh` for the platform you name, and refuses a
@@ -74,18 +75,25 @@ git clone https://github.com/vishnukg/initd ~/.config/initd
 bash ~/.config/initd/bootstrap.sh vm
 ```
 
-On macOS, run it from a native arm64 shell. If Command Line Tools are missing, it launches
-their installer and asks you to rerun after installation completes.
+On macOS, run it from a native arm64 shell. `bootstrap.sh` installs `mise` via
+`mise.run` if missing, links `~/.config/mise`, and hands off to `mise bootstrap`
+(which installs Xcode Command Line Tools headlessly, Homebrew formulae/casks,
+dotfiles, macOS keyboard defaults, Colima's LaunchAgent, Fish login shell, and
+mise runtimes).
 
 ## Common tasks
 
 | Action | Command |
 |---|---|
-| Full bootstrap | `bash bootstrap.sh <macos\|linux\|vm>` |
-| Re-apply links only | `node shared/lib/link.mjs <macos\|linux\|vm>` |
-| Set Git identity | `node shared/lib/git-profile.mjs personal` / `work` |
-| Remove managed symlinks | `node shared/lib/link.mjs <macos\|linux\|vm> --cleanup --dry-run` |
-| Add a brew formula/cask | `macos/brewinstall.mjs <name>` |
+| Full bootstrap | `bash bootstrap.sh <macos\|linux\|vm> [personal\|work]` |
+| Re-apply dotfiles (macOS) | `mise dot apply --prune` |
+| Re-apply links only (Linux/VM) | `node shared/lib/link.mjs <linux\|vm>` |
+| Preview macOS bootstrap changes | `mise bootstrap plan` / `mise bootstrap --dry-run` |
+| Switch macOS profile | `bash bootstrap.sh macos personal` / `work` |
+| Set work Git email (macOS) | `mise vars git_email=<email> && mise dot apply` |
+| Set Git identity (Linux/VM) | `node shared/lib/git-profile.mjs personal` / `work` |
+| Remove managed symlinks (Linux/VM) | `node shared/lib/link.mjs <linux\|vm> --cleanup --dry-run` |
+| Add a macOS brew formula/cask | `mise bootstrap packages use brew:<name>` / `brew-cask:<name>` |
 | Update tools | `bash update.sh [macos\|linux\|vm]` |
 | Run install behavior tests | `node --test tests/shared/install.test.mjs` |
 | Run platform + shared tests | `./test.sh [macos\|linux\|vm]` |
@@ -167,23 +175,40 @@ before initd takes ownership. Nothing is deleted.
 
 `.gitattributes` enforces LF for `*.sh`, `*.fish`, `*.conf`, `*.ini`, etc. so commits from any host (including Windows) land as LF — the only line-ending bash and `/etc/`-style configs accept on macOS/Linux.
 
-## macOS — Homebrew specifics
+## macOS — mise bootstrap specifics
 
-Bootstrap and update leave manually installed apps in `/Applications` or
-`~/Applications` under their existing owner's control. They exclude those apps
-from a temporary Brewfile while retaining Homebrew-owned apps and all missing
-apps. This covers 1Password, BetterDisplay, Chrome, Firefox, Ghostty, kitty, and iTerm;
-the repository's Brewfile stays unchanged. Such manually installed apps continue
-to use their own update mechanism.
+macOS provisioning is declared across layered mise config files under
+`shared/configs/mise/.config/mise/` and selected via `[env_sets]` in `miserc.toml`:
+`macos-personal` (`macos`, `desktop`, `personal`, `desktop-personal`,
+`macos-personal`) and `macos-work` (`macos`, `desktop`, `work`). The chosen set
+is saved to the gitignored `miserc.local.toml` (`--save-env`), so subsequent
+`mise` and `update.sh` runs reuse it automatically.
 
-After linking configs, bootstrap trusts and installs the mise toolchain before
-configuring hooks and syncing Fish plugins. Existing font symlinks are replaced
-with real copies. Optional private fonts still require access through `gh`;
-rerun bootstrap after authenticating to install them.
-
-`macos/brewinstall.mjs <name>` detects whether the package is a formula or cask, appends it to `macos/Brewfile`, and installs just that package with `brew install`. This JavaScript command requires Node from the completed mise setup. Use `--formula` or `--cask` for ambiguous names. Existing entries, including lines with inline comments or options, are preserved; a failed install leaves the entry available for retry. `brew bundle dump --force --file macos/Brewfile` exports the current machine's state if you want a starting point — review carefully before committing.
-
-Docker comes via Colima (no Docker Desktop): the `colima`, `docker`, `docker-buildx`, `docker-compose`, and `docker-credential-helper` formulas in the Brewfile, a managed VM template at `shared/configs/colima/`, and an `ensure_docker_config` bootstrap step that points `docker login` at the macOS Keychain and wires the brew-installed compose plugin into the docker CLI. See `docs/colima.md`.
+- **Existing & MDM-managed apps:** `config.macos.toml` sets
+  `[bootstrap.brew] adopt = true` so manually-installed `/Applications/*.app`
+  bundles on personal Macs are adopted without reinstalling or breaking macOS
+  permissions. `config.work.toml` sets `skip = true` on `brew-cask:1password`,
+  `brew-cask:google-chrome`, and `brew-cask:firefox` so corporate-managed apps
+  stay on their own updaters (per-machine skips can go in the gitignored
+  `config.work.local.toml`).
+- **Adding/pruning packages:** run `mise bootstrap packages use brew:<name>`
+  (or `brew-cask:<name>`) and check drift with
+  `mise bootstrap packages prune --dry-run`.
+- **Git identity:** `macos-personal` sets `vars.git_email = "vishnukg@gmail.com"`;
+  `macos-work` prompts (`--prompt-vars`) with an empty default and stores the
+  answer in `$MISE_STATE_DIR/vars.toml`, rendering `~/.config/git/local.gitconfig`
+  from `shared/configs/git/local.gitconfig.tera`.
+- **Docker via Colima (no Docker Desktop):** `config.macos.toml` installs
+  `colima`, `docker`, `docker-buildx`, `docker-compose`, and
+  `docker-credential-helper`, links `~/.colima/_templates/default.yaml`, manages
+  Colima as a LaunchAgent (`dev.mise.colima`, with `macos/hooks.sh stop-legacy-colima`
+  handing off from older `brew services` runs), and runs `macos/docker-config.mjs`
+  for Keychain credentials and brew CLI plugins. See `docs/colima.md`.
+- **Remaining macOS hooks (`macos/hooks.sh`):** 1Password's Group Container
+  socket link (dangles until the agent is enabled), copying optional private
+  Berkeley Mono OTFs into `~/Library/Fonts` (CoreText rejects symlinked fonts),
+  compiling Homebrew ncurses's `tmux-256color` terminfo (`Smulx` undercurl), and
+  pre-scanning Claude Code after upgrades.
 
 ## Linux — dnf specifics
 
@@ -199,12 +224,12 @@ Intel video decoding is configured by `ensure_video_codecs()` in `linux/bootstra
 
 ## Adding a managed config
 
-1. Universal CLI (all platforms including VM): drop the source under `shared/configs/<name>/`, add an entry to `"cli"` in `shared/links.json`.
-2. Cross-platform desktop (macOS & Linux): drop under `shared/configs/<name>/`, add an entry to `"desktop"` in `shared/links.json`.
-3. macOS-only: drop under `macos/configs/<name>/`, add an entry to `"links"` in `macos/links.json`.
+1. Universal CLI (all platforms including VM): drop the source under `shared/configs/<name>/`, add an entry to `[dotfiles]` in `shared/configs/mise/.config/mise/config.toml` and `"cli"` in `shared/links.json` (for Linux/VM).
+2. Cross-platform desktop (macOS & Linux): drop under `shared/configs/<name>/`, add an entry to `config.desktop.toml` and `"desktop"` in `shared/links.json`.
+3. macOS-only: drop under `macos/configs/<name>/`, add an entry to `config.macos.toml` (or `config.macos-personal.toml` for personal-only).
 4. Linux-only: drop under `linux/configs/<name>/`, add an entry to `"links"` in `linux/links.json`.
 
-Then re-run `node --test tests/shared/install.test.mjs`.
+Then re-run `./test.sh`.
 
 ## Reference docs
 

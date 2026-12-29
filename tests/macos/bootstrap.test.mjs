@@ -1,7 +1,13 @@
-// The macOS bootstrap helpers, exercised by sourcing the production script and
-// shadowing only the commands that would touch the machine. Sourcing is safe
-// because main() is guarded; every helper here is otherwise unreachable from a
-// test without running an entire bootstrap.
+// macOS bootstrap, hooks, and real mise configuration tests.
+// Exercises:
+//   1. Declarative mise config & dotfiles against the real `mise` binary in a
+//      disposable $HOME (env sets, symlinks, backups, personal -> work pruning,
+//      git_email template, keyboard defaults, MDM cask skips, hook ordering).
+//   2. Every macOS-specific helper in macos/hooks.sh (1Password socket, local
+//      fonts copy, legacy Colima handover, Docker config, ncurses terminfo,
+//      Claude prescan).
+//   3. The thin macos/bootstrap.sh wrapper (platform guard, ~/.config/mise
+//      linking/backup, legacy git profile migration, profile selection, update).
 import { test, after } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -10,27 +16,27 @@ import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 
-const root = fileURLToPath(new URL('../..', import.meta.url));
+const root = path.resolve(fileURLToPath(new URL('../..', import.meta.url)));
+const miseConfigSource = path.join(root, 'shared/configs/mise/.config/mise');
+const hasMise = spawnSync('mise', ['--version'], { encoding: 'utf8' }).status === 0;
+const noMise = !hasMise && 'mise is not installed';
 
-// Every command stub is a symlink to this one script, and its behaviour arrives
-// in the environment as INITD_STUB_<command>. macOS spends ~250ms scanning each
-// newly written executable the first time it runs - per file, so a script per
-// stub would cost more than the rest of the suite put together - but it resolves
-// a symlink to the file it has already scanned.
+// Shared stub dispatcher to avoid macOS scanning a freshly written script per
+// stub executable (~250ms per unique file on Darwin).
 const stubRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'initd-macos-stubs-'));
 after(() => fs.rmSync(stubRoot, { recursive: true, force: true }));
 const stubScript = path.join(stubRoot, 'stub.sh');
 fs.writeFileSync(stubScript, [
     '#!/bin/bash',
     'name="${0##*/}"',
-    `printf '%s\\n' "$name $*" >> "$INITD_STUB_LOG"`,
+    'printf \'%s\\n\' "$name $*" >> "$INITD_STUB_LOG"',
     'behavior="INITD_STUB_${name//-/_}"',
     'eval "${!behavior:-}"',
     '',
 ].join('\n'), { mode: 0o755 });
 
-function fixture(t) {
-    const home = fs.mkdtempSync(path.join(os.tmpdir(), 'initd-macos-bootstrap-'));
+function scriptFixture(t, scriptRel) {
+    const home = fs.mkdtempSync(path.join(os.tmpdir(), 'initd-macos-test-'));
     t.after(() => fs.rmSync(home, { recursive: true, force: true }));
     const bin = path.join(home, 'bin');
     const callLog = path.join(home, 'calls.log');
@@ -39,11 +45,6 @@ function fixture(t) {
     return {
         home,
         bin,
-        // Stub executables rather than shell functions: ensure_colima_service
-        // reaches brew through `env -u TMUX`, which resolves a file on PATH and
-        // never sees a function, and ensure_tmux_terminfo calls infocmp and tic
-        // by absolute path. Every stub records its own invocation, so a step
-        // that must NOT run is asserted by absence rather than by side effect.
         stub(name, body = '', directory = bin) {
             fs.mkdirSync(directory, { recursive: true });
             fs.symlinkSync(stubScript, path.join(directory, name));
@@ -53,7 +54,7 @@ function fixture(t) {
             return fs.existsSync(callLog) ? fs.readFileSync(callLog, 'utf8').trim().split('\n') : [];
         },
         run(code, env = {}) {
-            return spawnSync('bash', ['-c', 'source "$1"\n' + code, 'fixture', path.join(root, 'macos/bootstrap.sh')], {
+            return spawnSync('bash', ['-c', 'source "$1"\n' + code, 'fixture', path.join(root, scriptRel)], {
                 env: {
                     ...process.env, HOME: home, BACKUP_ROOT: path.join(home, 'backup'),
                     NO_COLOR: '1', PATH: `${bin}:${process.env.PATH}`,
@@ -65,123 +66,165 @@ function fixture(t) {
     };
 }
 
-test('sourcing the macOS bootstrap defines its helpers without running one', t => {
-    // Arrange
-    const f = fixture(t);
+// Isolated HOME with ~/.config/mise linked to this repo's mise config dir so
+// real `mise` commands run without touching the developer's home or state.
+function miseFixture(t) {
+    const home = fs.mkdtempSync(path.join(os.tmpdir(), 'initd-mise-macos-'));
+    t.after(() => fs.rmSync(home, { recursive: true, force: true }));
+    fs.mkdirSync(path.join(home, '.config'), { recursive: true });
+    fs.symlinkSync(miseConfigSource, path.join(home, '.config/mise'));
+    const env = {
+        ...process.env,
+        HOME: home,
+        XDG_CONFIG_HOME: path.join(home, '.config'),
+        XDG_DATA_HOME: path.join(home, '.local/share'),
+        XDG_STATE_HOME: path.join(home, '.local/state'),
+        XDG_CACHE_HOME: path.join(home, '.cache'),
+        INITD_ROOT: root,
+        MISE_DOTFILES_ROOT: root,
+        GIT_CONFIG_GLOBAL: '/dev/null',
+        GIT_CONFIG_NOSYSTEM: '1',
+        NO_COLOR: '1',
+    };
+    for (const key of ['MISE_CONFIG_DIR', 'MISE_GLOBAL_CONFIG_FILE', 'MISE_DATA_DIR', 'MISE_STATE_DIR', 'MISE_CACHE_DIR', 'MISE_ENV']) {
+        delete env[key];
+    }
+    const mise = (...args) => spawnSync('mise', args, { env, cwd: home, encoding: 'utf8', timeout: 15000 });
+    const trusted = mise('trust', '--all', path.join(home, '.config/mise'));
+    assert.equal(trusted.status, 0, trusted.stderr);
+    return { home, env, mise };
+}
 
-    // Act
-    const result = f.run('echo "helper=$(type -t strip_cask_if_app_exists)"');
+// ── Real mise config & dotfiles integration ───────────────────────────────────
 
-    // Assert
-    assert.equal(result.status, 0, result.stderr);
-    assert.match(result.stdout, /helper=function/);
-    assert.doesNotMatch(result.stdout, /Starting initd bootstrap/, 'sourcing must not begin a bootstrap');
-});
+test('miserc.toml loads the expected layered config files for macos-personal and macos-work', { skip: noMise }, t => {
+    const f = miseFixture(t);
 
-test('a cask whose app is already installed outside Homebrew is dropped from the Brewfile copy', t => {
-    // Arrange
-    const f = fixture(t);
-    const brewfile = path.join(f.home, 'Brewfile');
-    const entries = [
-        'brew "mise"',
-        'cask "google-chrome" # installed manually',
-        'cask "google-chrome", greedy: true',
-        "cask 'google-chrome', args: { appdir: '/Applications' }",
-        // Same cask name inside another entry: only the whole-line entry goes.
-        'cask "google-chrome-canary"',
-        '# cask "google-chrome" (kept: a comment is not an entry)',
-        'cask "ghostty"',
-    ].join('\n') + '\n';
-    fs.writeFileSync(brewfile, entries);
+    const personal = f.mise('-E', 'macos-personal', 'config', 'ls');
+    const work = f.mise('-E', 'macos-work', 'config', 'ls');
 
-    // Act
-    const result = f.run(`
-brew() { return 1; }   # the cask is not installed through Homebrew
-brewfile_tmp="${brewfile}"
-mkdir -p "$HOME/Google Chrome.app"
-strip_cask_if_app_exists google-chrome "$HOME/Google Chrome.app"
-`);
-
-    // Assert
-    assert.equal(result.status, 0, result.stderr);
-    assert.match(result.stderr, /Skipping google-chrome cask/);
-    assert.deepEqual(fs.readFileSync(brewfile, 'utf8').trim().split('\n'), [
-        'brew "mise"',
-        'cask "google-chrome-canary"',
-        '# cask "google-chrome" (kept: a comment is not an entry)',
-        'cask "ghostty"',
+    assert.equal(personal.status, 0, personal.stderr);
+    assert.equal(work.status, 0, work.stderr);
+    const files = out => out.trim().split('\n').map(line => line.trim().split(/\s+/)[0]);
+    assert.deepEqual(files(personal.stdout), [
+        '~/.config/mise/config.toml',
+        '~/.config/mise/config.macos.toml',
+        '~/.config/mise/config.desktop.toml',
+        '~/.config/mise/config.personal.toml',
+        '~/.config/mise/config.desktop-personal.toml',
+        '~/.config/mise/config.macos-personal.toml',
+    ]);
+    assert.deepEqual(files(work.stdout), [
+        '~/.config/mise/config.toml',
+        '~/.config/mise/config.macos.toml',
+        '~/.config/mise/config.desktop.toml',
+        '~/.config/mise/config.work.toml',
     ]);
 });
 
-for (const { name, setup, reason } of [
-    { name: 'the app is absent', setup: 'brew() { return 1; }', reason: 'nothing occupies the install path' },
-    { name: 'Homebrew already owns the cask', setup: 'brew() { return 0; }\nmkdir -p "$HOME/Google Chrome.app"', reason: 'brew bundle can manage it' },
-]) {
-    test(`the Brewfile copy is left intact when ${name}`, t => {
-        // Arrange
-        const f = fixture(t);
-        const brewfile = path.join(f.home, 'Brewfile');
-        const entries = 'brew "mise"\ncask "google-chrome"\n';
-        fs.writeFileSync(brewfile, entries);
+test('mise dotfiles deploys every macOS personal config, backs up unmanaged files, and prunes cleanly on switch to work', { skip: noMise }, t => {
+    const f = miseFixture(t);
+    // Pre-create an unmanaged ~/.gitconfig to verify --force backs it up.
+    fs.writeFileSync(path.join(f.home, '.gitconfig'), 'user original gitconfig\n');
 
-        // Act
-        const result = f.run(`
-${setup}
-brewfile_tmp="${brewfile}"
-strip_cask_if_app_exists google-chrome "$HOME/Google Chrome.app"
-`);
+    // Act: apply macos-personal dotfiles (skipping hooks that touch host tools).
+    const applyPersonal = f.mise('-E', 'macos-personal', '--no-hooks', 'dot', 'apply', '--force', '--yes');
 
-        // Assert
-        assert.equal(result.status, 0, result.stderr);
-        assert.equal(fs.readFileSync(brewfile, 'utf8'), entries, reason);
-        assert.doesNotMatch(result.stderr, /Skipping/);
+    // Assert: every CLI, desktop, macOS, and personal symlink is in place.
+    assert.equal(applyPersonal.status, 0, applyPersonal.stderr);
+    const expectedLinks = [
+        ['.gitconfig', 'shared/configs/git/gitconfig'],
+        ['.config/fish', 'shared/configs/fish/.config/fish'],
+        ['.config/nvim', 'shared/configs/nvim/.config/nvim'],
+        ['.config/starship.toml', 'shared/configs/starship/.config/starship.toml'],
+        ['.config/tmux', 'shared/configs/tmux/.config/tmux'],
+        ['.config/ghostty', 'shared/configs/ghostty/.config/ghostty'],
+        ['.config/kitty', 'shared/configs/kitty/.config/kitty'],
+        ['.colima/_templates/default.yaml', 'shared/configs/colima/.colima/_templates/default.yaml'],
+        ['.ssh/config', 'shared/configs/ssh/.ssh/config'],
+        ['.config/ghostty-dev-box.conf', 'shared/configs/ghostty/dev-box.conf'],
+        ['.config/git/signing.gitconfig', 'macos/configs/git/signing.gitconfig'],
+    ];
+    for (const [relHome, relSource] of expectedLinks) {
+        assert.equal(fs.readlinkSync(path.join(f.home, relHome)), path.join(root, relSource), relHome);
+    }
+    assert.equal(fs.readFileSync(path.join(f.home, '.hushlogin'), 'utf8'), '');
+    const localGit = path.join(f.home, '.config/git/local.gitconfig');
+    assert.equal(fs.statSync(localGit).mode & 0o777, 0o600);
+    assert.equal(fs.readFileSync(localGit, 'utf8'), '[user]\n\temail = vishnukg@gmail.com\n');
+
+    // Backup of unmanaged ~/.gitconfig exists under mise state.
+    const backupRoot = path.join(f.home, '.local/state/mise/dotfiles-backups');
+    const backups = fs.readdirSync(backupRoot, { recursive: true }).filter(p => p.endsWith('.gitconfig'));
+    assert.equal(backups.length, 1);
+    assert.equal(fs.readFileSync(path.join(backupRoot, backups[0]), 'utf8'), 'user original gitconfig\n');
+
+    // Act: switch to macos-work without a saved git_email -> prunes personal
+    // links and renders an empty local.gitconfig so git refuses to commit.
+    const applyWorkUnset = f.mise('-E', 'macos-work', '--no-hooks', 'dot', 'apply', '--prune', '--yes');
+    assert.equal(applyWorkUnset.status, 0, applyWorkUnset.stderr);
+    for (const rel of ['.ssh/config', '.config/ghostty-dev-box.conf', '.config/git/signing.gitconfig']) {
+        assert.equal(fs.lstatSync(path.join(f.home, rel), { throwIfNoEntry: false }), undefined, `${rel} should be pruned on work`);
+    }
+    assert.equal(fs.readFileSync(localGit, 'utf8'), '');
+
+    // Act: save work email in mise vars and create user's own ~/.ssh/config.
+    assert.equal(f.mise('vars', 'git_email=me@work.example').status, 0);
+    fs.mkdirSync(path.join(f.home, '.ssh'), { recursive: true });
+    fs.writeFileSync(path.join(f.home, '.ssh/config'), 'Host work-bastion\n');
+    const applyWorkSet = f.mise('-E', 'macos-work', '--no-hooks', 'dot', 'apply', '--prune', '--yes');
+    assert.equal(applyWorkSet.status, 0, applyWorkSet.stderr);
+
+    // Assert: work email rendered, user's own ~/.ssh/config untouched.
+    assert.equal(fs.readFileSync(localGit, 'utf8'), '[user]\n\temail = me@work.example\n');
+    assert.equal(fs.readFileSync(path.join(f.home, '.ssh/config'), 'utf8'), 'Host work-bastion\n');
+});
+
+test('mise macos-personal declares keyboard defaults and hooks in the right order, and macos-work skips MDM casks', { skip: noMise }, t => {
+    const f = miseFixture(t);
+
+    const defaultsStatus = f.mise('-E', 'macos-personal', 'bootstrap', 'macos', 'defaults', 'status');
+    assert.equal(defaultsStatus.status, 0, defaultsStatus.stderr);
+    assert.match(defaultsStatus.stdout, /NSGlobalDomain\s+ApplePressAndHoldEnabled\s+false\b/);
+    assert.match(defaultsStatus.stdout, /NSGlobalDomain\s+InitialKeyRepeat\s+15\b/);
+    assert.match(defaultsStatus.stdout, /NSGlobalDomain\s+KeyRepeat\s+2\b/);
+
+    const personalPlan = f.mise('-E', 'macos-personal', 'bootstrap', 'plan');
+    assert.equal(personalPlan.status, 0, personalPlan.stderr);
+    const hookLines = personalPlan.stdout.split('\n').filter(line => line.includes('hook:'));
+    const hookOrder = hookLines.map(line => {
+        const match = line.match(/hook:([^:\s]+):\d+.*?\s(\S+)\s*$/);
+        return match ? `${match[1]}:${match[2]}` : line;
     });
+    assert.deepEqual(hookOrder, [
+        'post-packages:gh-auth',
+        'post-packages:fonts',
+        'post-dotfiles:1password-agent',
+        'post-dotfiles:local-fonts',
+        'post-dotfiles:ssh-keys',
+        'pre-defaults:stop-legacy-colima',
+        'post-tools:agent-statuslines',
+        'post-tools:dotnet-prune',
+        'post-tools:fisher',
+        'post-tools:docker-config',
+        'post-tools:tmux-terminfo',
+        'post-tools:prescan-claude',
+    ]);
+
+    const workPlan = f.mise('-E', 'macos-work', 'bootstrap', 'plan');
+    assert.equal(workPlan.status, 0, workPlan.stderr);
+    for (const skipped of ['brew-cask:1password', 'brew-cask:google-chrome', 'brew-cask:firefox']) {
+        assert.doesNotMatch(workPlan.stdout, new RegExp(`package:${skipped}\\b`), `${skipped} must be skipped on macos-work`);
+    }
+    assert.match(workPlan.stdout, /package:brew:fish\b/);
+    assert.doesNotMatch(workPlan.stdout, /ssh-keys/, 'work machines must not schedule the personal ssh-keys hook');
+});
+
+// ── macos/hooks.sh helpers ────────────────────────────────────────────────────
+
+function hooksFixture(t) {
+    return scriptFixture(t, 'macos/hooks.sh');
 }
-
-test('stripping the only conflicting cask leaves an empty Brewfile', t => {
-    // Arrange
-    // Keeping this entry would make brew bundle try the conflicting install
-    // even though bootstrap just reported that it was skipped.
-    const f = fixture(t);
-    const brewfile = path.join(f.home, 'Brewfile');
-    fs.writeFileSync(brewfile, 'cask "google-chrome"\n');
-
-    // Act
-    const result = f.run(`
-brew() { return 1; }
-brewfile_tmp="${brewfile}"
-mkdir -p "$HOME/Google Chrome.app"
-strip_cask_if_app_exists google-chrome "$HOME/Google Chrome.app"
-`);
-
-    // Assert
-    assert.equal(result.status, 0, result.stderr);
-    assert.equal(fs.readFileSync(brewfile, 'utf8'), '');
-    assert.equal(fs.existsSync(`${brewfile}.tmp`), false);
-});
-
-test('a failed cask filter preserves the Brewfile and reports failure', t => {
-    const f = fixture(t);
-    const brewfile = path.join(f.home, 'Brewfile');
-    const entries = 'brew "mise"\ncask "google-chrome"\n';
-    fs.writeFileSync(brewfile, entries);
-
-    const result = f.run(`
-brew() { return 1; }
-grep() { return 2; }
-brewfile_tmp="${brewfile}"
-mkdir -p "$HOME/Google Chrome.app"
-strip_cask_if_app_exists google-chrome "$HOME/Google Chrome.app"
-`);
-
-    assert.equal(result.status, 2, result.stderr);
-    assert.equal(fs.readFileSync(brewfile, 'utf8'), entries);
-});
-
-// --- ensure_local_fonts -----------------------------------------------------
-// The licensed fonts are COPIED rather than linked because CoreText refuses to
-// register a font reached through a symlink, so "did it copy?" and "did it stop
-// copying once installed?" are both load-bearing.
 
 function fontsRepo(f, files) {
     const shared = path.join(f.home, 'repo/shared');
@@ -192,507 +235,155 @@ function fontsRepo(f, files) {
 }
 const installFonts = shared => `SHARED_DIR=${JSON.stringify(shared)}\nensure_local_fonts`;
 
-test('licensed fonts are copied into ~/Library/Fonts as real files', t => {
-    // Arrange
-    const f = fixture(t);
+test('licensed fonts are copied into ~/Library/Fonts as real files and second run is a no-op', t => {
+    const f = hooksFixture(t);
     const fonts = fontsRepo(f, { 'BerkeleyMono-Regular.otf': 'regular-bytes', 'BerkeleyMono-Bold.otf': 'bold-bytes' });
 
-    // Act
-    const result = f.run(installFonts(fonts.shared));
+    const first = f.run(installFonts(fonts.shared));
+    assert.equal(first.status, 0, first.stderr);
+    assert.match(first.stdout, /Installed 2 font file\(s\)/);
+    const regular = path.join(fonts.installed, 'BerkeleyMono-Regular.otf');
+    assert.equal(fs.lstatSync(regular).isFile(), true);
+    assert.equal(fs.readFileSync(regular, 'utf8'), 'regular-bytes');
+    const mtime = fs.statSync(regular).mtimeMs;
 
-    // Assert
-    assert.equal(result.status, 0, result.stderr);
-    assert.match(result.stdout, /Installed 2 font file\(s\)/);
-    for (const [name, contents] of [['BerkeleyMono-Regular.otf', 'regular-bytes'], ['BerkeleyMono-Bold.otf', 'bold-bytes']]) {
-        const installed = path.join(fonts.installed, name);
-        assert.equal(fs.readFileSync(installed, 'utf8'), contents);
-        assert.equal(fs.lstatSync(installed).isFile(), true, `${name} must be a copy, not a link CoreText will not register`);
-    }
+    const second = f.run(installFonts(fonts.shared));
+    assert.equal(second.status, 0, second.stderr);
+    assert.match(second.stdout, /already installed/);
+    assert.equal(fs.statSync(regular).mtimeMs, mtime);
 });
 
-test('a second run copies nothing and leaves the installed fonts untouched', t => {
-    // Arrange
-    const f = fixture(t);
-    const fonts = fontsRepo(f, { 'BerkeleyMono-Regular.otf': 'regular-bytes' });
-    const installed = path.join(fonts.installed, 'BerkeleyMono-Regular.otf');
-    assert.equal(f.run(installFonts(fonts.shared)).status, 0);
-    const afterFirstRun = fs.statSync(installed).mtimeMs;
-
-    // Act
-    const result = f.run(installFonts(fonts.shared));
-
-    // Assert
-    assert.equal(result.status, 0, result.stderr);
-    assert.match(result.stdout, /already installed/);
-    assert.equal(fs.statSync(installed).mtimeMs, afterFirstRun);
-});
-
-test('only a stale font is refreshed, and the current one is left where it is', t => {
-    // Arrange
-    const f = fixture(t);
-    const fonts = fontsRepo(f, { 'BerkeleyMono-Regular.otf': 'new-bytes', 'BerkeleyMono-Bold.otf': 'bold-bytes' });
-    assert.equal(f.run(installFonts(fonts.shared)).status, 0);
-    fs.writeFileSync(path.join(fonts.installed, 'BerkeleyMono-Regular.otf'), 'old-bytes');
-    const boldAtInstall = fs.statSync(path.join(fonts.installed, 'BerkeleyMono-Bold.otf')).mtimeMs;
-
-    // Act
-    const result = f.run(installFonts(fonts.shared));
-
-    // Assert
-    assert.equal(result.status, 0, result.stderr);
-    assert.match(result.stdout, /Installed 1 font file\(s\)/);
-    assert.equal(fs.readFileSync(path.join(fonts.installed, 'BerkeleyMono-Regular.otf'), 'utf8'), 'new-bytes');
-    assert.equal(fs.statSync(path.join(fonts.installed, 'BerkeleyMono-Bold.otf')).mtimeMs, boldAtInstall);
-});
-
-test('a machine without the private fonts skips the step and creates no font directory', t => {
-    // Arrange
-    // The fonts repo is gitignored and absent until sync_fonts has run
-    // with gh auth, so this is the state of every unauthenticated bootstrap.
-    const f = fixture(t);
-    const shared = path.join(f.home, 'repo/shared');
-
-    // Act
-    const result = f.run(installFonts(shared));
-
-    // Assert
-    assert.equal(result.status, 0, result.stderr);
-    assert.match(result.stdout, /No machine-local fonts to install/);
+test('a missing fonts repo skips without creating ~/Library/Fonts, and broken symlinks are replaced by real copies', t => {
+    const f = hooksFixture(t);
+    const absent = f.run(installFonts(path.join(f.home, 'repo/shared')));
+    assert.equal(absent.status, 0, absent.stderr);
     assert.equal(fs.existsSync(path.join(f.home, 'Library/Fonts')), false);
+
+    const fonts = fontsRepo(f, { 'BerkeleyMono-Regular.otf': 'font bytes', 'README.txt': 'ignored' });
+    fs.mkdirSync(fonts.installed, { recursive: true });
+    const installed = path.join(fonts.installed, 'BerkeleyMono-Regular.otf');
+    fs.symlinkSync(path.join(f.home, 'missing.otf'), installed);
+
+    const replaced = f.run(installFonts(fonts.shared));
+    assert.equal(replaced.status, 0, replaced.stderr);
+    assert.equal(fs.lstatSync(installed).isFile(), true);
+    assert.equal(fs.readFileSync(installed, 'utf8'), 'font bytes');
+    assert.deepEqual(fs.readdirSync(fonts.installed), ['BerkeleyMono-Regular.otf']);
 });
 
-test('a fonts directory holding no OTFs installs nothing, not a file named *.otf', t => {
-    // Arrange
-    // The glob is unquoted, so without the existence guard the literal pattern
-    // would be copied into ~/Library/Fonts as a font.
-    const f = fixture(t);
-    const fonts = fontsRepo(f, { 'README.md': 'licence terms', 'BerkeleyMono-Regular.ttf': 'wrong format' });
-
-    // Act
-    const result = f.run(installFonts(fonts.shared));
-
-    // Assert
-    assert.equal(result.status, 0, result.stderr);
-    assert.deepEqual(fs.readdirSync(fonts.installed), []);
-});
-
-for (const broken of [false, true]) {
-    test(`a ${broken ? 'broken' : 'working'} font symlink is replaced by a real copy`, t => {
-        const f = fixture(t);
-        const fonts = fontsRepo(f, { 'BerkeleyMono-Regular.otf': 'font bytes' });
-        fs.mkdirSync(fonts.installed, { recursive: true });
-        const installed = path.join(fonts.installed, 'BerkeleyMono-Regular.otf');
-        const target = path.join(f.home, 'old-font.otf');
-        if (!broken) fs.writeFileSync(target, 'font bytes');
-        fs.symlinkSync(target, installed);
-
-        const result = f.run(installFonts(fonts.shared));
-
-        assert.equal(result.status, 0, result.stderr);
-        assert.equal(fs.lstatSync(installed).isFile(), true);
-        assert.equal(fs.readFileSync(installed, 'utf8'), 'font bytes');
-        assert.equal(fs.statSync(installed).mode & 0o777, 0o644);
-        assert.deepEqual(fs.readdirSync(fonts.installed), ['BerkeleyMono-Regular.otf']);
-        if (broken) assert.equal(fs.existsSync(target), false);
-        else assert.equal(fs.readFileSync(target, 'utf8'), 'font bytes');
-    });
-}
-
-// --- ensure_tmux_terminfo ---------------------------------------------------
-// macOS's system tmux-256color predates Smulx, so Neovim inside tmux degrades
-// undercurl to a plain underline. Every path here fails soft: a machine without
-// Homebrew ncurses still finishes its bootstrap.
-
-function ncurses(f) {
+test('ensure_tmux_terminfo resolves ncurses via mise bootstrap packages where and compiles Smulx', t => {
+    const f = hooksFixture(t);
     const prefix = path.join(f.home, 'ncurses');
-    return { prefix, bin: path.join(prefix, 'bin'), locate: `brew() { printf '%s\\n' ${JSON.stringify(prefix)}; }` };
-}
+    const ncursesBin = path.join(prefix, 'bin');
+    f.stub('mise', `[[ "$*" == *"where brew:ncurses"* ]] && printf '%s\\n' ${JSON.stringify(prefix)}`);
+    f.stub('infocmp', `
+if [[ "$2" == "-A" && "$3" == "$HOME/.terminfo" ]]; then exit 1
+elif [[ "$2" == "-A" && "$3" == "${prefix}/share/terminfo" ]]; then printf 'HOMEBREW-ENTRY\\n'
+else exit 1; fi`, ncursesBin);
+    f.stub('tic', `mkdir -p "$HOME/.terminfo"\ncat > "$HOME/.terminfo/compiled"`, ncursesBin);
 
-test('a machine without Homebrew ncurses is warned rather than left half-compiled', t => {
-    // Arrange
-    const f = fixture(t);
-    const brew = ncurses(f);
-    fs.mkdirSync(brew.bin, { recursive: true });
+    const result = f.run('ensure_tmux_terminfo');
 
-    // Act
-    const result = f.run(`${brew.locate}\nensure_tmux_terminfo`);
-
-    // Assert
     assert.equal(result.status, 0, result.stderr);
-    assert.match(result.stderr, /Homebrew ncurses not found/);
-    assert.match(result.stderr, /undercurl/, 'the warning names the symptom, not just the missing tool');
-    assert.equal(fs.existsSync(path.join(f.home, '.terminfo')), false);
+    assert.match(result.stdout, /Compiled Homebrew ncurses's tmux-256color terminfo/);
+    assert.equal(fs.readFileSync(path.join(f.home, '.terminfo/compiled'), 'utf8'), 'HOMEBREW-ENTRY\n');
 });
 
-test('a local terminfo entry that already carries Smulx is not recompiled', t => {
-    // Arrange
-    const f = fixture(t);
-    const brew = ncurses(f);
-    f.stub('infocmp', `printf 'tmux-256color|tmux with 256 colors,\\n\\tSmulx=set,\\n'`, brew.bin);
-    f.stub('tic', 'exit 1', brew.bin);
+test('ensure_tmux_terminfo skips recompiling when Smulx is present and warns on pipeline failure', t => {
+    const f = hooksFixture(t);
+    const prefix = path.join(f.home, 'ncurses');
+    const ncursesBin = path.join(prefix, 'bin');
+    f.stub('mise', `printf '%s\\n' ${JSON.stringify(prefix)}`);
+    f.stub('infocmp', `printf 'tmux-256color,\\n\\tSmulx=set,\\n'`, ncursesBin);
+    f.stub('tic', 'exit 1', ncursesBin);
 
-    // Act
-    const result = f.run(`${brew.locate}\nensure_tmux_terminfo`);
-
-    // Assert
-    assert.equal(result.status, 0, result.stderr);
-    assert.match(result.stdout, /already carries Smulx/);
+    const already = f.run('ensure_tmux_terminfo');
+    assert.equal(already.status, 0, already.stderr);
+    assert.match(already.stdout, /already carries Smulx/);
     assert.deepEqual(f.calls().filter(call => call.startsWith('tic')), []);
+
+    const failFixture = hooksFixture(t);
+    const failPrefix = path.join(failFixture.home, 'ncurses');
+    failFixture.stub('mise', `printf '%s\\n' ${JSON.stringify(failPrefix)}`);
+    failFixture.stub('infocmp', 'exit 1', path.join(failPrefix, 'bin'));
+    failFixture.stub('tic', 'cat > /dev/null', path.join(failPrefix, 'bin'));
+
+    const failed = failFixture.run('ensure_tmux_terminfo');
+    assert.equal(failed.status, 0, failed.stderr);
+    assert.match(failed.stderr, /Failed to compile tmux-256color terminfo/);
 });
 
-for (const { name, probe } of [
-    { name: 'no local entry exists yet', probe: 'exit 1' },
-    { name: 'the local entry predates Smulx', probe: `printf 'tmux-256color|tmux with 256 colors,\\n'` },
-]) {
-    test(`the Homebrew entry is compiled into ~/.terminfo when ${name}`, t => {
-        // Arrange
-        const f = fixture(t);
-        const brew = ncurses(f);
-        // The first -A probe reads ~/.terminfo; the compile call must explicitly
-        // point -A at Homebrew ncurses's terminfo dir so a stale ~/.terminfo entry
-        // cannot shadow Homebrew's copy and get recompiled over itself.
-        f.stub('infocmp', `
-if [[ "$2" == "-A" && "$3" == "$HOME/.terminfo" ]]; then
-${probe}
-elif [[ "$2" == "-A" && "$3" == "${brew.prefix}/share/terminfo" ]]; then
-  printf 'HOMEBREW-ENTRY\\n'
-else
-  printf 'WRONG-TERMINFO-SOURCE\\n'
-  exit 1
-fi`, brew.bin);
-        f.stub('tic', `mkdir -p "$HOME/.terminfo"\ncat > "$HOME/.terminfo/compiled"`, brew.bin);
+test('stop_legacy_colima is a no-op once dev.mise.colima is loaded, and hands off legacy brew/manual colima cleanly', t => {
+    const already = hooksFixture(t);
+    already.stub('launchctl', '[[ "$1" == print && "$2" == */dev.mise.colima ]]');
+    already.stub('colima');
+    const r1 = already.run('stop_legacy_colima');
+    assert.equal(r1.status, 0, r1.stderr);
+    assert.match(r1.stdout, /already loaded/);
+    assert.equal(already.calls().some(call => call.startsWith('colima')), false);
 
-        // Act
-        const result = f.run(`${brew.locate}\nensure_tmux_terminfo`);
+    const handoff = hooksFixture(t);
+    const legacyPlist = path.join(handoff.home, 'Library/LaunchAgents/homebrew.mxcl.colima.plist');
+    fs.mkdirSync(path.dirname(legacyPlist), { recursive: true });
+    fs.writeFileSync(legacyPlist, '<plist/>');
+    handoff.stub('launchctl', '[[ "$1" == print && "$2" == */homebrew.mxcl.colima ]]');
+    handoff.stub('brew', 'printf "TMUX=%s\\n" "${TMUX-unset}" >> "$INITD_STUB_LOG"');
+    handoff.stub('colima', 'exit 0');
 
-        // Assert
-        assert.equal(result.status, 0, result.stderr);
-        assert.match(result.stdout, /Compiled Homebrew ncurses's tmux-256color terminfo/);
-        assert.equal(fs.readFileSync(path.join(f.home, '.terminfo/compiled'), 'utf8'), 'HOMEBREW-ENTRY\n',
-            'tic compiles what infocmp read from Homebrew, not the stale system entry');
-        // Pipeline order is not deterministic: assert membership, not position.
-        assert.ok(f.calls().includes(`tic -x -o ${path.join(f.home, '.terminfo')} -`),
-            `tic compiles into ~/.terminfo: ${f.calls().join(', ')}`);
-    });
-}
-
-test('a failed compile warns instead of claiming the terminfo was updated', t => {
-    // Arrange
-    const f = fixture(t);
-    const brew = ncurses(f);
-    f.stub('infocmp', `if [[ "$2" == "-A" && "$3" == "$HOME/.terminfo" ]]; then exit 1; fi\nprintf 'HOMEBREW-ENTRY\\n'`, brew.bin);
-    f.stub('tic', 'cat > /dev/null\nexit 1', brew.bin);
-
-    // Act
-    const result = f.run(`${brew.locate}\nensure_tmux_terminfo`);
-
-    // Assert
-    assert.equal(result.status, 0, result.stderr, 'a terminfo that will not compile must not fail the bootstrap');
-    assert.match(result.stderr, /Failed to compile tmux-256color terminfo/);
-    assert.doesNotMatch(result.stdout, /Compiled/);
+    const r2 = handoff.run('stop_legacy_colima', { TMUX: '/tmp/tmux-501/default,1,0' });
+    assert.equal(r2.status, 0, r2.stderr);
+    assert.equal(fs.existsSync(legacyPlist), false);
+    assert.ok(handoff.calls().includes('TMUX=unset'));
+    assert.ok(handoff.calls().includes('brew services stop colima'));
+    assert.ok(handoff.calls().includes('colima stop'));
 });
 
-test('an infocmp that fails mid-pipeline is reported even though tic succeeds', t => {
-    // Arrange
-    // Without pipefail the pipeline would report tic's success and the machine
-    // would keep a truncated entry that the next run treats as compiled.
-    const f = fixture(t);
-    const brew = ncurses(f);
-    f.stub('infocmp', 'exit 1', brew.bin);
-    f.stub('tic', `mkdir -p "$HOME/.terminfo"\ncat > "$HOME/.terminfo/compiled"`, brew.bin);
+test('ensure_1password_agent_link manages personal links, cleans up on work, and preserves custom sockets', t => {
+    const f = hooksFixture(t);
+    const sshConfig = path.join(f.home, '.ssh/config');
+    const socket = path.join(f.home, '.1password/agent.sock');
+    const target = path.join(f.home, 'Library/Group Containers/2BUA8C4S2C.com.1password/t/agent.sock');
+    fs.mkdirSync(path.dirname(sshConfig), { recursive: true });
+    fs.symlinkSync(path.join(root, 'shared/configs/ssh/.ssh/config'), sshConfig);
 
-    // Act
-    const result = f.run(`${brew.locate}\nensure_tmux_terminfo`);
+    assert.equal(f.run('ensure_1password_agent_link').status, 0);
+    assert.equal(fs.readlinkSync(socket), target);
+    assert.equal(fs.statSync(path.dirname(socket)).mode & 0o777, 0o700);
 
-    // Assert
-    assert.equal(result.status, 0, result.stderr);
-    assert.match(result.stderr, /Failed to compile tmux-256color terminfo/);
-    assert.doesNotMatch(result.stdout, /Compiled/);
-    assert.ok(f.calls().some(call => call.startsWith('tic')), 'the pipeline ran; its status came from infocmp');
+    // Switch off personal: removes initd's link.
+    fs.unlinkSync(sshConfig);
+    assert.equal(f.run('ensure_1password_agent_link').status, 0);
+    assert.equal(fs.lstatSync(socket, { throwIfNoEntry: false }), undefined);
+
+    // Custom work socket is untouched.
+    fs.symlinkSync('/tmp/custom-agent.sock', socket);
+    assert.equal(f.run('ensure_1password_agent_link').status, 0);
+    assert.equal(fs.readlinkSync(socket), '/tmp/custom-agent.sock');
 });
 
-// --- ensure_colima_service --------------------------------------------------
-// Ownership of the running instance is the whole point: the launchd job runs
-// `colima start -f`, which exits immediately when an instance is already up,
-// and launchd would then respawn it in a loop.
-
-const brewServices = ({ running = false, startStatus = 0 } = {}) => `
-case "$*" in
-  "services info colima --json") printf '{"name":"colima","running": ${running}}\\n' ;;
-  "services start colima") exit ${startStatus} ;;
-esac
-`;
-
-test('a colima login service that is already running is left alone', t => {
-    // Arrange
-    const f = fixture(t);
-    f.stub('brew', brewServices({ running: true }));
-    f.stub('colima');
-
-    // Act
-    const result = f.run('ensure_colima_service');
-
-    // Assert
-    assert.equal(result.status, 0, result.stderr);
-    assert.match(result.stdout, /already running/);
-    assert.deepEqual(f.calls(), ['brew services info colima --json']);
-});
-
-test('a manually started colima is stopped before the login service takes it over', t => {
-    // Arrange
-    const f = fixture(t);
-    f.stub('brew', brewServices({ running: false }));
-    f.stub('colima', 'exit 0');   // `colima status` succeeds: an instance is up
-
-    // Act
-    const result = f.run('ensure_colima_service');
-
-    // Assert
-    assert.equal(result.status, 0, result.stderr);
-    assert.deepEqual(f.calls(), [
-        'brew services info colima --json',
-        'colima status',
-        'colima stop',
-        'brew services start colima',
-    ]);
-});
-
-test('a colima that is not running is started without a needless stop', t => {
-    // Arrange
-    const f = fixture(t);
-    f.stub('brew', brewServices({ running: false }));
-    f.stub('colima', 'exit 1');   // `colima status` fails: no instance
-
-    // Act
-    const result = f.run('ensure_colima_service');
-
-    // Assert
-    assert.equal(result.status, 0, result.stderr);
-    assert.deepEqual(f.calls(), ['brew services info colima --json', 'colima status', 'brew services start colima']);
-    assert.match(result.stdout, /Enabling colima as a login service/);
-});
-
-test('a brew services start that fails stops the bootstrap and names the log', t => {
-    // Arrange
-    const f = fixture(t);
-    f.stub('brew', brewServices({ running: false, startStatus: 1 }));
-    f.stub('colima', 'exit 1');
-
-    // Act
-    const result = f.run('ensure_colima_service');
-
-    // Assert
-    assert.equal(result.status, 1);
-    assert.match(result.stderr, /Failed to start colima via brew services/);
-    assert.match(result.stderr, /colima\.log/);
-});
-
-test('brew services never inherits TMUX from the shell running the bootstrap', t => {
-    // Arrange
-    // Homebrew refuses to manage services when it inherits TMUX, so bootstrap
-    // strips only that marker to stay runnable from an existing tmux shell.
-    const f = fixture(t);
-    f.stub('brew', `printf 'TMUX=%s\\n' "\${TMUX-unset}" >> "$INITD_STUB_LOG"\n${brewServices({ running: false })}`);
-    f.stub('colima', 'exit 1');
-
-    // Act
-    const result = f.run('ensure_colima_service', { TMUX: '/private/tmp/tmux-501/default,1234,0' });
-
-    // Assert
-    assert.equal(result.status, 0, result.stderr);
-    assert.deepEqual(f.calls().filter(call => call.startsWith('TMUX=')), ['TMUX=unset', 'TMUX=unset']);
-});
-
-// --- ensure_gh_auth ---------------------------------------------------------
-
-test('an authenticated gh is reported without opening a login flow', t => {
-    // Arrange
-    const f = fixture(t);
-    f.stub('gh', 'exit 0');
-
-    // Act
-    const result = f.run('ensure_gh_auth');
-
-    // Assert
-    assert.equal(result.status, 0, result.stderr);
-    assert.match(result.stdout, /gh auth check done/);
-    assert.deepEqual(f.calls(), ['gh auth token --hostname github.com']);
-});
-
-test('an unauthenticated non-interactive bootstrap warns and carries on', t => {
-    // Arrange
-    // This is the path that pairs with sync_fonts skipping the private repo:
-    // neither step may block or fail a scripted bootstrap.
-    const f = fixture(t);
-    f.stub('gh', `case "$*" in "auth token --hostname github.com") exit 1 ;; esac`);
-
-    // Act
-    const result = f.run('ensure_gh_auth');
-
-    // Assert
-    assert.equal(result.status, 0, result.stderr);
-    assert.match(result.stderr, /not authenticated, and bootstrap is not running interactively/);
-    assert.match(result.stdout, /gh auth login --hostname github\.com later/, 'the next step goes to stdout; only the warning is on stderr');
-    assert.deepEqual(f.calls(), ['gh auth token --hostname github.com']);
-});
-
-// --- setup_git_profile ------------------------------------------------------
-
-function gitRepo(f, email) {
-    const shared = path.join(f.home, 'repo/shared');
-    fs.mkdirSync(path.join(shared, 'configs/git'), { recursive: true });
-    if (email) fs.writeFileSync(path.join(shared, 'configs/git/local.gitconfig'), `[user]\n\temail = ${email}\n`);
-    return `SHARED_DIR=${JSON.stringify(shared)}\nsetup_git_profile`;
-}
-
-test('an existing work override is reported even when ~/.gitconfig is malformed', t => {
-    // Arrange
-    const f = fixture(t);
-    f.stub('mise');
-    fs.writeFileSync(path.join(f.home, '.gitconfig'), '[broken\n');
-    const configure = gitRepo(f, 'engineer@work.example');
-
-    // Act
-    const result = f.run(configure);
-
-    // Assert
-    assert.equal(result.status, 0, result.stderr);
-    assert.match(result.stdout, /already configured \(email: engineer@work\.example\)/);
-    assert.deepEqual(f.calls(), []);
-});
-
-test('a non-interactive bootstrap leaves the Git identity to a later run', t => {
-    // Arrange
-    // git-profile.mjs prompts, so calling it here would hang a scripted run.
-    const f = fixture(t);
-    f.stub('mise');
-    const configure = gitRepo(f, null);
-
-    // Act
-    const result = f.run(configure);
-
-    // Assert
-    assert.equal(result.status, 0, result.stderr);
-    assert.match(result.stderr, /Git identity needs setup/);
-    assert.match(result.stdout, /git-profile\.mjs personal or work later/, 'the next step goes to stdout; only the warning is on stderr');
-    assert.deepEqual(f.calls(), []);
-});
-
-// --- node steps -------------------------------------------------------------
-
-test('node steps name node@lts so mise never installs the whole toolchain first', t => {
-    // Arrange
-    // A bare `mise exec --` installs every missing tool in the linked global
-    // config before running node; naming the tool installs node alone.
-    const f = fixture(t);
-    f.stub('mise');
+test('ensure_docker_config invokes docker-config.mjs via mise exec node@lts and prescan_claude survives missing claude', t => {
+    const f = hooksFixture(t);
+    f.stub('mise', '[[ "$3 $4" == "which claude" ]] && exit 1; exit 0');
     f.stub('docker-credential-osxkeychain');
 
-    // Act
-    const result = f.run('ensure_docker_config');
+    const docker = f.run('ensure_docker_config');
+    assert.equal(docker.status, 0, docker.stderr);
+    assert.ok(f.calls().includes(`mise -C ${root} exec node@lts -- node ${path.join(root, 'macos/docker-config.mjs')}`));
 
-    // Assert
-    assert.equal(result.status, 0, result.stderr);
-    assert.deepEqual(f.calls(), [`mise -C ${root.replace(/\/$/, '')} exec node@lts -- node ${path.join(root, 'macos/docker-config.mjs')}`]);
+    const prescan = f.run('prescan_claude');
+    assert.equal(prescan.status, 0, prescan.stderr);
+    assert.match(prescan.stderr, /Could not run Claude Code/);
 });
 
-// --- ensure_fish ------------------------------------------------------------
+// ── Thin macos/bootstrap.sh wrapper ───────────────────────────────────────────
 
-test('fisher is not left waiting on a scripted bootstrap stdin that never closes', t => {
-    // Arrange
-    // fisher reads plugin names from any non-tty stdin until EOF. The stub fish
-    // reads stdin the same way, and the fifo keeps a writer open, so without
-    // the redirect this run would block until the spawn timeout.
-    const f = fixture(t);
-    f.stub('fish', 'cat > /dev/null');
-    f.stub('dscl', 'echo "UserShell: $(command -v fish)"');
-    f.stub('sudo');
-    f.stub('gh', 'exit 1');
-
-    // Act
-    const result = f.run(`
-mkfifo "$HOME/stdin"
-exec 3<> "$HOME/stdin" 0< "$HOME/stdin"
-ensure_fish
-`);
-
-    // Assert
-    assert.equal(result.status, 0, result.error?.message ?? result.stderr);
-    assert.match(result.stdout, /fish is already the default shell/);
-    assert.ok(f.calls().some(call => call.startsWith('fish -c')), 'fisher sync ran');
-});
-
-// --- macos/bootstrap.sh --update --------------------------------------------
-// CLI argument checks exit before any machine setup; the guarded CLI also
-// permits testing update orchestration with command stubs.
-
-function update(...args) {
-    return spawnSync('bash', [path.join(root, 'macos/bootstrap.sh'), '--update', ...args],
-        { encoding: 'utf8', env: { ...process.env, NO_COLOR: '1' }, timeout: 10000 });
-}
-
-test('macos/bootstrap.sh --update explains itself without updating anything', () => {
-    // Arrange
-    const args = ['--help'];
-
-    // Act
-    const result = update(...args);
-
-    // Assert
-    assert.equal(result.status, 0, result.stderr);
-    assert.match(result.stdout, /Usage: bootstrap\.sh/);
-    assert.doesNotMatch(result.stdout, /Updating Homebrew metadata/);
-});
-
-test('macos/bootstrap.sh --update rejects an unknown argument before running a single update', () => {
-    // Arrange
-    const args = ['upgrade'];
-
-    // Act
-    const result = update(...args);
-
-    // Assert
-    assert.equal(result.status, 1);
-    assert.match(result.stderr, /Unknown argument: upgrade/);
-    assert.match(result.stderr, /Usage: bootstrap\.sh/);
-    assert.doesNotMatch(result.stdout, /Updating Homebrew metadata/);
-});
-
-for (const existing of [false, true]) {
-    test(`the Brewfile copy handles ${existing ? 'existing apps in both install locations' : 'a fresh Mac'}`, t => {
-        const f = fixture(t);
-        const applications = path.join(f.home, 'system-apps');
-        const original = fs.readFileSync(path.join(root, 'macos/Brewfile'), 'utf8');
-        const output = path.join(f.home, 'Brewfile');
-        f.stub('brew', '[[ "$*" == "list --cask ghostty" ]]');
-        if (existing) {
-            for (const name of ['1Password.app', 'BetterDisplay.app', 'Google Chrome.app', 'Firefox.app']) {
-                fs.mkdirSync(path.join(applications, name), { recursive: true });
-            }
-            for (const name of ['Ghostty.app', 'kitty.app', 'iTerm.app']) {
-                fs.mkdirSync(path.join(f.home, 'Applications', name), { recursive: true });
-            }
-        }
-
-        const result = f.run(`brewfile_tmp="${output}"\nprepare_brewfile "${applications}"`);
-
-        assert.equal(result.status, 0, result.stderr);
-        const prepared = fs.readFileSync(output, 'utf8');
-        assert.equal(fs.readFileSync(path.join(root, 'macos/Brewfile'), 'utf8'), original);
-        if (!existing) {
-            assert.equal(prepared, original);
-            assert.deepEqual(f.calls(), []);
-        } else {
-            const casks = [...prepared.matchAll(/^cask "([^"]+)"/gm)].map(match => match[1]);
-            assert.deepEqual(casks, ['ghostty', 'font-fira-code', 'font-fira-code-nerd-font', 'font-symbols-only-nerd-font']);
-            assert.match(prepared, /^brew "mise"/m);
-        }
-    });
+function wrapperFixture(t) {
+    return scriptFixture(t, 'macos/bootstrap.sh');
 }
 
 for (const arch of ['arm64', 'x86_64']) {
-    test(`macOS bootstrap validates ${arch} before any installation`, t => {
-        const f = fixture(t);
+    test(`macOS bootstrap validates ${arch} before running`, t => {
+        const f = wrapperFixture(t);
         const result = f.run(`
 uname() { if [[ "$1" == -s ]]; then echo Darwin; else echo ${arch}; fi; }
 ensure_supported_platform
@@ -704,229 +395,80 @@ printf 'supported\\n'
     });
 }
 
-test('fresh bootstrap installs trusted runtimes before hooks and Fish plugins, and can be rerun', t => {
-    const f = fixture(t);
-    const shared = path.join(f.home, 'shared');
-    const macos = path.join(f.home, 'macos');
-    fs.mkdirSync(path.join(shared, 'lib'), { recursive: true });
-    fs.mkdirSync(macos);
-    f.stub('mise', `
-case "$3" in
-  trust) printf 'trust\\n' >> "$HOME/order"; touch "$HOME/trusted" ;;
-  install) [[ -f "$HOME/trusted" ]] || exit 90; printf 'install\\n' >> "$HOME/order"; touch "$HOME/installed" ;;
-  exec)
-    case "$7" in
-      */link.mjs) printf 'links\\n' >> "$HOME/order" ;;
-      */agent-statuslines.mjs) [[ -f "$HOME/installed" ]] || exit 91; printf 'hooks\\n' >> "$HOME/order" ;;
-      *) exit 92 ;;
-    esac ;;
-  *) exit 92 ;;
-esac
-`);
-    const code = `
-SHARED_DIR="${shared}"
-MACOS_DIR="${macos}"
-ensure_user_context() { :; }
-ensure_supported_platform() { :; }
-ensure_xcode_clt() { :; }
-ensure_homebrew() { :; }
-ensure_gh_auth() { :; }
-sync_fonts() { printf 'fonts\\n' >> "$HOME/order"; }
-sync_ssh_keys() { printf 'ssh-keys\\n' >> "$HOME/order"; }
-prepare_brewfile() { cp "$BREWFILE" "$brewfile_tmp"; }
-brew() { :; }
-ensure_local_fonts() { :; }
-ensure_tmux_terminfo() { :; }
-ensure_fish() { [[ -f "$HOME/installed" ]] || return 93; printf 'fish\\n' >> "$HOME/order"; }
-apply_macos_defaults() { printf 'defaults\\n' >> "$HOME/order"; }
-setup_git_profile() { :; }
-ensure_docker_config() { :; }
-ensure_colima_service() { :; }
-run_update() { printf 'update %s\\n' "$1" >> "$HOME/order"; }
-main
-`;
-
-    const first = f.run(code);
-    const repeated = f.run(code);
-
-    assert.equal(first.status, 0, first.stderr);
-    assert.equal(repeated.status, 0, repeated.stderr);
-    const cycle = ['fonts', 'links', 'ssh-keys', 'trust', 'install', 'hooks', 'fish', 'defaults', 'update macos'];
-    assert.deepEqual(fs.readFileSync(path.join(f.home, 'order'), 'utf8').trim().split('\n'), [...cycle, ...cycle]);
-});
-
-test('updates converge links, mise tools, and hooks from the prepared Brewfile, and --from-bootstrap skips duplicates', t => {
-    const f = fixture(t);
-    const shared = path.join(f.home, 'shared');
-    fs.mkdirSync(path.join(shared, 'lib'), { recursive: true });
-    const prepared = path.join(f.home, 'prepared-path');
-    f.stub('brew', `
-if [[ "$1" == bundle && "$2" == --no-upgrade && "$3" == --file ]]; then
-  printf '%s' "$4" > "${prepared}"
-  [[ "$(cat "$4")" == 'brew "mise"' ]] || exit 91
-fi
-`);
+test('ensure_mise_config_link backs up an existing unmanaged ~/.config/mise and links this checkout', t => {
+    const f = wrapperFixture(t);
     f.stub('mise');
-    f.stub('fish', 'exit 1');
+    const existing = path.join(f.home, '.config/mise/config.toml');
+    fs.mkdirSync(path.dirname(existing), { recursive: true });
+    fs.writeFileSync(existing, 'old config\n');
 
-    const result = f.run(`
-SHARED_DIR="${shared}"
-ensure_homebrew_env() { :; }
-prepare_brewfile() { printf 'brew "mise"\\n' > "$brewfile_tmp"; }
-update_platform 0
-`);
+    const result = f.run('ensure_mise_config_link');
 
     assert.equal(result.status, 0, result.stderr);
-    const temporary = fs.readFileSync(prepared, 'utf8');
-    assert.notEqual(temporary, path.join(root, 'macos/Brewfile'));
-    assert.equal(fs.existsSync(temporary), false);
-    assert.ok(f.calls().includes('brew update'));
-    assert.ok(f.calls().includes('brew upgrade'));
-    assert.ok(f.calls().includes(`mise -C ${root.replace(/\/$/, '')} exec node@lts -- node ${shared}/lib/link.mjs macos`));
-    assert.ok(f.calls().includes(`mise -C ${root.replace(/\/$/, '')} trust ${shared}/configs/mise/.config/mise/config.toml`));
-    assert.ok(f.calls().includes(`mise -C ${root.replace(/\/$/, '')} install --yes`));
-    assert.ok(f.calls().includes(`mise -C ${root.replace(/\/$/, '')} upgrade --yes`));
-    assert.ok(f.calls().includes(`mise -C ${root.replace(/\/$/, '')} exec node@lts -- node ${shared}/lib/dotnet-prune.mjs`),
-        `dotnet-prune must run with mise -C repoRoot: ${f.calls().join(', ')}`);
-    assert.ok(f.calls().includes(`mise -C ${root.replace(/\/$/, '')} exec node@lts -- node ${shared}/lib/agent-statuslines.mjs`));
-
-    // Now test --from-bootstrap: skips brew bundle --no-upgrade, link.mjs, mise trust/install, and statuslines.
-    const fb = fixture(t);
-    const fbShared = path.join(fb.home, 'shared');
-    fs.mkdirSync(path.join(fbShared, 'lib'), { recursive: true });
-    fb.stub('brew');
-    fb.stub('mise');
-    fb.stub('fish');
-
-    const fbResult = fb.run(`
-SHARED_DIR="${fbShared}"
-ensure_homebrew_env() { :; }
-update_platform 1
-`);
-
-    assert.equal(fbResult.status, 0, fbResult.stderr);
-    assert.equal(fb.calls().some(call => call.includes('link.mjs')), false, '--from-bootstrap skips link.mjs');
-    assert.equal(fb.calls().some(call => call.startsWith('brew bundle --no-upgrade')), false);
-    assert.equal(fb.calls().some(call => call.includes(' trust ') || call.includes(' install --yes')), false);
-    assert.equal(fb.calls().some(call => call.includes('agent-statuslines.mjs') || call.startsWith('fish ')), false);
-    assert.ok(fb.calls().includes('brew upgrade'));
-    assert.ok(fb.calls().includes(`mise -C ${root.replace(/\/$/, '')} upgrade --yes`));
-    assert.ok(fb.calls().includes(`mise -C ${root.replace(/\/$/, '')} exec node@lts -- node ${fbShared}/lib/dotnet-prune.mjs`));
+    assert.equal(fs.readlinkSync(path.join(f.home, '.config/mise')), miseConfigSource);
+    assert.equal(fs.readFileSync(path.join(f.home, 'backup/.config/mise/config.toml'), 'utf8'), 'old config\n');
+    assert.ok(f.calls().includes(`mise trust --all ${path.join(f.home, '.config/mise')}`));
 });
 
-for (const { name, claude, warns } of [
-    { name: 'runs the upgraded Claude Code once, so its first launch is not the one macOS scans', claude: '', warns: false },
-    { name: 'survives a Claude Code that will not run', claude: 'exit 1', warns: true },
-    { name: 'survives a missing Claude Code', claude: null, warns: true },
-]) {
-    test(`macos update ${name}`, t => {
-        // Arrange: claude is outside PATH, as it is in a shell without mise.
-        const f = fixture(t);
-        const shared = path.join(f.home, 'shared');
-        const installed = path.join(f.home, 'installed');
-        fs.mkdirSync(shared);
-        f.stub('brew');
-        f.stub('mise', `[[ "$3 $4" != 'which claude' ]] || ${claude === null ? 'exit 1' : `echo '${installed}/claude'`}`);
-        if (claude !== null) f.stub('claude', claude, installed);
+test('migrate_legacy_git_profile migrates work emails into mise vars and deletes the stale in-repo file', t => {
+    const f = wrapperFixture(t);
+    const shared = path.join(f.home, 'repo/shared');
+    const legacy = path.join(shared, 'configs/git/local.gitconfig');
+    fs.mkdirSync(path.dirname(legacy), { recursive: true });
+    fs.writeFileSync(legacy, '[user]\n\temail = me@work.example\n');
+    f.stub('mise');
 
-        // Act
+    const result = f.run(`SHARED_DIR=${JSON.stringify(shared)}\nresolve_env_set`);
+
+    assert.equal(result.status, 0, result.stderr);
+    assert.equal(result.stdout.trim(), 'macos-work');
+    assert.equal(fs.existsSync(legacy), false);
+    assert.ok(f.calls().includes('mise vars git_email=me@work.example'));
+});
+
+test('update_platform skips --self-update for Homebrew mise and enables it for mise.run', t => {
+    for (const [label, binDir, expectSelfUpdate] of [
+        ['mise.run install', 'local/bin', true],
+        ['Homebrew install', 'opt/homebrew/bin', false],
+    ]) {
+        const f = wrapperFixture(t);
+        const miseDir = path.join(f.home, binDir);
+        f.stub('mise', '', miseDir);
+        fs.mkdirSync(path.join(f.home, '.config/mise'), { recursive: true });
+        fs.writeFileSync(path.join(f.home, '.config/mise/miserc.local.toml'), 'env = ["macos-personal"]\n');
+
         const result = f.run(`
-SHARED_DIR="${shared}"
-ensure_homebrew_env() { :; }
-update_platform 1
-`);
+ensure_user_context() { :; }
+ensure_supported_platform() { :; }
+ensure_mise() { :; }
+ensure_mise_config_link() { :; }
+${expectSelfUpdate ? '' : 'mise_can_self_update() { return 1; }'}
+update_platform
+`, { PATH: `${miseDir}:/usr/bin:/bin` });
 
-        // Assert
-        assert.equal(result.status, 0, result.stderr);
-        const calls = f.calls();
-        const upgraded = calls.findIndex(call => call.endsWith('upgrade --yes'));
-        assert.ok(upgraded >= 0);
-        assert.equal(calls.indexOf('claude --version') > upgraded, claude !== null);
-        assert.equal(/Could not run Claude Code/.test(result.stdout + result.stderr), warns);
-        assert.match(result.stdout, /Machine update complete/);
-    });
-}
-
-for (const personal of [true, false]) {
-    test(`${personal ? 'a personal Mac gets' : 'a work Mac does not get'} the 1Password agent socket link`, t => {
-        // Arrange: personal is whatever made link.sh link ~/.ssh/config to the
-        // repo's SSH config; a work Mac keeps its own file there.
-        const f = fixture(t);
-        fs.mkdirSync(path.join(f.home, '.ssh'));
-        const config = path.join(f.home, '.ssh/config');
-        if (personal) fs.symlinkSync(path.join(root, 'shared/configs/ssh/.ssh/config'), config);
-        else fs.writeFileSync(config, 'Host work\n');
-
-        // Act
-        const result = f.run('ensure_1password_agent_link');
-
-        // Assert
-        assert.equal(result.status, 0, result.stderr);
-        const link = path.join(f.home, '.1password/agent.sock');
-        if (personal) {
-            assert.equal(fs.readlinkSync(link),
-                path.join(f.home, 'Library/Group Containers/2BUA8C4S2C.com.1password/t/agent.sock'));
-        } else {
-            assert.equal(fs.existsSync(path.join(f.home, '.1password')), false);
-            assert.equal(result.stdout + result.stderr, '');
-        }
-    });
-}
-
-test('switching off personal removes initd\'s 1Password socket link while keeping a custom one', t => {
-    // Arrange
-    const f = fixture(t);
-    const link = path.join(f.home, '.1password/agent.sock');
-    const personalTarget = path.join(f.home, 'Library/Group Containers/2BUA8C4S2C.com.1password/t/agent.sock');
-    fs.mkdirSync(path.dirname(link), { recursive: true });
-    fs.symlinkSync(personalTarget, link);
-
-    // Act: no personal ~/.ssh/config link, so our socket link should be cleaned up.
-    const removed = f.run('ensure_1password_agent_link');
-
-    // Assert
-    assert.equal(removed.status, 0, removed.stderr);
-    assert.equal(fs.lstatSync(link, { throwIfNoEntry: false }), undefined);
-    assert.match(removed.stdout, /Removed personal 1Password SSH agent socket link/);
-
-    // Arrange: a custom symlink owned by the user/work setup.
-    fs.symlinkSync('/tmp/custom-agent.sock', link);
-
-    // Act
-    const kept = f.run('ensure_1password_agent_link');
-
-    // Assert
-    assert.equal(kept.status, 0, kept.stderr);
-    assert.equal(fs.readlinkSync(link), '/tmp/custom-agent.sock');
-    assert.equal(kept.stdout + kept.stderr, '');
+        assert.equal(result.status, 0, `${label}: ${result.stderr}`);
+        const bootstrapCall = f.calls().find(call => call.startsWith('mise bootstrap '));
+        assert.ok(bootstrapCall, `${label}: expected mise bootstrap call`);
+        assert.equal(bootstrapCall.includes('--self-update'), expectSelfUpdate, `${label}: ${bootstrapCall}`);
+        assert.equal(bootstrapCall.includes('--update'), false, 'must use --upgrade without git-pulling checkout');
+        assert.ok(f.calls().includes('mise bootstrap packages prune --dry-run'));
+    }
 });
 
-test('personal Mac tightens ~/.1password permissions and never clobbers a foreign socket link', t => {
-    // Arrange
-    const f = fixture(t);
-    fs.mkdirSync(path.join(f.home, '.ssh'));
-    fs.symlinkSync(path.join(root, 'shared/configs/ssh/.ssh/config'), path.join(f.home, '.ssh/config'));
-    const dir = path.join(f.home, '.1password');
-    fs.mkdirSync(dir, { mode: 0o755 });
-    fs.chmodSync(dir, 0o755);
+test('prepend_macos_paths puts /opt/homebrew/bin on PATH so fresh-Mac hooks find newly installed packages', t => {
+    const f = wrapperFixture(t);
+    const result = f.run('prepend_macos_paths\nprintf "%s\\n" "$PATH"', { PATH: '/usr/bin:/bin' });
 
-    // Act: fresh link inside pre-existing broad-mode directory tightens mode to 0700.
-    const linked = f.run('ensure_1password_agent_link');
+    assert.equal(result.status, 0, result.stderr);
+    assert.match(result.stdout.trim(), /^\/opt\/homebrew\/bin:\/opt\/homebrew\/sbin:/);
+});
 
-    // Assert
-    assert.equal(linked.status, 0, linked.stderr);
-    assert.equal(fs.statSync(dir).mode & 0o777, 0o700);
+test('macos/bootstrap.sh CLI rejects unknown arguments without running bootstrap', () => {
+    const help = spawnSync('bash', [path.join(root, 'macos/bootstrap.sh'), '--help'], { encoding: 'utf8' });
+    const bad = spawnSync('bash', [path.join(root, 'macos/bootstrap.sh'), '--update', 'extra'], { encoding: 'utf8' });
 
-    // Arrange: replace with a foreign symlink.
-    const link = path.join(dir, 'agent.sock');
-    fs.unlinkSync(link);
-    fs.symlinkSync('/tmp/other-agent.sock', link);
-
-    // Act
-    const foreign = f.run('ensure_1password_agent_link');
-
-    // Assert
-    assert.equal(foreign.status, 0, foreign.stderr);
-    assert.match(foreign.stderr, /Leaving existing .* untouched/);
-    assert.equal(fs.readlinkSync(link), '/tmp/other-agent.sock');
+    assert.equal(help.status, 0);
+    assert.match(help.stdout, /Usage: bootstrap\.sh/);
+    assert.equal(bad.status, 1);
+    assert.match(bad.stderr, /Unknown argument: extra/);
 });

@@ -1,0 +1,18 @@
+# Personal desktop layer (macOS and Linux personal machines; never work or VM).
+# Declared as a dotfile group so switching to a work env with --prune-dotfiles
+# removes initd's personal symlinks while leaving any user-owned files intact.
+
+[dotfile_groups.personal]
+root   = "shared/configs/ssh"
+target = "~"
+mode   = "symlink-each"
+
+[dotfile_groups.personal.entries]
+"~/.config/ghostty-dev-box.conf" = { source = "{{ vars.initd_root }}/shared/configs/ghostty/dev-box.conf", mode = "symlink" }
+
+[bootstrap.hooks]
+# Loaded after config.macos.toml so the macOS 1Password agent socket link is
+# created before ssh-add -L reads the public keys from it.
+post-dotfiles = [
+  '"{{ vars.initd_root }}/shared/lib/bootstrap.sh" ssh-keys',
+]

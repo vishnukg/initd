@@ -1,0 +1,16 @@
+# Work profile layer.
+# No default email: pressing Enter (or running non-interactively) leaves
+# ~/.config/git/local.gitconfig empty so git refuses to commit rather than
+# falling back to the personal identity.
+
+[vars.git_email]
+default = ""
+prompt  = "Work git email for this machine"
+
+# Skip apps commonly managed by corporate MDM / their own updaters on work Macs.
+# Ignored automatically on non-macOS hosts. Machine-local overrides can also be
+# added in the gitignored config.work.local.toml.
+[bootstrap.packages]
+"brew-cask:1password"     = { skip = true }
+"brew-cask:google-chrome" = { skip = true }
+"brew-cask:firefox"       = { skip = true }

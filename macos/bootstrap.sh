@@ -1,32 +1,31 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-# macOS platform bootstrap & updater. Invoked by bootstrap.sh / update.sh for
-# `macos`, or directly (`macos/bootstrap.sh [--update]`).
-# Anything macOS-specific stays inside this directory.
+# Thin macOS bootstrap & updater wrapper around `mise bootstrap`.
+# Installs mise via mise.run if missing, links ~/.config/mise to this repo's
+# mise config dir, resolves the machine profile (macos-personal / macos-work),
+# and hands the entire machine setup/upgrade off to mise.
 
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-MACOS_DIR="${ROOT_DIR}/macos"
 SHARED_DIR="${ROOT_DIR}/shared"
+MISE_CONFIG_SOURCE="${SHARED_DIR}/configs/mise/.config/mise"
 
-BREWFILE="${MACOS_DIR}/Brewfile"
-
-# Exported so link.mjs reuses the same timestamped folder.
 export BACKUP_ROOT="${BACKUP_ROOT:-${HOME}/.config/initd-backups/$(date +%Y%m%d%H%M%S).$$}"
 
 # shellcheck disable=SC1091
 source "${SHARED_DIR}/lib/bootstrap.sh"
 
-brewfile_tmp=""
-
 usage() {
   cat <<EOF
-Usage: ${0##*/} [--update]
+Usage: ${0##*/} [personal|work]
+       ${0##*/} --update
 
-Bootstrap or update macOS (Apple Silicon) tools, links, hooks, and defaults.
+Bootstrap or update macOS (Apple Silicon) via mise bootstrap.
 
 Options:
-  --update    Update Homebrew, mise tools, links, hooks, and plugins only.
+  personal    Bootstrap or switch this Mac to the macos-personal env set.
+  work        Bootstrap or switch this Mac to the macos-work env set.
+  --update    Update packages, mise tools, dotfiles, and hooks.
   -h, --help  Show this help.
 EOF
 }
@@ -38,371 +37,224 @@ ensure_supported_platform() {
   fi
 }
 
-ensure_xcode_clt() {
-  local clt_path
-  clt_path="$(xcode-select -p 2>/dev/null || true)"
-  if [[ -n "${clt_path}" && -d "${clt_path}" ]]; then
-    log_success "Xcode Command Line Tools already installed."
-    return
+prepend_macos_paths() {
+  prepend_local_bin
+  # Add /opt/homebrew/bin unconditionally: on a brand-new Mac it doesn't exist
+  # until `mise bootstrap` creates it in the packages step, and downstream hooks
+  # (gh-auth, fonts, fisher, docker-config) inherit PATH from here.
+  if [[ ":${PATH}:" != *":/opt/homebrew/bin:"* ]]; then
+    export PATH="/opt/homebrew/bin:/opt/homebrew/sbin:${PATH}"
   fi
-
-  log_warn "Xcode Command Line Tools are required. Launching installer..."
-  xcode-select --install || true
-  log_info "Finish the Xcode Command Line Tools install, then re-run bootstrap.sh"
-  exit 1
 }
 
-ensure_homebrew_env() {
-  if [[ ! -x /opt/homebrew/bin/brew ]]; then
-    log_error "Homebrew is required at the Apple Silicon prefix /opt/homebrew. Run macos/bootstrap.sh first."
-    exit 1
-  fi
-  eval "$(/opt/homebrew/bin/brew shellenv bash)"
+ensure_mise() {
+  prepend_macos_paths
+  ensure_mise_local
 }
 
-ensure_homebrew() {
-  if [[ -x /opt/homebrew/bin/brew ]]; then
-    log_success "Homebrew already installed."
+# Link ~/.config/mise before invoking `mise bootstrap` so mise reads miserc.toml
+# and config.<env>.toml from this checkout on the very first run.
+ensure_mise_config_link() {
+  local target="${HOME}/.config/mise"
+  local source="${MISE_CONFIG_SOURCE}"
+
+  if [[ -L "${target}" && "$(readlink "${target}")" == "${source}" ]]; then
+    log_success "mise config already linked (${target})."
   else
-    require_command curl "to install Homebrew"
-    log "Homebrew not found. Installing..."
-    # NONINTERACTIVE=1 probes sudo with `sudo -n`, which fails without a cached
-    # credential even for admins. Prime sudo first so the installer sails through.
-    sudo -v || { log_error "Need admin (sudo) access to install Homebrew."; exit 1; }
-    local installer
-    installer="$(curl -fsSL --max-time 60 https://raw.githubusercontent.com/Homebrew/install/HEAD/install.sh)"
-    NONINTERACTIVE=1 /bin/bash -c "${installer}"
-  fi
-
-  if [[ ! -x /opt/homebrew/bin/brew ]]; then
-    log_error "Homebrew was not found at the Apple Silicon prefix /opt/homebrew after installation."
-    exit 1
-  fi
-
-  eval "$(/opt/homebrew/bin/brew shellenv bash)"
-}
-
-# Drop a cask from the disposable Brewfile copy when its app already lives
-# outside Homebrew, so brew bundle doesn't fail trying to overwrite it.
-strip_cask_if_app_exists() {
-  local cask="$1" app="$2"
-
-  if [[ -d "${app}" ]] && ! brew list --cask "${cask}" >/dev/null 2>&1; then
-    log_warn "Skipping ${cask} cask: ${app} already exists outside Homebrew."
-    local filter_status=0
-    grep -Ev "^[[:space:]]*cask[[:space:]]+[\"']${cask}[\"'][[:space:]]*(,.*|#.*)?$" \
-      "${brewfile_tmp}" > "${brewfile_tmp}.tmp" || filter_status=$?
-    # grep returns 1 when the last entry was removed (valid empty Brewfile).
-    if (( filter_status > 1 )); then return "${filter_status}"; fi
-    mv "${brewfile_tmp}.tmp" "${brewfile_tmp}"
-  fi
-}
-
-prepare_brewfile() {
-  cp "${BREWFILE}" "${brewfile_tmp}"
-  local entry cask app directory
-  local applications_dir="${1:-/Applications}"
-  for entry in '1password:1Password.app' 'betterdisplay:BetterDisplay.app' \
-      'google-chrome:Google Chrome.app' 'firefox:Firefox.app' \
-      'ghostty:Ghostty.app' 'kitty:kitty.app' 'iterm2:iTerm.app'; do
-    cask="${entry%%:*}"
-    app="${entry#*:}"
-    for directory in "${applications_dir}" "${HOME}/Applications"; do
-      strip_cask_if_app_exists "${cask}" "${directory}/${app}"
-    done
-  done
-}
-
-# Read saved login shell instead of $SHELL ($SHELL stays stale until a new terminal).
-get_login_shell() {
-  dscl . -read "/Users/$1" UserShell 2>/dev/null | awk '{print $2}' || true
-}
-
-set_login_shell() {
-  sudo dscl . -create "/Users/$1" UserShell "$2" \
-    || { log_error "Failed to set fish as default shell via dscl — check sudo access."; exit 1; }
-}
-
-ensure_fish() {
-  ensure_fish_shell "after brew bundle"
-}
-
-apply_macos_defaults() {
-  log "Setting key repeat defaults for terminal-first workflows."
-  defaults write NSGlobalDomain ApplePressAndHoldEnabled -bool false
-  defaults write NSGlobalDomain InitialKeyRepeat -int 15
-  defaults write NSGlobalDomain KeyRepeat -int 2
-  log_success "macOS defaults applied."
-
-  # Suppress the "Last login" line printed by /usr/bin/login on new terminal sessions.
-  touch "${HOME}/.hushlogin"
-  log_success "Suppressed last-login message (~/.hushlogin)."
-}
-
-# Two settings the docker formula needs that Docker Desktop used to provide:
-# credsStore=osxkeychain so `docker login` stores tokens in the Keychain, and
-# cliPluginsExtraDirs so the CLI finds brew-installed plugins (docker compose).
-ensure_docker_config() {
-  require_command docker-credential-osxkeychain "after brew bundle"
-
-  # Merges rather than overwrites, and reports its own result.
-  run_node "${MACOS_DIR}/docker-config.mjs" \
-    || { log_error "Failed to update ${HOME}/.docker/config.json"; exit 1; }
-}
-
-ensure_colima_service() {
-  require_command colima "after brew bundle"
-
-  # Homebrew refuses to manage services when it inherits TMUX, even though
-  # launchd itself is independent of the terminal session. Strip only that
-  # marker so bootstrap is safe to run from an existing tmux shell.
-  if env -u TMUX brew services info colima --json 2>/dev/null | grep -qE '"running":[[:space:]]*true'; then
-    log_success "colima login service already running."
-    return
-  fi
-
-  # Hand ownership to brew services if colima was started manually: the launchd
-  # job runs `colima start -f`, which exits immediately when an instance is
-  # already up, and launchd would respawn it in a loop.
-  if colima status >/dev/null 2>&1; then
-    log "Stopping manually-started colima before enabling the login service."
-    colima stop
-  fi
-
-  log "Enabling colima as a login service (brew services)."
-  env -u TMUX brew services start colima \
-    || { log_error "Failed to start colima via brew services — check /opt/homebrew/var/log/colima.log"; exit 1; }
-}
-
-# The shared SSH config names 1Password's agent as ~/.1password/agent.sock,
-# where the Linux app puts it. The macOS app keeps it inside its sandboxed
-# Group Container (a path with a space in it), so link it to the Linux one.
-# Dangles harmlessly until Settings > Developer > Use the SSH agent is on.
-# Personal machines only, by the same gate as sync_ssh_keys: the managed SSH
-# config is linked on a personal profile alone, so a work Mac gets no link.
-ensure_1password_agent_link() {
-  local target="${HOME}/Library/Group Containers/2BUA8C4S2C.com.1password/t/agent.sock"
-  local link="${HOME}/.1password/agent.sock"
-
-  if [[ "$(readlink "${HOME}/.ssh/config" 2>/dev/null || true)" != "${SHARED_DIR}/configs/ssh/.ssh/config" ]]; then
-    # If this machine switched off the personal profile, drop the socket link
-    # we created so no personal 1Password glue stays behind on a work Mac.
-    if [[ "$(readlink "${link}" 2>/dev/null || true)" == "${target}" ]]; then
-      rm -f "${link}"
-      log "Removed personal 1Password SSH agent socket link (${link})."
+    if [[ -e "${target}" || -L "${target}" ]]; then
+      local backup="${BACKUP_ROOT}/.config/mise"
+      mkdir -p "$(dirname "${backup}")"
+      log_warn "Backing up unmanaged ${target} -> ${backup}"
+      mv "${target}" "${backup}"
     fi
+    mkdir -p "$(dirname "${target}")"
+    ln -s "${source}" "${target}"
+    log_success "Linked ${target} -> ${source}"
+  fi
+
+  mise trust --all "${target}"
+}
+
+has_saved_env() {
+  local local_rc="${HOME}/.config/mise/miserc.local.toml"
+  [[ -f "${local_rc}" ]] && grep -qE '^[[:space:]]*env[[:space:]]*=' "${local_rc}"
+}
+
+# One-time migration for existing Macs that predate mise bootstrap: detect
+# personal vs work from the old shared/configs/git/local.gitconfig, preserve any
+# work email in mise vars, and remove the stale in-repo file so it cannot shadow
+# ~/.config/git/local.gitconfig when switching profiles later.
+migrate_legacy_git_profile() {
+  local legacy_file="${SHARED_DIR}/configs/git/local.gitconfig"
+  [[ -f "${legacy_file}" ]] || return 1
+
+  local email
+  email="$(initd_email)"
+  [[ -n "${email}" ]] || return 1
+
+  if [[ "${email}" == "${INITD_PERSONAL_EMAIL}" ]]; then
+    rm -f "${legacy_file}"
+    log_info "Migrated legacy personal Git profile from ${legacy_file}." >&2
+    printf 'personal\n'
     return 0
   fi
 
-  if [[ "$(readlink "${link}" 2>/dev/null || true)" == "${target}" ]]; then
-    log_success "1Password SSH agent socket already linked."
-    return
-  fi
-
-  if [[ -e "${link}" || -L "${link}" ]]; then
-    log_warn "Leaving existing ${link} untouched (does not point at 1Password's Group Container socket)."
-    return
-  fi
-
-  mkdir -p "${HOME}/.1password"
-  chmod 700 "${HOME}/.1password"
-  ln -s "${target}" "${link}"
-  log_success "Linked 1Password's SSH agent socket to ${link}."
+  mise vars "git_email=${email}" >/dev/null
+  rm -f "${legacy_file}"
+  log_info "Migrated legacy work Git email (${email}) into mise vars." >&2
+  printf 'work\n'
+  return 0
 }
 
-# Fonts that live in the repo (gitignored, machine-local — currently Berkeley
-# Mono) must be COPIED into ~/Library/Fonts: macOS CoreText silently refuses
-# to register fonts reached through a symlink. Idempotent.
-ensure_local_fonts() {
-  local src_dir="${SHARED_DIR}/fonts/berkeley-mono"
-  local dst_dir="${HOME}/Library/Fonts"
-  local src dst temporary copied=0
+# Echoes the env set to pass via `-E` (macos-personal or macos-work), or empty
+# when the saved env in miserc.local.toml should be reused.
+resolve_env_set() {
+  local requested="${1:-}"
+  local migrated=""
+  # Always drain any legacy in-repo local.gitconfig so a stale personal email
+  # can never leak into a work machine via shared/configs/git/gitconfig's include.
+  migrated="$(migrate_legacy_git_profile || true)"
 
-  if [[ ! -d "${src_dir}" ]]; then
-    log "No machine-local fonts to install (${src_dir} absent) — skipping."
-    return
+  case "${requested}" in
+    personal) printf 'macos-personal\n'; return 0 ;;
+    work)     printf 'macos-work\n'; return 0 ;;
+    "") ;;
+    *)
+      log_error "Unknown profile: ${requested} (expected personal or work)."
+      return 1
+      ;;
+  esac
+
+  if has_saved_env; then
+    return 0
   fi
 
-  mkdir -p "${dst_dir}"
-
-  for src in "${src_dir}"/*.otf; do
-    [[ -e "${src}" ]] || continue
-    dst="${dst_dir}/$(basename "${src}")"
-    if [[ -L "${dst}" || ! -f "${dst}" ]] || ! cmp -s "${src}" "${dst}"; then
-      # Replace old symlinks as well as stale copies. Writing directly to dst
-      # would follow the symlink and leave CoreText unable to register it.
-      temporary="$(mktemp "${dst_dir}/.initd-font.XXXXXX")"
-      if ! cp "${src}" "${temporary}" || ! chmod 644 "${temporary}" \
-          || ! mv -f "${temporary}" "${dst}"; then
-        rm -f "${temporary}"
-        log_error "Failed to install font: ${dst}"
-        return 1
-      fi
-      copied=$((copied + 1))
-    fi
-  done
-
-  if (( copied > 0 )); then
-    log_success "Installed ${copied} font file(s) into ${dst_dir}."
-  else
-    log_success "Machine-local fonts already installed."
+  if [[ -n "${migrated}" ]]; then
+    printf 'macos-%s\n' "${migrated}"
+    return 0
   fi
+
+  if ! is_interactive; then
+    log_error "No saved mise env set and bootstrap is not interactive."
+    log_info "Re-run with: bash bootstrap.sh macos personal   (or: work)"
+    return 1
+  fi
+
+  local answer=""
+  printf ':: Machine type [personal/work]: ' >&2
+  IFS= read -r answer || answer=""
+  case "${answer}" in
+    personal) printf 'macos-personal\n' ;;
+    work)     printf 'macos-work\n' ;;
+    *)
+      log_error "Expected 'personal' or 'work' (no default so a work machine never picks personal)."
+      return 1
+      ;;
+  esac
 }
 
-# macOS ships a 2009-era tmux-256color terminfo in /usr/share/terminfo that
-# predates Smulx (undercurl). Compile Homebrew ncurses's entry into ~/.terminfo.
-ensure_tmux_terminfo() {
-  local ncurses_prefix infocmp tic
-  ncurses_prefix="$(brew --prefix ncurses 2>/dev/null)" || ncurses_prefix=""
-  infocmp="${ncurses_prefix}/bin/infocmp"
-  tic="${ncurses_prefix}/bin/tic"
-
-  if [[ ! -x "${infocmp}" || ! -x "${tic}" ]]; then
-    log_warn "Homebrew ncurses not found; tmux-256color terminfo not updated (Neovim undercurl inside tmux will render as underline)."
-    return
-  fi
-
-  if "${infocmp}" -x -A "${HOME}/.terminfo" tmux-256color 2>/dev/null | grep -q 'Smulx='; then
-    log_success "tmux-256color terminfo already carries Smulx."
-    return
-  fi
-
-  # Point infocmp at Homebrew ncurses's own terminfo database so a stale local
-  # entry lacking Smulx is never read back and recompiled over itself.
-  if "${infocmp}" -x -A "${ncurses_prefix}/share/terminfo" tmux-256color \
-      | "${tic}" -x -o "${HOME}/.terminfo" - 2>/dev/null; then
-    log_success "Compiled Homebrew ncurses's tmux-256color terminfo into ~/.terminfo."
-  else
-    log_warn "Failed to compile tmux-256color terminfo into ~/.terminfo."
-  fi
+# Existing Macs may still have Homebrew-installed mise (/opt/homebrew/bin/mise),
+# whose build disables `mise self-update`; skip --self-update there so updates
+# don't abort before upgrading packages and tools.
+mise_can_self_update() {
+  local mise_bin
+  mise_bin="$(command -v mise 2>/dev/null || true)"
+  [[ -n "${mise_bin}" && "${mise_bin}" != /opt/homebrew/* ]]
 }
 
-# macOS scans a new binary the first time it runs (~4 s for Claude Code).
-# Running it here moves that wait into update. `mise which`, not `mise exec
-# claude-code@latest`: exec can resolve a different version and install it.
-prescan_claude() {
-  local claude_bin
-  log "Running Claude Code once so macOS scans it now..."
-  if ! claude_bin="$(mise -C "${ROOT_DIR}" which claude)" || ! "${claude_bin}" --version; then
-    log_warn "Could not run Claude Code; its next launch may be slow while macOS scans it."
+bootstrap_macos() {
+  local profile="${1:-}"
+  ensure_user_context
+  ensure_supported_platform
+  ensure_mise
+  ensure_mise_config_link
+
+  local env_set
+  env_set="$(resolve_env_set "${profile}")"
+
+  export INITD_ROOT="${ROOT_DIR}"
+  export MISE_DOTFILES_ROOT="${ROOT_DIR}"
+
+  local -a cmd=(mise)
+  if [[ -n "${env_set}" ]]; then
+    cmd+=(-E "${env_set}")
   fi
+  cmd+=(bootstrap --upgrade --force-dotfiles --prune-dotfiles --prompt-vars --yes --raw)
+  if [[ -n "${env_set}" ]]; then
+    cmd+=(--save-env)
+  fi
+
+  log "Running mise bootstrap${env_set:+ (${env_set})}..."
+  "${cmd[@]}"
+
+  echo
+  log_success "initd finished for macOS."
 }
 
 update_platform() {
-  local from_bootstrap="${1:-0}"
+  ensure_user_context
+  ensure_supported_platform
+  ensure_mise
+  ensure_mise_config_link
 
-  ensure_homebrew_env
-
-  log "Updating Homebrew metadata..."
-  brew update
-
-  if [[ "${from_bootstrap}" -eq 0 ]]; then
-    brewfile_tmp="$(mktemp)"
-    trap 'rm -f "${brewfile_tmp}" "${brewfile_tmp}.tmp"' EXIT
-    prepare_brewfile
-
-    log "Installing any new Brewfile entries..."
-    # --no-upgrade: the brew upgrade below already upgrades everything once.
-    brew bundle --no-upgrade --file "${brewfile_tmp}"
-    rm -f "${brewfile_tmp}" "${brewfile_tmp}.tmp"
+  if ! has_saved_env; then
+    log_error "No saved mise env set in ~/.config/mise/miserc.local.toml. Run bootstrap.sh macos first."
+    exit 1
   fi
 
-  log "Upgrading Homebrew formulae and casks..."
-  brew upgrade
+  export INITD_ROOT="${ROOT_DIR}"
+  export MISE_DOTFILES_ROOT="${ROOT_DIR}"
 
-  log "Cleaning old Homebrew versions..."
-  brew cleanup
-
-  if [[ "${from_bootstrap}" -eq 1 ]]; then
-    update_shared_tools macos --from-bootstrap
-  else
-    update_shared_tools macos
+  local -a cmd=(mise bootstrap)
+  if mise_can_self_update; then
+    cmd+=(--self-update)
   fi
+  # --upgrade (not --update): upgrades brew formulae/casks and mise tools
+  # without running `git pull --ff-only` on a locally edited initd checkout.
+  cmd+=(--upgrade --force-dotfiles --prune-dotfiles --yes --raw)
 
-  prescan_claude
+  log "Updating macOS via mise bootstrap..."
+  "${cmd[@]}"
 
-  # Report only: surfaces packages installed outside the Brewfile so the machine
-  # and the curated list don't silently drift. Apply with `--force` by hand.
-  log "Checking for packages the Brewfile doesn't own..."
-  brew bundle cleanup --file "${BREWFILE}" || true
+  log "Checking for Homebrew formulae outside the mise config..."
+  mise bootstrap packages prune --dry-run || true
 
   log_success "Machine update complete."
 }
 
 main() {
-  ensure_user_context
-  ensure_supported_platform
-
-  if [[ ! -f "${BREWFILE}" ]]; then
-    log_error "Brewfile not found: ${BREWFILE}"
-    exit 1
-  fi
-
-  brewfile_tmp="$(mktemp)" || { log_error "Failed to create temporary Brewfile."; exit 1; }
-  trap 'rm -f "${brewfile_tmp}" "${brewfile_tmp}.tmp"' EXIT
-
-  log_info "Backups for unmanaged configs will go under ${BACKUP_ROOT}"
-  log_bootstrap_summary macos
-
-  ensure_xcode_clt
-  ensure_homebrew
-
-  # Drop casks whose apps already exist outside Homebrew so brew bundle doesn't
-  # fail trying to install into an already-occupied path.
-  prepare_brewfile
-
-  log "Installing Homebrew packages and casks..."
-  # --no-upgrade: a re-run installs what is missing; upgrading is update's job.
-  brew bundle --no-upgrade --file "${brewfile_tmp}"
-
-  require_command mise "after brew bundle"
-
-  # gh auth comes BEFORE the fonts sync so a fresh interactive bootstrap gets
-  # the licensed fonts in this same run.
-  log "Checking gh CLI authentication..."
-  ensure_gh_auth
-
-  log "Syncing licensed fonts from private repo..."
-  sync_fonts
-
-  # Before linking: ~/.ssh/config is linked only on a personal profile.
-  setup_git_profile
-
-  log "Linking managed configs into ${HOME}..."
-  link_managed_configs macos
-
-  ensure_1password_agent_link
-
-  # After linking: keys off the ~/.ssh/config link, so personal machines only.
-  sync_ssh_keys
-
-  ensure_mise_tools
-  configure_agent_statuslines
-
-  log "Installing licensed fonts into ~/Library/Fonts..."
-  ensure_local_fonts
-
-  log "Ensuring tmux-256color terminfo supports undercurl..."
-  ensure_tmux_terminfo
-
-  log "Ensuring fish shell is configured..."
-  ensure_fish
-
-  log "Applying macOS defaults..."
-  apply_macos_defaults
-
-  log "Configuring Docker CLI (credentials, plugins)..."
-  ensure_docker_config
-
-  log "Ensuring colima runs as a login service..."
-  ensure_colima_service
-
-  run_update macos
-
-  echo
-  log_success "initd finished for macOS (profile: $(initd_profile))."
+  case "${1:-}" in
+    -h|--help)
+      usage
+      ;;
+    --update)
+      shift
+      if [[ "$#" -eq 0 ]]; then
+        update_platform
+      elif [[ "$#" -eq 1 && ( "$1" == -h || "$1" == --help ) ]]; then
+        usage
+      else
+        log_error "Unknown argument: $1"
+        usage >&2
+        exit 1
+      fi
+      ;;
+    ""|personal|work)
+      if [[ "$#" -gt 1 ]]; then
+        log_error "Unknown argument: $2"
+        usage >&2
+        exit 1
+      fi
+      bootstrap_macos "${1:-}"
+      ;;
+    *)
+      log_error "Unknown argument: $1"
+      usage >&2
+      exit 1
+      ;;
+  esac
 }
 
 if [[ "${BASH_SOURCE[0]}" == "$0" ]]; then
-  dispatch_bootstrap_cli "$@"
+  main "$@"
 fi

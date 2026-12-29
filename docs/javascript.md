@@ -30,7 +30,6 @@ Read the small config helpers before the long-running tmux watcher:
 | `shared/lib/agent-statuslines.mjs` | Configure the Claude Code and Antigravity CLI status-line and agent-state hooks |
 | `shared/lib/dotnet-prune.mjs` | Remove unused .NET runtimes/packs/templates from mise's shared root |
 | `macos/docker-config.mjs` | Configure Docker credentials and plugin search paths |
-| `macos/brewinstall.mjs` | Validate a package, update Brewfile, and run Homebrew |
 | `linux/setup-apps.mjs` | Configure Firefox profile/zoom, Brave launcher/profile, and Ghostty's separate-process launcher |
 | `linux/scripts/audio-ports.mjs` | Read sound-card port availability |
 | `linux/scripts/screenshot.mjs` | Capture the screen or a slurp region to ~/Pictures/Screenshots (region also to the clipboard) |

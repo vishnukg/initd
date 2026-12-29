@@ -11,9 +11,8 @@ pypi.uvx                  = true
 # --ignore-scripts. Costs some install speed, nothing else.
 npm.package_manager       = "npm"
 # Let mise update itself before eligible commands, checking daily rather than
-# the default 7d. Linux-only in effect: macOS installs mise from Homebrew,
-# whose build has no self_update (which is why macOS updates run only
-# `mise upgrade` while Linux/VM updates also run `mise self-update`).
+# the default 7d. Takes effect on mise.run installs (Linux, VM, and fresh Macs);
+# existing Homebrew-installed mise ignores self_update until replaced.
 self_update.auto           = true
 self_update.check_duration = "1d"
 # Cache resolved tool/env evaluation across hook-env runs (auto-invalidated on
@@ -21,6 +20,18 @@ self_update.check_duration = "1d"
 # Keep `experimental` off: dotnet: no longer requires it, and enabling it turns
 # on experimental hook-env completion generation (~13 ms on startup and cd).
 env_cache                  = true
+# Root directory for [dotfile_groups] (overridable via MISE_DOTFILES_ROOT).
+dotfiles.root              = "~/.config/initd"
+
+[vars]
+# Checkout path for [dotfiles] sources and bootstrap hooks. Defaults to
+# ~/.config/initd; bootstrap.sh and tests export INITD_ROOT when running from
+# another path.
+initd_root = "{{ get_env(name='INITD_ROOT', default=env.HOME ~ '/.config/initd') }}"
+# Populated by config.personal.toml (personal email) or config.work.toml
+# (interactive prompt saved in $MISE_STATE_DIR/vars.toml). Empty keeps
+# local.gitconfig empty so git refuses to commit via user.useConfigOnly.
+git_email  = ""
 
 [env]
 # Make uv build pipx: tool venvs against its own downloaded pythons
@@ -93,3 +104,25 @@ yarn      = ["latest", "1.22.22"]
 "pipx:yamllint"                            = "latest"
 "dotnet:csharpier"                         = "latest"
 "taplo"                                    = "latest" # toml formatter
+
+# ── Universal CLI dotfiles (all platforms) ─────────────────────────────
+[dotfiles]
+"~/.gitconfig"                   = { source = "{{ vars.initd_root }}/shared/configs/git/gitconfig", mode = "symlink" }
+"~/.config/git/local.gitconfig"  = { source = "{{ vars.initd_root }}/shared/configs/git/local.gitconfig.tera", mode = "template", permissions = "0600" }
+"~/.config/fish"                 = { source = "{{ vars.initd_root }}/shared/configs/fish/.config/fish", mode = "symlink" }
+"~/.config/nvim"                 = { source = "{{ vars.initd_root }}/shared/configs/nvim/.config/nvim", mode = "symlink" }
+"~/.config/starship.toml"        = { source = "{{ vars.initd_root }}/shared/configs/starship/.config/starship.toml", mode = "symlink" }
+"~/.config/tmux"                 = { source = "{{ vars.initd_root }}/shared/configs/tmux/.config/tmux", mode = "symlink" }
+
+# ── Shared bootstrap hooks ─────────────────────────────────────────────
+# Runs across all platforms using mise bootstrap; platform/profile files append
+# their own hooks in env_sets load order.
+[bootstrap.hooks]
+post-packages = [
+  '"{{ vars.initd_root }}/shared/lib/bootstrap.sh" gh-auth',
+]
+post-tools = [
+  '"{{ vars.initd_root }}/shared/lib/bootstrap.sh" agent-statuslines',
+  '"{{ vars.initd_root }}/shared/lib/bootstrap.sh" dotnet-prune',
+  '"{{ vars.initd_root }}/shared/lib/bootstrap.sh" fisher',
+]

@@ -1,5 +1,8 @@
 # ── Homebrew (Apple Silicon) ──────────────────────────────────────────────────
-if test -x /opt/homebrew/bin/brew
+# Check /opt/homebrew/bin rather than the `brew` binary itself: mise's native
+# `brew:` bootstrap backend installs bottles directly into /opt/homebrew/bin
+# without requiring the Ruby Homebrew CLI.
+if test -d /opt/homebrew/bin
     set -gx HOMEBREW_PREFIX /opt/homebrew
     fish_add_path -g /opt/homebrew/bin /opt/homebrew/sbin
     # Trailing '' exports as a trailing colon, telling man to also search default paths.

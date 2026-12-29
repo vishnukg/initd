@@ -15,39 +15,32 @@ developer can follow like a checklist.
 | `bootstrap.sh` | Dispatcher: execs `<platform>/bootstrap.sh` for `macos`, `linux` or `vm`, or detects the OS from `uname -s` when none is named. |
 | `update.sh` | Updater dispatcher: delegates to `bootstrap.sh --update [macos\|linux\|vm]`. |
 | `test.sh` | Runs platform + shared tests (or `test.sh all`). |
-| `macos/bootstrap.sh` | macOS bootstrap & `--update`: Xcode CLT → Homebrew → Brewfile → links → mise → hooks → fish → defaults → Colima. |
+| `macos/bootstrap.sh` | Thin macOS wrapper: installs mise, links `~/.config/mise`, selects `macos-personal`/`macos-work`, runs `mise bootstrap`. |
+| `macos/hooks.sh` | macOS-only hooks invoked by `config.macos.toml` (1Password socket, fonts copy, Colima handoff, Docker config, terminfo, Claude prescan). |
 | `linux/bootstrap.sh` | Fedora bootstrap & `--update`: dnf packages (+ COPRs) → gh/1Password/Brave/Docker/mise → links → mise → hooks → `linux/setup.sh` → fish. |
 | `vm/bootstrap.sh` | Headless Ubuntu VM bootstrap & `--update`: apt packages → trust store/security updates → fish 4/Docker/gh/mise → links → mise → hooks → tmux → fish. |
 | `linux/setup.sh` | Linux system tweaks (fonts, `/etc` drop-ins, gsettings, user units, and `linux/setup-apps.mjs`). |
 | `shared/lib/bootstrap.sh` | Logging, profile summary, and OS-agnostic helpers shared by all platforms. |
-| `shared/lib/link.mjs` | Managed symlink installer, `--cleanup`, backups, and JSON manifest loader. |
-| `shared/lib/git-profile.mjs` | Set the Git identity: personal and work both write this machine's email to `local.gitconfig`. |
-| `macos/brewinstall.mjs` | JavaScript CLI: add a formula or cask to the curated Brewfile and apply it locally; requires Node. |
-| `shared/links.json` | Universal CLI + cross-platform desktop symlink manifest. |
-| `<platform>/links.json` | Platform-only symlink manifest and retirement rules. |
+| `shared/lib/link.mjs` | Managed symlink installer, `--cleanup`, backups, and JSON manifest loader (Linux/VM). |
+| `shared/lib/git-profile.mjs` | Set the Git identity on Linux/VM (macOS uses `mise vars`). |
+| `shared/links.json` | Universal CLI + cross-platform desktop symlink manifest (Linux/VM). |
+| `<platform>/links.json` | Platform-only symlink manifest and retirement rules (`linux/` and `vm/`). |
 | `tests/shared/install.test.mjs` | Behavior tests for installation, backups, cleanup, and Git profiles. |
 
 ## How to read a script
 
-Start at `main`, which is always at the bottom. The larger scripts are written
+Start at `main`, which is always at the bottom. The platform scripts are written
 so `main` reads like a plain-English checklist. For example,
-`macos/bootstrap.sh`:
+`macos/bootstrap.sh` wraps `mise bootstrap`:
 
 ```bash
-main() {
-  ensure_xcode_clt
-  ensure_homebrew
-
-  # install packages...
-  brew bundle --no-upgrade --file "${brewfile_tmp}"
-
-  link_managed_configs macos
-
-  ensure_mise_tools
-
-  ensure_fish
-
-  apply_macos_defaults
+bootstrap_macos() {
+  ensure_user_context
+  ensure_supported_platform
+  ensure_mise
+  ensure_mise_config_link
+  env_set="$(resolve_env_set "${profile}")"
+  mise -E "${env_set}" bootstrap --upgrade --force-dotfiles --prune-dotfiles --prompt-vars --yes --raw --save-env
 }
 ```
 
@@ -218,7 +211,7 @@ After editing a script, verify there are no syntax errors:
 ```bash
 for file in bootstrap.sh update.sh test.sh \
   shared/lib/bootstrap.sh \
-  macos/bootstrap.sh \
+  macos/bootstrap.sh macos/hooks.sh \
   linux/bootstrap.sh linux/setup.sh linux/scripts/*.sh \
   vm/bootstrap.sh; do
   bash -n "$file" || exit
@@ -231,11 +224,11 @@ helpers with `node --check`.
 
 ## How to safely change these scripts
 
-1. **To add a new managed config:** add one entry to the appropriate
-   `links.json` (`shared/links.json` for cross-platform,
-   `<platform>/links.json` for OS-only) and re-run `node --test tests/shared/install.test.mjs`.
-2. **To add a new Homebrew package:** run `macos/brewinstall.mjs <package>`. It
-   updates `macos/Brewfile` and installs it locally.
+1. **To add a new managed config:** add it to the appropriate `config.<env>.toml`
+   under `shared/configs/mise/.config/mise/` (macOS) and `links.json` (Linux/VM),
+   then re-run `./test.sh`.
+2. **To add a new macOS Homebrew package:** run
+   `mise bootstrap packages use brew:<package>` (or `brew-cask:<package>`).
 3. **To add a new dnf package:** append it to `linux/packages.txt`, then re-run
    `linux/bootstrap.sh`.
 4. **Keep `main` readable as a checklist.** Put filesystem logic in

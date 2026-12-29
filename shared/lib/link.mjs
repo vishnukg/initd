@@ -11,11 +11,11 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { readProfile } from './git-profile.mjs';
 
-export const PLATFORMS = ['macos', 'linux', 'vm'];
+export const PLATFORMS = ['linux', 'vm'];
 
 const filename = fileURLToPath(import.meta.url);
 const defaultRoot = path.resolve(path.dirname(filename), '../..');
-const usage = 'Usage: link.mjs <macos|linux|vm> [--cleanup [--dry-run]]';
+const usage = 'Usage: link.mjs <linux|vm> [--cleanup [--dry-run]]';
 
 // Unlike existsSync, this sees broken symlinks and reports permission errors.
 export function pathStat(file) {

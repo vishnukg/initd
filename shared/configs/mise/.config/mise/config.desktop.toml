@@ -1,0 +1,12 @@
+# Cross-platform desktop layer (macOS and Linux desktop; omitted on headless VMs).
+
+[dotfiles]
+"~/.config/ghostty" = { source = "{{ vars.initd_root }}/shared/configs/ghostty/.config/ghostty", mode = "symlink" }
+"~/.config/kitty"   = { source = "{{ vars.initd_root }}/shared/configs/kitty/.config/kitty", mode = "symlink" }
+
+[bootstrap.hooks]
+# Runs after config.toml's gh-auth hook so a fresh interactive bootstrap gets
+# licensed fonts from the private vishnukg/fonts repo in the same run.
+post-packages = [
+  '"{{ vars.initd_root }}/shared/lib/bootstrap.sh" fonts',
+]

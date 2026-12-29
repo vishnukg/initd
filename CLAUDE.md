@@ -37,7 +37,7 @@ for f in bootstrap.sh update.sh test.sh \
   shared/configs/tmux/.config/tmux/agent-state.sh \
   shared/configs/tmux/.config/tmux/names.sh \
   shared/configs/kitty/.config/kitty/start-tmux.sh \
-  macos/bootstrap.sh \
+  macos/bootstrap.sh macos/hooks.sh \
   linux/bootstrap.sh linux/setup.sh linux/scripts/*.sh \
   vm/bootstrap.sh; do
   bash -n "$f" && echo "OK   $f" || echo "FAIL $f"
@@ -51,30 +51,32 @@ for f in shared/configs/tmux/.config/tmux/*.mjs shared/lib/*.mjs \
 done
 
 # Full bootstrap: name the platform, or omit it to detect macos/linux by uname
-bash bootstrap.sh macos      # or: linux, vm
+bash bootstrap.sh macos [personal|work]   # or: linux, vm
 
 # Headless Ubuntu VM (e.g. exe.dev) — must be named; uname alone says "linux"
 bash bootstrap.sh vm
 
-# Re-apply managed symlinks only
-node shared/lib/link.mjs macos    # or: linux, vm
+# Re-apply managed dotfiles (macOS via mise) or symlinks (Linux/VM via link.mjs)
+mise dot apply --prune            # macOS
+node shared/lib/link.mjs linux    # or: vm
 
 # Sync licensed fonts or 1Password SSH public keys standalone
 shared/lib/bootstrap.sh fonts
 shared/lib/bootstrap.sh ssh-keys
 
-# Set the Git identity (both write this machine's email into local.gitconfig)
-node shared/lib/git-profile.mjs personal
-node shared/lib/git-profile.mjs work
+# Set the Git identity (macOS uses mise vars; Linux/VM use git-profile.mjs)
+mise vars git_email=<email> && mise dot apply   # macOS work email
+node shared/lib/git-profile.mjs personal        # Linux/VM
+node shared/lib/git-profile.mjs work            # Linux/VM
 
-# Preview / run cleanup
-node shared/lib/link.mjs <platform> --cleanup --dry-run
-node shared/lib/link.mjs <platform> --cleanup
+# Preview / run cleanup (Linux/VM)
+node shared/lib/link.mjs <linux|vm> --cleanup --dry-run
+node shared/lib/link.mjs <linux|vm> --cleanup
 
-# macOS — add a Homebrew package to the curated Brewfile and install it locally
-macos/brewinstall.mjs <package>       # auto-detects formula vs cask
-macos/brewinstall.mjs --cask <package>
-macos/brewinstall.mjs --formula <package>
+# macOS — add a Homebrew formula/cask to mise bootstrap packages and install it
+mise bootstrap packages use brew:<package>
+mise bootstrap packages use brew-cask:<package>
+mise bootstrap packages prune --dry-run
 
 # Desktop shell (Linux): restart the bar or switch the wallpaper
 systemctl --user restart initd-quickshell
@@ -104,11 +106,10 @@ initd/
 │   ├── configs/              # colima, fish, git, ghostty, kitty, mise, nvim, starship, tmux
 │   └── fonts/                # gitignored clone of the PRIVATE vishnukg/fonts repo (Berkeley Mono)
 ├── macos/                    # self-contained — `rm -rf macos/` and Linux still works
-│   ├── bootstrap.sh          # bootstrap + --update (Homebrew, defaults, Colima, terminfo)
-│   ├── Brewfile
-│   ├── brewinstall.mjs       # add a formula/cask to Brewfile and install it
+│   ├── bootstrap.sh          # thin wrapper around `mise bootstrap` (installs mise, links ~/.config/mise, selects env set)
+│   ├── hooks.sh              # macOS-only hooks invoked by config.macos.toml (1Password socket, fonts copy, Colima handoff, docker-config, terminfo, Claude prescan)
 │   ├── docker-config.mjs     # credsStore + brew cli-plugins dir → ~/.docker/config.json
-│   └── links.json            # macOS-only links (Colima, personal signing)
+│   └── configs/git/          # personal 1Password SSH commit signing (signing.gitconfig, allowed_signers)
 ├── linux/                    # self-contained — `rm -rf linux/` and macOS still works
 │   ├── bootstrap.sh          # Fedora Workstation 44+ (dnf5), bootstrap + --update (incl. hyprmoncfg, wallpapers)
 │   ├── packages.txt          # dnf package list (one per line) — Wayland/Hyprland stack
@@ -133,25 +134,23 @@ bootstrap.sh [macos|linux|vm]                # refuses a platform that does not 
   └─ exec vm/bootstrap.sh                     # vm only - never picked by uname alone
 update.sh [macos|linux|vm]                   # delegates to bootstrap.sh --update
 
-macos/bootstrap.sh
-  ├─ ensure_xcode_clt
-  ├─ ensure_homebrew
-  ├─ prepare_brewfile + brew bundle --no-upgrade
-  ├─ ensure_gh_auth                           # before the fonts sync, so a fresh machine gets fonts in one run
-  ├─ sync_fonts                               # clone/pull private fonts repo → shared/fonts/
-  ├─ setup_git_profile                        # before linking: ~/.ssh/config links on a personal profile only
-  ├─ link_managed_configs macos               # shared/lib/link.mjs macos (via mise exec node@lts)
-  ├─ ensure_1password_agent_link              # personal only: ~/.1password/agent.sock → the app's Group Container socket (Linux's path); removes initd's link if switching off personal
-  ├─ sync_ssh_keys                            # personal only (keys off the ~/.ssh/config link): tightens ~/.ssh to 0700 and copies the exe.dev and GitHub PUBLIC keys out of 1Password's SSH agent
-  ├─ ensure_mise_tools                        # mise trust + mise install
-  ├─ configure_agent_statuslines              # shared/lib/agent-statuslines.mjs (Claude Code + agy statusLine/hooks)
-  ├─ ensure_local_fonts                       # COPIES OTFs → ~/Library/Fonts (macOS won't register symlinked fonts)
-  ├─ ensure_tmux_terminfo                     # compiles Homebrew ncurses's tmux-256color into ~/.terminfo
-  ├─ ensure_fish (dscl + fisher)
-  ├─ apply_macos_defaults
-  ├─ ensure_docker_config                     # macos/docker-config.mjs
-  ├─ ensure_colima_service                    # brew services start colima
-  └─ run_update                               # bootstrap.sh --update --from-bootstrap as its own process (non-fatal)
+macos/bootstrap.sh [personal|work | --update]
+  ├─ ensure_user_context, ensure_supported_platform (arm64)
+  ├─ ensure_mise                              # mise.run into ~/.local/bin if missing
+  ├─ ensure_mise_config_link                  # ~/.config/mise → shared/configs/mise/.config/mise + mise trust --all
+  ├─ resolve_env_set                          # macos-personal | macos-work (migrates legacy local.gitconfig once; saved to miserc.local.toml)
+  └─ mise [-E <env_set>] bootstrap --upgrade --force-dotfiles --prune-dotfiles [--prompt-vars --save-env] --yes --raw
+       ├─ [bootstrap.macos]                   # headless Xcode Command Line Tools
+       ├─ [bootstrap.packages]                # Homebrew formulae + casks (config.work.toml skips 1password, google-chrome, firefox)
+       ├─ post-packages hooks                 # shared/lib/bootstrap.sh gh-auth, fonts
+       ├─ [dotfiles] & [dotfile_groups]       # CLI + desktop + Colima template + ~/.hushlogin + rendered ~/.config/git/local.gitconfig + personal groups (pruned on work)
+       ├─ post-dotfiles hooks                 # macos/hooks.sh 1password-agent, local-fonts; shared/lib/bootstrap.sh ssh-keys (personal)
+       ├─ pre-defaults hook                   # macos/hooks.sh stop-legacy-colima (hands off from legacy brew services / manual colima)
+       ├─ [bootstrap.settings.macos.keyboard] # ApplePressAndHoldEnabled, InitialKeyRepeat, KeyRepeat
+       ├─ [bootstrap.macos.launchd.agents]    # dev.mise.colima (colima start -f)
+       ├─ [bootstrap.user]                    # login_shell = /opt/homebrew/bin/fish
+       ├─ [tools]                             # mise install + mise upgrade
+       └─ post-tools hooks                    # agent-statuslines, dotnet-prune, fisher, docker-config, tmux-terminfo, prescan-claude
 
 linux/bootstrap.sh
   ├─ ensure_user_context, ensure_fedora
@@ -206,24 +205,22 @@ shared/lib/bootstrap.sh         ← logging (log_*, require_command), profile (i
 
 **`set -e` does nothing inside a function (or subshell) called before `||`, `&&`, or in an `if`.** Every step in such a function needs its own `|| return 1` or `|| exit 1`, which is why `install_tmux`, `install_hyprmoncfg` and `install_etc_file` have them, and why `run_update` starts a separate process. When these were first merged from standalone scripts, a failed checksum was installed anyway and a failed upgrade reported success. Test them through the wrapper bootstrap calls (`ensure_tmux`, not `install_tmux`): called alone, `set -e` works and hides the bug.
 
-### Managed symlinks (`links.json`)
+### Managed dotfiles (`mise dotfiles` on macOS; `links.json` on Linux/VM)
 
-The ownership list is declared as JSON in two layers, read directly by `shared/lib/link.mjs` (no Bash manifest evaluation):
+- **macOS** uses `mise`'s native `[dotfiles]` and `[dotfile_groups]` across the layered configs in `shared/configs/mise/.config/mise/` (`config.toml`, `config.desktop.toml`, `config.macos.toml`, `config.personal.toml`, `config.desktop-personal.toml`, `config.macos-personal.toml`, `config.work.toml`), selected via `[env_sets]` in `miserc.toml` (`macos-personal` / `macos-work`, persisted to the gitignored `miserc.local.toml` by `--save-env`). Personal-only links (`~/.ssh/config`, `~/.config/ghostty-dev-box.conf`, `~/.config/git/signing.gitconfig`) live in `[dotfile_groups]` so `--prune-dotfiles` removes them cleanly on `macos-work` without touching user-owned files. Fonts are deliberately NOT linked on macOS (CoreText refuses symlinked fonts; `macos/hooks.sh local-fonts` copies them), and `~/.1password/agent.sock` stays in `macos/hooks.sh 1password-agent` because it dangles until 1Password's SSH agent is enabled.
+- **Linux and VM** still read two JSON manifest layers via `shared/lib/link.mjs` until their follow-up migration to `mise bootstrap`:
+  1. `shared/links.json` defines `"cli"` (universal configs) and `"desktop"` (Ghostty, kitty, plus personal-only `~/.ssh/config` and `~/.config/ghostty-dev-box.conf`).
+  2. `<platform>/links.json` sets `"desktop": true|false` and declares platform-only `"links"` and `"retire"` entries (`linux/links.json` and `vm/links.json`).
 
-1. `shared/links.json` defines `"cli"` (universal configs on every machine: Git, fish, mise, Neovim, Starship, tmux) and `"desktop"` (Ghostty, kitty, plus personal-only `~/.ssh/config` and `~/.config/ghostty-dev-box.conf`).
-2. `<platform>/links.json` sets `"desktop": true|false` and declares platform-only `"links"`, `"retire"`, and `"retireNonPersonal"` entries:
-   - `macos/links.json`: `"desktop": true`, `~/.colima/_templates/default.yaml`, personal-only `~/.config/git/signing.gitconfig`, and `retireNonPersonal` for `~/.1password/agent.sock`. Fonts are deliberately NOT linked on macOS (CoreText refuses symlinked fonts; `ensure_local_fonts` copies them).
-   - `linux/links.json`: `"desktop": true`, hypr, hyprmoncfg, quickshell, rofi, dunst, fontconfig, gtk-3.0, gtk-4.0, `~/.config/ghostty-linux.conf`, `~/.gtkrc-2.0`, `~/.icons/default/index.theme`, `whatsapp.desktop`, the systemd user units, all 6 `~/.config/<session-script>` links, conditional `shared/fonts/berkeley-mono` (`ifExists: true`), and retires `~/.colima/_templates/default.yaml`.
-   - `vm/links.json`: `"desktop": false` (automatically retires all `"desktop"` links in `shared/links.json`) and retires `~/.colima/_templates/default.yaml`.
-
-`~/.gitconfig` points at the single `shared/configs/git/gitconfig`. That base config carries the name but **no email**, sets `user.useConfigOnly = true`, and `[include]`s `shared/configs/git/local.gitconfig`. Every machine, personal included, gets its email from that file: `shared/lib/git-profile.mjs personal` writes the personal address, `work` prompts for the work one. There is deliberately no fallback — a machine with no `local.gitconfig` refuses to commit (`useConfigOnly`) rather than committing as the wrong identity, and the interactive prompt has no default, so pressing Enter on a work machine picks nothing.
+`~/.gitconfig` points at the single `shared/configs/git/gitconfig`. That base config carries the name but **no email**, sets `user.useConfigOnly = true`, and `[include]`s both `shared/configs/git/local.gitconfig` (Linux/VM via `git-profile.mjs`) and `~/.config/git/local.gitconfig` (macOS, rendered by `mise` from `shared/configs/git/local.gitconfig.tera` using `vars.git_email`). `config.personal.toml` sets the personal address; `config.work.toml` prompts (`--prompt-vars`) with an empty default so pressing Enter leaves `local.gitconfig` empty and `useConfigOnly` refuses to commit rather than committing as the wrong identity.
 
 **Adding a managed config:**
-- Universal CLI (all platforms including VM): add to `"cli"` in `shared/links.json` and place the source under `shared/configs/<name>/`.
-- Cross-platform desktop (macOS & Linux): add to `"desktop"` in `shared/links.json` and place the source under `shared/configs/<name>/`.
-- Platform-only: add to `"links"` in `<platform>/links.json` and place the source under `<platform>/configs/<name>/`.
+- Universal CLI (all platforms including VM): add to `[dotfiles]` in `shared/configs/mise/.config/mise/config.toml` and `"cli"` in `shared/links.json`, placing the source under `shared/configs/<name>/`.
+- Cross-platform desktop (macOS & Linux): add to `config.desktop.toml` and `"desktop"` in `shared/links.json`.
+- macOS-only: add to `config.macos.toml` (or `config.macos-personal.toml`) and place the source under `macos/configs/<name>/`.
+- Linux-only: add to `"links"` in `linux/links.json` and place the source under `linux/configs/<name>/`.
 
-Then re-run `node --test tests/shared/install.test.mjs`.
+Then re-run `./test.sh`.
 
 ### Machine-local secrets
 
@@ -231,7 +228,8 @@ These paths are gitignored and never committed:
 
 | Path | Purpose |
 |---|---|
-| `shared/configs/git/local.gitconfig` | This machine's Git email (personal or work); git refuses to commit without it |
+| `shared/configs/mise/.config/mise/*.local.toml` | Machine-local mise env selection (`miserc.local.toml`, written by `--save-env`) and per-machine overrides (e.g. `config.work.local.toml`) |
+| `shared/configs/git/local.gitconfig` | Legacy/Linux/VM machine-local Git email (macOS renders `~/.config/git/local.gitconfig` from `vars.git_email` in `$MISE_STATE_DIR/vars.toml`) |
 | `shared/configs/fish/.config/fish/local.env.fish` | Machine-specific environment variables, loaded by every Fish shell before tmux auto-attach |
 | `shared/configs/fish/.config/fish/local.fish` | Interactive-only aliases and preferences |
 | `shared/fonts/` | Clone of the PRIVATE `vishnukg/fonts` repo (Berkeley Mono — paid, per-user licensed; this repo is public, so committing the OTFs would redistribute them). Synced by `shared/lib/bootstrap.sh fonts`, which warns-and-skips without `gh` auth |
@@ -265,7 +263,7 @@ Every Node script here is `.mjs` with no build step, no `package.json`, and no `
 
 **There is no `python3` anywhere in the bootstrap path, and it should stay that way.** Four steps used to shell out to embedded python heredocs — the two JSON merges (`~/.claude/settings.json`, `~/.docker/config.json`), Firefox's `profiles.ini` parse, and the `content-prefs.sqlite` zoom write — which made python an undeclared runtime dependency of a repo that otherwise needs only bash, node and mise. All four are `.mjs` now: `shared/lib/json-file.mjs` holds the merge-don't-own invariant for the JSON callers, and `linux/setup-apps.mjs` does the INI parse by hand and the sqlite write through `node:sqlite`. Anything new that needs to parse or edit structured data belongs in a tested `.mjs`, not in a heredoc.
 
-All bootstraps, updates, and `linux/setup.sh` reach Node through **`run_node` (`mise -C "$ROOT_DIR" exec node@lts -- node ...`)** in `shared/lib/bootstrap.sh`, never a bare `node` and never a bare `mise exec -- node`: once `~/.config/mise` is linked, an exec with no tool named installs *every* missing tool in the global config first, which would turn an early helper step into a silent full toolchain install. `node` comes only from mise (`node = "lts"` in the mise config; it is in neither the Brewfile nor `packages.txt`), so `mise exec node@lts` installs it on demand at any point in bootstrap.
+All bootstraps, updates, and `linux/setup.sh` reach Node through **`run_node` (`mise -C "$ROOT_DIR" exec node@lts -- node ...`)** in `shared/lib/bootstrap.sh`, never a bare `node` and never a bare `mise exec -- node`: once `~/.config/mise` is linked, an exec with no tool named installs *every* missing tool in the global config first, which would turn an early helper step into a silent full toolchain install. `node` comes only from mise (`node = "lts"` in the mise config; it is in neither `[bootstrap.packages]` nor `packages.txt`), so `mise exec node@lts` installs it on demand at any point in bootstrap.
 
 This was briefly TypeScript, run through Node 24's type stripping. It got reverted, and the reasoning is worth keeping so it isn't re-litigated: of the three bugs that actually shipped in `createStatusPublisher`, `tsc` caught exactly one (`pill` used but never imported) and any linter's `no-undef` catches that same one. The two that needed real finding — a missing `set-option` verb, and a doubled cache read whose fallback lacked the try/catch of the call above it — were invisible to it. **The test caught those, and the test is what earned its keep.** Against one linter-grade catch, TypeScript wanted a `node_modules`, a Node ≥22.18 floor, ~30 non-null assertions, and a handful of `x === undefined` guards that are dead at runtime because `Number.isFinite(undefined)` is already false. It also added a silent failure mode this repo did not have: a non-erasable construct (an `enum`, say) throws at load, `main()` swallows it, and the status line just goes blank.
 

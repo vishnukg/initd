@@ -1,0 +1,3 @@
+{% if vars.git_email != "" %}[user]
+	email = {{ vars.git_email }}
+{% endif %}

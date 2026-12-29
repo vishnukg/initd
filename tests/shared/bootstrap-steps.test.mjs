@@ -39,13 +39,31 @@ function stepsOf(t, script) {
         .filter(line => !line.startsWith('require_command'));
 }
 
-test('macOS bootstrap runs every step, in order', t => {
-    assert.deepEqual(stepsOf(t, 'macos/bootstrap.sh'), [
-        'ensure_user_context', 'ensure_supported_platform', 'ensure_xcode_clt', 'ensure_homebrew',
-        'prepare_brewfile', 'brew bundle', 'ensure_gh_auth', 'sync_fonts', 'setup_git_profile',
-        'link_managed_configs macos', 'ensure_1password_agent_link', 'sync_ssh_keys', 'ensure_mise_tools',
-        'configure_agent_statuslines', 'ensure_local_fonts', 'ensure_tmux_terminfo', 'ensure_fish',
-        'apply_macos_defaults', 'ensure_docker_config', 'ensure_colima_service', 'run_update macos',
+test('macOS bootstrap runs its wrapper steps in order', t => {
+    const home = fs.mkdtempSync(path.join(os.tmpdir(), 'initd-mac-steps-'));
+    t.after(() => fs.rmSync(home, { recursive: true, force: true }));
+    const logFile = path.join(home, 'steps.log');
+    const result = spawnSync('bash', ['-c', `
+source "$1"
+for fn in $(compgen -A function); do
+  case "$fn" in main|bootstrap_macos|log|log_*|initd_*) continue ;; esac
+  eval "$fn() { echo \\"step $fn\\\${*:+ \\$*}\\" >> \\"$STEPS_LOG\\"; }"
+done
+resolve_env_set() { echo "step resolve_env_set\${*:+ \$*}" >> "$STEPS_LOG"; echo "macos-personal"; }
+mise() { echo "step mise $*" >> "$STEPS_LOG"; }
+bootstrap_macos personal
+`, 'steps', path.join(root, 'macos/bootstrap.sh')], {
+        encoding: 'utf8', env: { PATH: '/usr/bin:/bin', HOME: home, TMPDIR: home, NO_COLOR: '1', STEPS_LOG: logFile },
+    });
+    assert.equal(result.status, 0, result.stderr);
+    const steps = fs.readFileSync(logFile, 'utf8').trim().split('\n').map(line => line.slice(5));
+    assert.deepEqual(steps, [
+        'ensure_user_context',
+        'ensure_supported_platform',
+        'ensure_mise',
+        'ensure_mise_config_link',
+        'resolve_env_set personal',
+        'mise -E macos-personal bootstrap --upgrade --force-dotfiles --prune-dotfiles --prompt-vars --yes --raw --save-env',
     ]);
 });
 
@@ -122,13 +140,18 @@ echo continued`, 'mise', path.join(root, 'shared/lib/bootstrap.sh')], { encoding
     assert.match(result.stdout, /continued/);
 });
 
-// The link tests read their expectations from links.json, so an entry dropped
-// by accident would leave them all green. Start from the files instead.
+// The link tests read their expectations from links.json and mise configs, so
+// an entry dropped by accident would leave them green. Start from the files instead.
 test('every config and session script in the repo is linked or installed by something', () => {
     // Arrange
     const read = file => fs.readFileSync(path.join(root, file), 'utf8');
-    const users = ['shared/links.json', 'macos/links.json', 'linux/links.json', 'vm/links.json', 'macos/bootstrap.sh',
-        'linux/setup.sh', 'linux/setup-apps.mjs', 'shared/lib/bootstrap.sh'].map(read).join('\n')
+    const miseDir = 'shared/configs/mise/.config/mise';
+    const miseConfigs = fs.readdirSync(path.join(root, miseDir))
+        .filter(name => name.endsWith('.toml') && !name.endsWith('.local.toml'))
+        .map(name => `${miseDir}/${name}`);
+    const users = ['shared/links.json', 'linux/links.json', 'vm/links.json', ...miseConfigs,
+        'macos/bootstrap.sh', 'macos/hooks.sh', 'linux/setup.sh', 'linux/setup-apps.mjs',
+        'shared/lib/bootstrap.sh'].map(read).join('\n')
         .replaceAll('${CONFIGS_DIR}', 'linux/configs');
     const children = dir => fs.readdirSync(path.join(root, dir)).filter(name => !name.startsWith('.'));
     const paths = [

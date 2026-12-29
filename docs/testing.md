@@ -48,8 +48,7 @@ The individual files are organized as follows:
 | `shared/agent-state.test.mjs` | Agent hook transitions, tab dots, the status line and its cross-session agent counts, the picker preview, done-until-seen, `C-a a` and the `C-a g` picker, driven through real tmux clients |
 | `shared/watcher-lifecycle.test.mjs` | Locks and real watcher takeover |
 | `linux/audio-ports.test.mjs` | Audio parsing and command-line behavior |
-| `macos/brewinstall.test.mjs` | Argument validation, Brewfile updates and failure handling |
-| `macos/bootstrap.test.mjs` | Fresh/repeat bootstrap ordering, existing apps, font migration, terminfo, Colima service ownership, gh auth, Git identity, and update orchestration |
+| `macos/bootstrap.test.mjs` | Real `mise` env sets, dotfiles/pruning, keyboard defaults, MDM cask skips, hook ordering, `macos/hooks.sh` helpers, and thin `macos/bootstrap.sh` wrapper |
 | `shared/bootstrap-steps.test.mjs` | Each platform's `main` and `linux/setup.sh` run every step in order; every config in the repo is linked or installed by something |
 | `shared/kitty-start-tmux.test.mjs` | What a kitty window opens: tmux, or fish when tmux is off or fails |
 | `shared/fonts.test.mjs` | Private font sync: clone, update, and every warn-and-continue path |

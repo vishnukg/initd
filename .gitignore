@@ -7,6 +7,10 @@ bin/
 # Machine-local git identity (email) — never commit this.
 shared/configs/git/local.gitconfig
 
+# Machine-local mise env selection (`--save-env` writes miserc.local.toml) and
+# per-machine config overrides (e.g. config.work.local.toml).
+shared/configs/mise/.config/mise/*.local.toml
+
 # Licensed fonts (Berkeley Mono). This repo is public: committing the files
 # would redistribute paid fonts. The directory is a clone of the PRIVATE repo
 # github.com/vishnukg/fonts, synced by sync_fonts in shared/lib/bootstrap.sh;

@@ -1,0 +1,82 @@
+# macOS (Apple Silicon) platform layer.
+# Add packages with `mise bootstrap packages use brew:<pkg>` (or `brew-cask:<pkg>`)
+# and check drift with `mise bootstrap packages prune --dry-run`.
+
+[bootstrap.macos]
+command_line_tools = true
+
+[bootstrap.brew]
+# Adopt existing manually-installed /Applications/*.app bundles in place without
+# reinstalling or breaking macOS Privacy & Security permissions. Work Macs still
+# keep MDM-managed apps untouched via `skip = true` in config.work.toml.
+adopt = true
+
+[bootstrap.settings.macos.keyboard]
+press_and_hold     = false
+initial_key_repeat = 15
+key_repeat         = 2
+
+[bootstrap.packages]
+# Shell, editor plumbing, version control
+"brew:fish"                     = "latest"
+"brew:git"                      = "latest"
+"brew:gh"                       = "latest"
+"brew:tig"                      = "latest"
+"brew:tmux"                     = "latest" # depends on ncurses, whose terminfo tmux-terminfo compiles
+"brew:presenterm"               = "latest"
+
+# Docker via Colima (no Docker Desktop) — see docs/colima.md
+"brew:colima"                   = "latest"
+"brew:docker"                   = "latest"
+"brew:docker-buildx"            = "latest"
+"brew:docker-compose"           = "latest"
+"brew:docker-credential-helper" = "latest"
+
+# Apps (work profile skips 1password, google-chrome, firefox via config.work.toml)
+"brew-cask:1password"           = "latest"
+"brew-cask:betterdisplay"       = "latest"
+"brew-cask:google-chrome"       = "latest"
+"brew-cask:firefox"             = "latest"
+"brew-cask:ghostty"             = "latest" # dev box terminal on personal Macs; fallback elsewhere
+"brew-cask:kitty"               = "latest" # default terminal
+"brew-cask:iterm2"              = "latest"
+
+# Fonts (Berkeley Mono is licensed and copied from shared/fonts by local-fonts)
+"brew-cask:font-fira-code"                = "latest"
+"brew-cask:font-fira-code-nerd-font"      = "latest"
+"brew-cask:font-symbols-only-nerd-font"   = "latest"
+
+[bootstrap.macos.launchd.agents.colima]
+program           = "/opt/homebrew/opt/colima/bin/colima"
+args              = ["start", "-f"]
+working_directory = "~"
+environment       = { PATH = "/opt/homebrew/bin:/opt/homebrew/sbin:/usr/bin:/bin:/usr/sbin:/sbin" }
+run_at_load       = true
+keep_alive        = true
+stdout_path       = "~/Library/Logs/colima.log"
+stderr_path       = "~/Library/Logs/colima.log"
+
+[bootstrap.user]
+login_shell = "/opt/homebrew/bin/fish"
+
+[dotfiles]
+"~/.colima/_templates/default.yaml" = { source = "{{ vars.initd_root }}/shared/configs/colima/.colima/_templates/default.yaml", mode = "symlink" }
+# Suppress the "Last login" line printed by /usr/bin/login on new terminal sessions.
+"~/.hushlogin"                      = { content = "" }
+
+[bootstrap.hooks]
+# 1password-agent runs before config.desktop-personal.toml's ssh-keys hook, and
+# cleans up initd's socket symlink when switching off the personal profile.
+post-dotfiles = [
+  '"{{ vars.initd_root }}/macos/hooks.sh" 1password-agent',
+  '"{{ vars.initd_root }}/macos/hooks.sh" local-fonts',
+]
+# Hand off cleanly from legacy `brew services start colima` or manual `colima start`.
+pre-defaults = [
+  '"{{ vars.initd_root }}/macos/hooks.sh" stop-legacy-colima',
+]
+post-tools = [
+  '"{{ vars.initd_root }}/macos/hooks.sh" docker-config',
+  '"{{ vars.initd_root }}/macos/hooks.sh" tmux-terminfo',
+  '"{{ vars.initd_root }}/macos/hooks.sh" prescan-claude',
+]

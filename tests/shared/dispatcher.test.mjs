@@ -112,6 +112,28 @@ test('--help prints the usage and runs nothing', t => {
     assert.doesNotMatch(result.stdout, /^ran /m);
 });
 
+test('bootstrap.sh forwards an optional personal|work profile to macOS and rejects it on Linux', t => {
+    // Arrange
+    const mac = fixture(t, 'Darwin');
+    const linux = fixture(t, 'Linux');
+
+    // Act
+    const macPersonal = mac('macos', 'personal');
+    const macWork = mac('mac', 'work');
+    const macBad = mac('macos', 'invalid');
+    const linuxExtra = linux('linux', 'personal');
+
+    // Assert
+    assert.equal(macPersonal.status, 0, macPersonal.stderr);
+    assert.equal(macPersonal.stdout.trim(), 'ran macos 1 personal');
+    assert.equal(macWork.status, 0, macWork.stderr);
+    assert.equal(macWork.stdout.trim(), 'ran macos 1 work');
+    assert.equal(macBad.status, 1);
+    assert.match(macBad.stderr, /Unexpected argument: invalid/);
+    assert.equal(linuxExtra.status, 1);
+    assert.match(linuxExtra.stderr, /Unexpected argument: personal/);
+});
+
 test('update.sh dispatches --update to the matching platform bootstrap and prints its own usage', t => {
     // Arrange
     const mac = fixture(t, 'Darwin');

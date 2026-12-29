@@ -63,14 +63,19 @@ Run these from `~/.config/initd` on the new machine. An agent can do all of
 them except registering the key in step 5.
 
 1. `git pull`
-2. Confirm the profile is personal:
-   `git config --file shared/configs/git/local.gitconfig user.email` must
-   print `vishnukg@gmail.com`. If not: `node shared/lib/git-profile.mjs personal`.
+2. On **macOS**, run `bash bootstrap.sh macos personal` (selects `macos-personal`
+   in `miserc.local.toml`, sets `vishnukg@gmail.com` in
+   `~/.config/git/local.gitconfig`, and links `~/.ssh/config`,
+   `~/.config/ghostty-dev-box.conf`, `~/.config/git/signing.gitconfig`, and
+   `~/.1password/agent.sock`). Any existing `~/.ssh/config` is backed up under
+   `~/.local/state/mise/dotfiles-backups/`.
+   On **Linux**, confirm `git config --file shared/configs/git/local.gitconfig user.email`
+   prints `vishnukg@gmail.com` (else `node shared/lib/git-profile.mjs personal`)
+   and run `node shared/lib/link.mjs linux` (backups go to `~/.config/initd-backups/`).
 3. Nothing to do for Colima: the linked SSH config already carries its
    `Include ~/.colima/ssh_config`, so Colima finds it and never writes there.
-4. Link the configs with `node shared/lib/link.mjs macos` (or `linux`). Any existing
-   `~/.ssh/config` is moved to `~/.config/initd-backups/`. Check it for hosts
-   still in use and add them to `shared/configs/ssh/.ssh/config`.
+4. Check any backed-up `~/.ssh/config` for hosts still in use and add them to
+   `shared/configs/ssh/.ssh/config`.
 5. Sign in to 1Password and turn on **Settings → Developer → Use the SSH
    agent**. Both keys are already registered (exe.dev, and GitHub for
    authentication and signing) and sync down with the vault, so there is

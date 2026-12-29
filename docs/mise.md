@@ -144,13 +144,20 @@ The hybrid costs and gains:
 
 ## Configuration
 
-`shared/configs/mise/.config/mise/config.toml` is divided into three sections:
+`shared/configs/mise/.config/mise/` holds both the global runtime/tool inventory
+and the layered `mise bootstrap` / `mise dotfiles` configuration (currently used
+by macOS, with Linux and VM following next):
 
-| Section | What it contains |
+| File | What it contains |
 |---|---|
-| `[settings]` | Global mise settings, including `github.credential_command = "gh auth token --hostname github.com"` and the eight-hour minimum release age |
-| `[tools]` runtimes | `node`, `python`, `go`, `dotnet`, `terraform`, `uv`, `yarn` — language runtimes with pinned versions |
-| `[tools]` LSPs + CLI tools | Everything nvim's LSP, conform.nvim, and nvim-lint configs expect to find on PATH |
+| `miserc.toml` | `auto_env = false` and `[env_sets]` (`macos-personal`, `macos-work`); `--save-env` writes the chosen set into the gitignored `miserc.local.toml` |
+| `config.toml` | `[settings]`, `[env]`, `[vars]` (`initd_root`, `git_email`), `[tools]` (runtimes, LSPs, CLI tools, linters/formatters), universal CLI `[dotfiles]`, and shared `[bootstrap.hooks]` |
+| `config.desktop.toml` | Cross-platform desktop `[dotfiles]` (Ghostty, kitty) and the private font sync hook |
+| `config.personal.toml` | Personal `vars.git_email` |
+| `config.desktop-personal.toml` | Personal `[dotfile_groups.personal]` (`~/.ssh/config`, `~/.config/ghostty-dev-box.conf`) and `ssh-keys` hook |
+| `config.work.toml` | Prompted `vars.git_email` (empty default) and `skip = true` overrides for MDM-managed macOS apps (`1password`, `google-chrome`, `firefox`) |
+| `config.macos.toml` | Xcode CLT, keyboard defaults, Homebrew formulae/casks, Colima LaunchAgent (`dev.mise.colima`), Fish login shell, macOS dotfiles, and `macos/hooks.sh` hooks |
+| `config.macos-personal.toml` | Personal macOS 1Password commit-signing dotfile group (`~/.config/git/signing.gitconfig`) |
 
 Claude Code is installed as `claude-code` from the mise registry
 (`aqua:anthropics/claude-code`), which downloads the platform-native binary
@@ -170,14 +177,20 @@ Version strings follow mise's resolution rules:
 ## Common commands
 
 ```sh
-mise ls                  # list all installed tools and their active version
-mise ls --missing        # list tools in config that are not yet installed
-mise install             # install everything in config.toml
-mise install node        # install just node
-mise upgrade             # upgrade all "latest" tools to their current latest
-mise upgrade node        # upgrade just node
-mise which node          # print the real binary path behind the shim
-mise exec -- node -e ""  # run a command in the mise environment explicitly
+mise ls                                      # list all installed tools and their active version
+mise ls --missing                            # list tools in config that are not yet installed
+mise install                                 # install everything in config.toml
+mise install node                            # install just node
+mise upgrade                                 # upgrade all "latest" tools to their current latest
+mise upgrade node                            # upgrade just node
+mise which node                              # print the real binary path behind the shim
+mise exec -- node -e ""                      # run a command in the mise environment explicitly
+mise bootstrap plan                          # preview system package and hook changes
+mise bootstrap --dry-run                     # preview full bootstrap run
+mise dot apply --prune                       # re-apply dotfiles and prune deselected groups
+mise bootstrap packages use brew:<pkg>       # add a Homebrew formula and install it
+mise bootstrap packages prune --dry-run      # check for Homebrew formulae outside the config
+mise vars git_email=<email>                  # save machine-local work Git email
 ```
 
 ## Adding a new tool
