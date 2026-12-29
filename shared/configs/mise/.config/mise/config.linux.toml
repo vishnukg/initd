@@ -251,32 +251,32 @@ login_shell = "/usr/bin/fish"
 
 # ── Linux desktop dotfiles & session scripts ───────────────────────────
 [dotfiles]
-"~/.config/hypr"                                              = { source = "{{ vars.initd_root }}/linux/configs/hypr", mode = "symlink" }
-"~/.config/hyprmoncfg"                                        = { source = "{{ vars.initd_root }}/linux/configs/hyprmoncfg", mode = "symlink" }
-"~/.config/quickshell"                                        = { source = "{{ vars.initd_root }}/linux/configs/quickshell", mode = "symlink" }
-"~/.config/rofi"                                              = { source = "{{ vars.initd_root }}/linux/configs/rofi", mode = "symlink" }
-"~/.config/dunst"                                             = { source = "{{ vars.initd_root }}/linux/configs/dunst", mode = "symlink" }
-"~/.config/fontconfig"                                        = { source = "{{ vars.initd_root }}/linux/configs/fontconfig", mode = "symlink" }
-"~/.config/gtk-3.0"                                           = { source = "{{ vars.initd_root }}/linux/configs/gtk-3.0", mode = "symlink" }
-"~/.config/gtk-4.0"                                           = { source = "{{ vars.initd_root }}/linux/configs/gtk-4.0", mode = "symlink" }
-"~/.config/ghostty-linux.conf"                                = { source = "{{ vars.initd_root }}/linux/configs/ghostty/linux.conf", mode = "symlink" }
-"~/.gtkrc-2.0"                                                = { source = "{{ vars.initd_root }}/linux/configs/gtkrc-2.0", mode = "symlink" }
-"~/.icons/default/index.theme"                                = { source = "{{ vars.initd_root }}/linux/configs/icons-default/index.theme", mode = "symlink" }
-"~/.local/share/applications/whatsapp.desktop"                = { source = "{{ vars.initd_root }}/linux/configs/applications/whatsapp.desktop", mode = "symlink" }
-"~/.config/systemd/user/initd-hyprland-session.service"       = { source = "{{ vars.initd_root }}/linux/configs/systemd/user/initd-hyprland-session.service", mode = "symlink" }
-"~/.config/systemd/user/hyprmoncfgd.service.d"                = { source = "{{ vars.initd_root }}/linux/configs/systemd/user/hyprmoncfgd.service.d", mode = "symlink" }
-"~/.config/systemd/user/night-light.service"                  = { source = "{{ vars.initd_root }}/linux/configs/systemd/user/night-light.service", mode = "symlink" }
-"~/.config/systemd/user/night-light-schedule.service"         = { source = "{{ vars.initd_root }}/linux/configs/systemd/user/night-light-schedule.service", mode = "symlink" }
-"~/.config/systemd/user/night-light-schedule.timer"           = { source = "{{ vars.initd_root }}/linux/configs/systemd/user/night-light-schedule.timer", mode = "symlink" }
-"~/.config/systemd/user/initd-quickshell.service"             = { source = "{{ vars.initd_root }}/linux/configs/systemd/user/initd-quickshell.service", mode = "symlink" }
-"~/.config/systemd/user/initd-wallpaper-rotate.service"       = { source = "{{ vars.initd_root }}/linux/configs/systemd/user/initd-wallpaper-rotate.service", mode = "symlink" }
-"~/.config/systemd/user/initd-wallpaper-rotate.timer"         = { source = "{{ vars.initd_root }}/linux/configs/systemd/user/initd-wallpaper-rotate.timer", mode = "symlink" }
-"~/.config/night-light-toggle.mjs"                            = { source = "{{ vars.initd_root }}/linux/scripts/night-light-toggle.mjs", mode = "symlink" }
-"~/.config/audio-ports.mjs"                                   = { source = "{{ vars.initd_root }}/linux/scripts/audio-ports.mjs", mode = "symlink" }
-"~/.config/screenshot.mjs"                                    = { source = "{{ vars.initd_root }}/linux/scripts/screenshot.mjs", mode = "symlink" }
-"~/.config/wallpaper.mjs"                                     = { source = "{{ vars.initd_root }}/linux/scripts/wallpaper.mjs", mode = "symlink" }
-"~/.config/idle.sh"                                           = { source = "{{ vars.initd_root }}/linux/scripts/idle.sh", mode = "symlink" }
-"~/.config/brightness.sh"                                     = { source = "{{ vars.initd_root }}/linux/scripts/brightness.sh", mode = "symlink" }
+"~/.config/hypr"                                              = "{{ vars.initd_root }}/linux/configs/hypr"
+"~/.config/hyprmoncfg"                                        = "{{ vars.initd_root }}/linux/configs/hyprmoncfg"
+"~/.config/quickshell"                                        = "{{ vars.initd_root }}/linux/configs/quickshell"
+"~/.config/rofi"                                              = "{{ vars.initd_root }}/linux/configs/rofi"
+"~/.config/dunst"                                             = "{{ vars.initd_root }}/linux/configs/dunst"
+"~/.config/fontconfig"                                        = "{{ vars.initd_root }}/linux/configs/fontconfig"
+"~/.config/gtk-3.0"                                           = "{{ vars.initd_root }}/linux/configs/gtk-3.0"
+"~/.config/gtk-4.0"                                           = "{{ vars.initd_root }}/linux/configs/gtk-4.0"
+"~/.config/ghostty-linux.conf"                                = "{{ vars.initd_root }}/linux/configs/ghostty/linux.conf"
+"~/.gtkrc-2.0"                                                = "{{ vars.initd_root }}/linux/configs/gtkrc-2.0"
+"~/.icons/default/index.theme"                                = "{{ vars.initd_root }}/linux/configs/icons-default/index.theme"
+"~/.local/share/applications/whatsapp.desktop"                = "{{ vars.initd_root }}/linux/configs/applications/whatsapp.desktop"
+"~/.config/systemd/user/initd-hyprland-session.service"       = "{{ vars.initd_root }}/linux/configs/systemd/user/initd-hyprland-session.service"
+"~/.config/systemd/user/hyprmoncfgd.service.d"                = "{{ vars.initd_root }}/linux/configs/systemd/user/hyprmoncfgd.service.d"
+"~/.config/systemd/user/night-light.service"                  = "{{ vars.initd_root }}/linux/configs/systemd/user/night-light.service"
+"~/.config/systemd/user/night-light-schedule.service"         = "{{ vars.initd_root }}/linux/configs/systemd/user/night-light-schedule.service"
+"~/.config/systemd/user/night-light-schedule.timer"           = "{{ vars.initd_root }}/linux/configs/systemd/user/night-light-schedule.timer"
+"~/.config/systemd/user/initd-quickshell.service"             = "{{ vars.initd_root }}/linux/configs/systemd/user/initd-quickshell.service"
+"~/.config/systemd/user/initd-wallpaper-rotate.service"       = "{{ vars.initd_root }}/linux/configs/systemd/user/initd-wallpaper-rotate.service"
+"~/.config/systemd/user/initd-wallpaper-rotate.timer"         = "{{ vars.initd_root }}/linux/configs/systemd/user/initd-wallpaper-rotate.timer"
+"~/.config/night-light-toggle.mjs"                            = "{{ vars.initd_root }}/linux/scripts/night-light-toggle.mjs"
+"~/.config/audio-ports.mjs"                                   = "{{ vars.initd_root }}/linux/scripts/audio-ports.mjs"
+"~/.config/screenshot.mjs"                                    = "{{ vars.initd_root }}/linux/scripts/screenshot.mjs"
+"~/.config/wallpaper.mjs"                                     = "{{ vars.initd_root }}/linux/scripts/wallpaper.mjs"
+"~/.config/idle.sh"                                           = "{{ vars.initd_root }}/linux/scripts/idle.sh"
+"~/.config/brightness.sh"                                     = "{{ vars.initd_root }}/linux/scripts/brightness.sh"
 
 [bootstrap.hooks]
 pre-packages = [

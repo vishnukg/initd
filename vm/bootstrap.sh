@@ -16,19 +16,6 @@ INITD_DEFAULT_ENV_SET="vm-personal"
 # shellcheck disable=SC1091
 source "${SHARED_DIR}/lib/bootstrap.sh"
 
-usage() {
-  cat <<EOF
-Usage: ${0##*/}
-       ${0##*/} --update
-
-Bootstrap or update a headless Ubuntu VM via mise bootstrap.
-
-Options:
-  --update    Update apt packages, tmux, mise tools, dotfiles, and hooks.
-  -h, --help  Show this help.
-EOF
-}
-
 ensure_supported_platform() {
   local id=""
   # shellcheck disable=SC1091

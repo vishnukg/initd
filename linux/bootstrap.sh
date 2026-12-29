@@ -16,19 +16,6 @@ INITD_DEFAULT_ENV_SET="linux-personal"
 # shellcheck disable=SC1091
 source "${SHARED_DIR}/lib/bootstrap.sh"
 
-usage() {
-  cat <<EOF
-Usage: ${0##*/}
-       ${0##*/} --update
-
-Bootstrap or update Fedora Workstation (Hyprland) via mise bootstrap.
-
-Options:
-  --update    Update dnf packages, firmware, hyprmoncfg, mise tools, dotfiles, and hooks.
-  -h, --help  Show this help.
-EOF
-}
-
 ensure_supported_platform() {
   if [[ ! -f /etc/fedora-release ]]; then
     log_error "linux/bootstrap.sh only supports Fedora."

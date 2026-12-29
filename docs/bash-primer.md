@@ -12,8 +12,8 @@ developer can follow like a checklist.
 
 | File | Purpose |
 |---|---|
-| `bootstrap.sh` | Dispatcher: execs `<platform>/bootstrap.sh` for `macos`, `linux` or `vm`, or detects the OS from `uname -s` when none is named. |
-| `update.sh` | Updater dispatcher: delegates to `bootstrap.sh --update [macos\|linux\|vm]`. |
+| `bootstrap.sh` | Dispatcher: execs `<platform>/bootstrap.sh` for the platform it detects (macOS, Fedora, Ubuntu) or the one named. |
+| `update.sh` | Updater: `bootstrap.sh --update`. |
 | `test.sh` | Runs platform + shared tests (or `test.sh all`). |
 | `shared/lib/bootstrap.sh` | Logging, unified `mise bootstrap` / `--update` runner, and shared hooks (`gh-auth`, `fonts`, `ssh-keys`, `agent-statuslines`, `dotnet-prune`, `fisher`). |
 | `macos/bootstrap.sh` | Thin macOS wrapper: Apple Silicon guard, `/opt/homebrew/bin` PATH prep, and post-update package prune check. |

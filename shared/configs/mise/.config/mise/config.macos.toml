@@ -60,7 +60,7 @@ stderr_path       = "~/Library/Logs/colima.log"
 login_shell = "/opt/homebrew/bin/fish"
 
 [dotfiles]
-"~/.colima/_templates/default.yaml" = { source = "{{ vars.initd_root }}/shared/configs/colima/.colima/_templates/default.yaml", mode = "symlink" }
+"~/.colima/_templates/default.yaml" = "{{ vars.initd_root }}/shared/configs/colima/.colima/_templates/default.yaml"
 # Suppress the "Last login" line printed by /usr/bin/login on new terminal sessions.
 "~/.hushlogin"                      = { content = "" }
 

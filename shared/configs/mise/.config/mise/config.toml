@@ -106,12 +106,12 @@ yarn      = ["latest", "1.22.22"]
 
 # ── Universal CLI dotfiles (all platforms) ─────────────────────────────
 [dotfiles]
-"~/.gitconfig"                   = { source = "{{ vars.initd_root }}/shared/configs/git/gitconfig", mode = "symlink" }
+"~/.gitconfig"                   = "{{ vars.initd_root }}/shared/configs/git/gitconfig"
 "~/.config/git/local.gitconfig"  = { source = "{{ vars.initd_root }}/shared/configs/git/local.gitconfig.tera", mode = "template", permissions = "0600" }
-"~/.config/fish"                 = { source = "{{ vars.initd_root }}/shared/configs/fish/.config/fish", mode = "symlink" }
-"~/.config/nvim"                 = { source = "{{ vars.initd_root }}/shared/configs/nvim/.config/nvim", mode = "symlink" }
-"~/.config/starship.toml"        = { source = "{{ vars.initd_root }}/shared/configs/starship/.config/starship.toml", mode = "symlink" }
-"~/.config/tmux"                 = { source = "{{ vars.initd_root }}/shared/configs/tmux/.config/tmux", mode = "symlink" }
+"~/.config/fish"                 = "{{ vars.initd_root }}/shared/configs/fish/.config/fish"
+"~/.config/nvim"                 = "{{ vars.initd_root }}/shared/configs/nvim/.config/nvim"
+"~/.config/starship.toml"        = "{{ vars.initd_root }}/shared/configs/starship/.config/starship.toml"
+"~/.config/tmux"                 = "{{ vars.initd_root }}/shared/configs/tmux/.config/tmux"
 
 # ── Shared bootstrap hooks ─────────────────────────────────────────────
 # Runs across all platforms using mise bootstrap; platform/profile files append

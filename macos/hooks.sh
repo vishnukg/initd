@@ -14,10 +14,15 @@ SHARED_DIR="${SHARED_DIR:-${ROOT_DIR}/shared}"
 # shellcheck disable=SC1091
 source "${SHARED_DIR}/lib/bootstrap.sh"
 
-prepend_macos_paths() {
+# Also run by macos/bootstrap.sh, before anything is installed.
+prepare_platform_env() {
+  # Add /opt/homebrew/bin unconditionally: on a brand-new Mac it doesn't exist
+  # until `mise bootstrap` creates it in the packages step, and downstream hooks
+  # (gh-auth, fonts, fisher, docker-config) inherit PATH from here.
   if [[ ":${PATH}:" != *":/opt/homebrew/bin:"* ]]; then
     export PATH="/opt/homebrew/bin:/opt/homebrew/sbin:${PATH}"
   fi
+  # Keep ~/.local/bin ahead of /opt/homebrew/bin so mise.run's binary stays first.
   prepend_local_bin
 }
 
@@ -144,7 +149,7 @@ prescan_claude() {
 }
 
 if [[ "${BASH_SOURCE[0]}" == "$0" ]]; then
-  prepend_macos_paths
+  prepare_platform_env
   case "${1:-}" in
     1password-agent) ensure_1password_agent_link ;;
     local-fonts) ensure_local_fonts ;;

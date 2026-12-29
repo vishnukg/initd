@@ -36,7 +36,7 @@ personal laptops. Work machines are deliberately left out.
   and `~/.config/ghostty-dev-box.conf` (from `shared/configs/ghostty/dev-box.conf`).
   A work machine gets neither; its `~/.ssh/config` stays its own, and its
   Ghostty skips the missing include and stays a local terminal. Switching a
-  Mac from `personal` to `work` via `bash bootstrap.sh macos work`
+  Mac from `personal` to `work` via `bash bootstrap.sh work`
   (or `mise -E macos-work dot apply --prune`) removes initd-owned personal
   links without touching user files.
 - **Ghostty is the dev box terminal, kitty stays local.** On personal machines
@@ -63,7 +63,7 @@ Run these from `~/.config/initd` on the new machine. An agent can do all of
 them except registering the key in step 5.
 
 1. `git pull`
-2. Run `bash bootstrap.sh macos personal` (or `bash bootstrap.sh linux`
+2. Run `bash bootstrap.sh personal` (or `bash bootstrap.sh`
    on Fedora). That saves `<platform>-personal` in `miserc.local.toml`, renders
    `vishnukg@gmail.com` into `~/.config/git/local.gitconfig`, and links
    `~/.ssh/config`, `~/.config/ghostty-dev-box.conf`, plus on macOS
@@ -98,7 +98,7 @@ them except registering the key in step 5.
 ```bash
 ssh exe.dev "new --name=videv --disk=100GB --no-email"  # names: 5+ chars, globally unique
 ssh dev 'git clone https://github.com/vishnukg/initd ~/.config/initd'
-ssh -t dev 'bash ~/.config/initd/bootstrap.sh vm'     # interactive: gh login, git email, GitHub key
+ssh -t dev 'bash ~/.config/initd/bootstrap.sh'        # interactive: gh login, git email, GitHub key
 ssh exe.dev restart videv                             # guestd picks up the chsh to fish only on restart
 ```
 
@@ -112,13 +112,13 @@ github.com/settings/keys. The new run registers its own.
 
 ## Day to day
 
-- Update the VM: `ssh -t dev 'bash ~/.config/initd/update.sh vm'`. Security fixes
+- Update the VM: `ssh -t dev 'bash ~/.config/initd/update.sh'`. Security fixes
   also install on their own daily (unattended-upgrades, security pockets only,
   turned back on by bootstrap after exe.dev's image masks it); everything else
   waits for this.
 - tmux on the VM is the tmux project's own release build in `~/.local/bin`,
   installed by `vm/hooks.sh tmux` during `vm/bootstrap.sh` and kept current by
-  `update.sh vm`; Ubuntu's 3.4 stays installed as the fallback. A new version only takes over when the
+  `update.sh`; Ubuntu's 3.4 stays installed as the fallback. A new version only takes over when the
   server restarts: `ssh dev tmux kill-server` ends every session on the box,
   and the Ghostty window closes; open a new one.
 - exe.dev commands: `ssh exe.dev help`, `ssh exe.dev ls`, `ssh exe.dev rm <vm>`.

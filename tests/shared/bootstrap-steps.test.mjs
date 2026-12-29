@@ -73,6 +73,79 @@ for (const [platform, hasPrepare, hasPre] of [['macos', true, false], ['linux', 
     });
 }
 
+// The runners are stubbed, so a parser bug cannot start a real bootstrap here.
+function parse(platform, ...args) {
+    return spawnSync('bash', ['-c', `source "$1"; shift
+run_mise_bootstrap() { echo "bootstrap $*"; }
+run_mise_update() { echo "update $*"; }
+dispatch_mise_bootstrap_cli "$@"`, 'parse', path.join(root, `${platform}/bootstrap.sh`), platform, ...args], {
+        encoding: 'utf8', env: { PATH: '/usr/bin:/bin', HOME: os.tmpdir(), NO_COLOR: '1' },
+    });
+}
+
+for (const [platform, args, expected] of [
+    ['macos', [], 'bootstrap macos'],
+    ['macos', ['personal'], 'bootstrap macos personal'],
+    ['macos', ['work'], 'bootstrap macos work'],
+    ['macos', ['--update'], 'update macos'],
+    ['linux', [], 'bootstrap linux'],
+    ['vm', ['--update'], 'update vm'],
+]) {
+    test(`${platform}/bootstrap.sh ${args.join(' ')} runs "${expected}"`, () => {
+        // Act
+        const result = parse(platform, ...args);
+
+        // Assert
+        assert.equal(result.status, 0, result.stderr);
+        assert.equal(result.stdout.trim(), expected);
+    });
+}
+
+for (const [platform, args, named] of [
+    ['macos', ['windows'], 'windows'],
+    ['macos', ['personal', 'extra'], 'personal extra'],
+    ['macos', ['--update', 'work'], 'work'],
+    ['linux', ['personal'], 'personal'],
+    ['vm', ['work'], 'work'],
+    ['vm', [''], ''],
+]) {
+    test(`${platform}/bootstrap.sh refuses "${args.join(' ')}" and runs nothing`, () => {
+        // Act
+        const result = parse(platform, ...args);
+
+        // Assert
+        assert.equal(result.status, 1);
+        assert.equal(result.stdout, '');
+        assert.match(result.stderr, new RegExp(`Unknown argument: ${named}\n`));
+        assert.match(result.stderr, /Usage: bootstrap\.sh/);
+    });
+}
+
+test('--help prints one usage for bootstrap.sh and update.sh, offering a profile only to bootstrap.sh', () => {
+    // Act
+    const [bootstrap, update] = [parse('macos', '--help'), parse('vm', '--update', '-h')];
+
+    // Assert
+    assert.equal(bootstrap.status, 0);
+    assert.match(bootstrap.stdout, /^Usage: bootstrap\.sh \[macos\|linux\|vm\] \[personal\|work\]$/m);
+    assert.match(bootstrap.stdout, /^ +update\.sh \[macos\|linux\|vm\]$/m);
+    assert.equal(update.stdout, bootstrap.stdout);
+});
+
+// Naming a platform skips detection, so each wrapper's own guard is what stops
+// the wrong bootstrap from installing anything.
+for (const platform of process.platform === 'darwin' ? ['linux', 'vm'] : ['macos']) {
+    test(`the ${platform} bootstrap refuses this ${process.platform} host`, () => {
+        // Act
+        const result = spawnSync('bash', ['-c', 'source "$1"\nensure_supported_platform\necho continued', 'guard', path.join(root, `${platform}/bootstrap.sh`)], { encoding: 'utf8' });
+
+        // Assert
+        assert.equal(result.status, 1);
+        assert.equal(result.stdout, '');
+        assert.match(result.stderr, /only supports|requires Apple Silicon/);
+    });
+}
+
 test('ensure_mise_local upgrades an older mise that lacks mise bootstrap subcommands', t => {
     // Arrange
     const home = fs.mkdtempSync(path.join(os.tmpdir(), 'initd-old-mise-'));

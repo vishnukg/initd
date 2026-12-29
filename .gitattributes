@@ -1,21 +1,8 @@
-# Force LF for files that must be Unix line-ended regardless of where they were
-# edited. Anything bash parses (or that lives on /etc/) breaks if it lands with
-# CRLF. Both macOS and Linux are LF-native, so this matters only when a
-# committer edits from Windows or via a tool that defaults to CRLF.
+# LF everywhere, whatever a committer's machine or editor defaults to: anything
+# bash parses, or that lives in /etc, breaks with CRLF.
+*           text=auto eol=lf
 
-*.sh        text eol=lf
-*.mjs       text eol=lf
-*.fish      text eol=lf
-*.conf      text eol=lf
-*.ini       text eol=lf
-*.rasi      text eol=lf
-*.gitconfig text eol=lf
-*.toml      text eol=lf
-*.lua       text eol=lf
-*.qml       text eol=lf
-*.md        text eol=lf
-
-# Fonts and binaries — leave alone.
+# Fonts and images: leave alone.
 *.ttf       binary
 *.otf       binary
 *.png       binary

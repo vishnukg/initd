@@ -13,8 +13,8 @@ Runtime code lives in four directories: `shared/`, `macos/`, `linux/`, and `vm/`
 
 ```text
 initd/
-├── bootstrap.sh                 # dispatcher: bootstrap.sh [macos|linux|vm]; detects the OS when none is named
-├── update.sh                    # updater: update.sh [macos|linux|vm] -> bootstrap.sh --update
+├── bootstrap.sh                 # dispatcher: detects the platform, or takes its name [macos|linux|vm]
+├── update.sh                    # updater: bootstrap.sh --update
 ├── test.sh                      # runs platform + shared tests (or `test.sh all`)
 ├── tests/                       # behavior tests and isolated integration tests
 ├── docs/                        # configuration guides and testing conventions
@@ -45,13 +45,13 @@ initd/
 
 ```bash
 git clone https://github.com/vishnukg/initd ~/.config/initd
-bash ~/.config/initd/bootstrap.sh macos [personal|work]   # or: linux, vm
+bash ~/.config/initd/bootstrap.sh
 ```
 
-The dispatcher runs `<platform>/bootstrap.sh` for the platform you name, and refuses a
-platform that doesn't match the OS (`macos` on Linux, say) before installing anything.
-With no platform it picks `macos` on macOS and `linux` on Linux, so a headless VM
-must always be named. Every platform wrapper installs `mise` via `mise.run` if
+The dispatcher detects the platform: macOS runs `macos`, Fedora runs `linux` and Ubuntu
+runs `vm`. You can name it instead (`bootstrap.sh vm`); a platform that doesn't match the
+machine is refused before anything is installed. On macOS, add `personal` or `work` to pick
+or switch the profile. Every platform wrapper installs `mise` via `mise.run` if
 missing, links `~/.config/mise`, selects its env set (`macos-personal`/`macos-work`
 on macOS; `linux-personal` on Fedora; `vm-personal` on Ubuntu VM — saved in
 gitignored `miserc.local.toml`), and hands off to `mise bootstrap`, which:
@@ -66,25 +66,18 @@ gitignored `miserc.local.toml`), and hands off to `mise bootstrap`, which:
 Re-running is safe and idempotent.
 
 The macOS bootstrap targets **Apple Silicon**, with Homebrew at `/opt/homebrew`.
-On a headless Ubuntu VM (e.g. an exe.dev box), name `vm` — with no platform, every
-Linux host gets the Fedora desktop bootstrap:
-
-```bash
-git clone https://github.com/vishnukg/initd ~/.config/initd
-bash ~/.config/initd/bootstrap.sh vm
-```
 
 ## Common tasks
 
 | Action | Command |
 |---|---|
-| Full bootstrap | `bash bootstrap.sh macos [personal\|work]` / `linux` / `vm` |
+| Full bootstrap | `bash bootstrap.sh` |
 | Re-apply dotfiles | `mise dot apply --prune` |
 | Preview bootstrap changes | `mise bootstrap plan` / `mise bootstrap --dry-run` |
-| Switch macOS profile | `bash bootstrap.sh macos personal` / `work` |
+| Switch macOS profile | `bash bootstrap.sh personal` / `work` |
 | Set work Mac Git email | `mise vars git_email=<email> && mise dot apply` |
 | Add a macOS brew formula/cask | `mise bootstrap packages use brew:<name>` / `brew-cask:<name>` |
-| Update machine & tools | `sup` (Fish) or `bash update.sh [macos\|linux\|vm]` |
+| Update machine & tools | `sup` (Fish) or `bash update.sh` |
 | Run platform + shared tests | `./test.sh [macos\|linux\|vm]` |
 | Run the full regression suite | `./test.sh all` |
 
@@ -253,11 +246,12 @@ Then re-run `./test.sh`.
 
 - `docs/bash-primer.md` — repo-specific Bash patterns
 - `docs/javascript.md` — JavaScript helpers, tmux update flow, and efficiency boundaries
-- `docs/config-review.md` — dated validation results and remaining platform checks
+- `docs/machine-checkup.md` — one-time check for leftovers from the old setup, per machine
 - `docs/fish.md` — fish/bash/zsh syntax comparison
 - `docs/nvim.md` — Neovim setup with Lazy.nvim
 - `docs/mise.md` — mise tool management
 - `docs/colima.md` — Colima (Docker without Docker Desktop) setup and daily use
+- `docs/linux-desktop.md` — the Linux desktop, component by component
 - `docs/hyprland.md` — the Hyprland config: autostart, Alt+Tab, what it avoids drawing
 - `docs/linux-monitors.md` — monitor hotplug/lid switching, per-monitor scale and overrides
 - `docs/git-branching-conflicts.md` — Git branching and conflict resolution

@@ -7,44 +7,18 @@ set -euo pipefail
 # macOS hooks live in macos/hooks.sh.
 
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-SHARED_DIR="${ROOT_DIR}/shared"
 
 export BACKUP_ROOT="${BACKUP_ROOT:-${HOME}/.config/initd-backups/$(date +%Y%m%d%H%M%S).$$}"
 
+# Brings in shared/lib/bootstrap.sh and prepare_platform_env.
 # shellcheck disable=SC1091
-source "${SHARED_DIR}/lib/bootstrap.sh"
-
-usage() {
-  cat <<EOF
-Usage: ${0##*/} [personal|work]
-       ${0##*/} --update
-
-Bootstrap or update macOS (Apple Silicon) via mise bootstrap.
-
-Options:
-  personal    Bootstrap or switch this Mac to the macos-personal env set.
-  work        Bootstrap or switch this Mac to the macos-work env set.
-  --update    Update packages, mise tools, dotfiles, and hooks.
-  -h, --help  Show this help.
-EOF
-}
+source "${ROOT_DIR}/macos/hooks.sh"
 
 ensure_supported_platform() {
   if [[ "$(uname -s)" != Darwin || "$(uname -m)" != arm64 ]]; then
     log_error "macOS bootstrap requires Apple Silicon in a native arm64 shell (Homebrew prefix /opt/homebrew)."
     exit 1
   fi
-}
-
-prepare_platform_env() {
-  # Add /opt/homebrew/bin unconditionally: on a brand-new Mac it doesn't exist
-  # until `mise bootstrap` creates it in the packages step, and downstream hooks
-  # (gh-auth, fonts, fisher, docker-config) inherit PATH from here.
-  if [[ ":${PATH}:" != *":/opt/homebrew/bin:"* ]]; then
-    export PATH="/opt/homebrew/bin:/opt/homebrew/sbin:${PATH}"
-  fi
-  # Keep ~/.local/bin ahead of /opt/homebrew/bin so mise.run's binary stays first.
-  prepend_local_bin
 }
 
 post_update_platform() {

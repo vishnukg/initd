@@ -120,47 +120,27 @@ has_saved_env() {
 # miserc.local.toml should be reused. Platforms that set INITD_DEFAULT_ENV_SET
 # have a single env set and never prompt for personal/work.
 resolve_env_set() {
-  local platform="$1"
-  local requested="${2:-}"
+  local platform="$1" profile="${2:-}"
 
-  if [[ -n "${INITD_DEFAULT_ENV_SET:-}" ]]; then
-    if [[ -n "${requested}" ]]; then
-      log_error "Profile selection is not supported for ${platform}."
-      return 1
-    fi
+  if [[ -z "${profile}" ]]; then
     if has_saved_env; then
       return 0
     fi
-    printf '%s\n' "${INITD_DEFAULT_ENV_SET}"
-    return 0
-  fi
-
-  case "${requested}" in
-    personal) printf '%s-personal\n' "${platform}"; return 0 ;;
-    work)     printf '%s-work\n' "${platform}"; return 0 ;;
-    "") ;;
-    *)
-      log_error "Unknown profile: ${requested} (expected personal or work)."
+    if [[ -n "${INITD_DEFAULT_ENV_SET:-}" ]]; then
+      printf '%s\n' "${INITD_DEFAULT_ENV_SET}"
+      return 0
+    fi
+    if ! is_interactive; then
+      log_error "No saved mise env set and bootstrap is not interactive."
+      log_error "Re-run with: bash bootstrap.sh ${platform} personal   (or: work)"
       return 1
-      ;;
-  esac
-
-  if has_saved_env; then
-    return 0
+    fi
+    printf ':: Machine type [personal/work]: ' >&2
+    IFS= read -r profile || profile=""
   fi
 
-  if ! is_interactive; then
-    log_error "No saved mise env set and bootstrap is not interactive."
-    log_info "Re-run with: bash bootstrap.sh ${platform} personal   (or: work)"
-    return 1
-  fi
-
-  local answer=""
-  printf ':: Machine type [personal/work]: ' >&2
-  IFS= read -r answer || answer=""
-  case "${answer}" in
-    personal) printf '%s-personal\n' "${platform}" ;;
-    work)     printf '%s-work\n' "${platform}" ;;
+  case "${profile}" in
+    personal|work) printf '%s-%s\n' "${platform}" "${profile}" ;;
     *)
       log_error "Expected 'personal' or 'work' (no default so a work machine never picks personal)."
       return 1
@@ -233,47 +213,48 @@ run_mise_update() {
   log_success "Machine update complete."
 }
 
+usage() {
+  cat <<EOF
+Usage: bootstrap.sh [macos|linux|vm] [personal|work]
+       update.sh [macos|linux|vm]
+
+Sets up or updates this machine with mise bootstrap: macos is Apple Silicon,
+linux a Fedora desktop, vm a headless Ubuntu box. Detected when not named.
+
+  personal|work   macOS only: the profile to set up or switch to
+  -h, --help      show this help
+EOF
+}
+
+# The one argument parser behind bootstrap.sh and update.sh:
+# <platform> [--update] [personal|work | -h|--help].
 dispatch_mise_bootstrap_cli() {
-  local platform="$1"
+  local platform="$1" runner=run_mise_bootstrap
   shift
-  case "${1:-}" in
+  if [[ "${1:-}" == --update ]]; then
+    runner=run_mise_update
+    shift
+  fi
+
+  if [[ "$#" -eq 0 ]]; then
+    "${runner}" "${platform}"
+    return
+  fi
+  case "$*" in
     -h|--help)
       usage
-      ;;
-    --update)
-      shift
-      if [[ "$#" -eq 0 ]]; then
-        run_mise_update "${platform}"
-      elif [[ "$#" -eq 1 && ( "$1" == -h || "$1" == --help ) ]]; then
-        usage
-      else
-        log_error "Unknown argument: $1"
-        usage >&2
-        exit 1
-      fi
-      ;;
-    "")
-      run_mise_bootstrap "${platform}"
+      return
       ;;
     personal|work)
-      if [[ -n "${INITD_DEFAULT_ENV_SET:-}" ]]; then
-        log_error "Unknown argument: $1"
-        usage >&2
-        exit 1
+      if [[ "${runner}" == run_mise_bootstrap && -z "${INITD_DEFAULT_ENV_SET:-}" ]]; then
+        run_mise_bootstrap "${platform}" "$1"
+        return
       fi
-      if [[ "$#" -gt 1 ]]; then
-        log_error "Unknown argument: $2"
-        usage >&2
-        exit 1
-      fi
-      run_mise_bootstrap "${platform}" "$1"
-      ;;
-    *)
-      log_error "Unknown argument: $1"
-      usage >&2
-      exit 1
       ;;
   esac
+  log_error "Unknown argument: $*"
+  usage >&2
+  exit 1
 }
 
 # ── Shared mise bootstrap hooks ───────────────────────────────────────────────
