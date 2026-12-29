@@ -3,7 +3,7 @@
 // Exercises:
 //   1. Declarative mise config & dotfiles against the real `mise` binary in a
 //      disposable $HOME (linux-personal env set, all 26 Linux +
-//      shared CLI/desktop/personal symlinks, backups, personal -> work pruning,
+//      shared CLI/desktop/personal symlinks, backups,
 //      declarative COPRs, dnf drop-in, /etc drop-ins + reloads, Docker socket
 //      activation, and hook ordering).
 //   2. Linux app setup (linux/setup-apps.mjs: Firefox profile discovery, links,
@@ -185,6 +185,27 @@ test('config.linux.toml declares COPRs, repos, dnf weak-deps config, /etc drop-i
     assert.match(toml, /login_shell = "\/usr\/bin\/fish"/);
     assert.doesNotMatch(toml, /"dnf:neovim"/, 'neovim is managed by mise [tools], not dnf');
     assert.doesNotMatch(toml, /"dnf:hyprmoncfg"/, 'hyprmoncfg comes from upstream release rpm in linux/hooks.sh');
+});
+
+// mise fails the run when a file's parent directory is missing. An upgraded
+// laptop has them all, so only a fresh Fedora install would ever notice.
+test('every /etc drop-in lands in a directory Fedora ships or the config declares', () => {
+    // Arrange: owned by the systemd, systemd-udev, dracut, NetworkManager and libdnf5 packages.
+    const shipped = new Set([
+        '/etc/systemd', '/etc/modules-load.d', '/etc/sysctl.d', '/etc/udev/rules.d', '/etc/dracut.conf.d',
+        '/etc/NetworkManager/dispatcher.d', '/etc/dnf/libdnf5.conf.d', '/etc/yum.repos.d',
+    ]);
+    const toml = fs.readFileSync(path.join(miseConfigSource, 'config.linux.toml'), 'utf8');
+    const declared = kind => [...toml.matchAll(new RegExp(`^\\[bootstrap\\.${kind}\\."([^"]+)"\\]`, 'gm'))].map(match => match[1]);
+    const directories = new Set(declared('directories'));
+
+    // Act
+    const files = declared('files');
+    const orphans = files.filter(file => !shipped.has(path.dirname(file)) && !directories.has(path.dirname(file)));
+
+    // Assert
+    assert.ok(files.length > 10, files.join('\n'));
+    assert.deepEqual(orphans, []);
 });
 
 // ── Firefox & desktop app setup (linux/setup-apps.mjs) ────────────────────────
@@ -827,6 +848,102 @@ configure_blueman_headless
         assert.deepEqual(sets, expectedSet === null ? [] : [`set org.blueman.general plugin-list ${expectedSet}`]);
     });
 }
+
+test('blueman is configured even when gsettings keeps listing schemas after the match', t => {
+    // Arrange: grep -q exits at the match, so under pipefail the producer's
+    // SIGPIPE used to read as "schema not available".
+    const shell = fixture(t);
+    const calls = path.join(shell.home, 'calls');
+    const script = `
+gsettings() {
+    case "$1" in
+        list-schemas) echo org.blueman.general; for i in $(seq 3000); do echo "org.gnome.schema.number$i"; done ;;
+        get) echo '@as []' ;;
+        set) echo "$*" >> ${JSON.stringify(calls)} ;;
+    esac
+}
+pgrep() { return 1; }
+configure_blueman_headless
+`;
+
+    // Act
+    const result = shell.run(script);
+
+    // Assert
+    assert.equal(result.status, 0, result.stderr);
+    assert.doesNotMatch(result.stderr, /schema not available/);
+    assert.match(fs.readFileSync(calls, 'utf8'), /^set org\.blueman\.general plugin-list /);
+});
+
+const downloadSteps = `
+for step in ensure_local_fonts sync_wallpapers disable_unused_daemons configure_firewall check_hyprland_session \\
+    mask_desktop_user_units configure_user_units apply_gsettings_theme apply_gsettings_keyboard configure_blueman_headless; do
+  eval "$step() { :; }"
+done
+fc-cache() { :; }
+`;
+
+test('a font or icon download that fails warns and lets the rest of the run carry on', t => {
+    // Arrange
+    const shell = fixture(t);
+
+    // Act
+    const result = shell.run(`${downloadSteps}
+curl() { return 22; }
+run_post_dotfiles
+echo reached-the-end
+`);
+
+    // Assert
+    assert.equal(result.status, 0, result.stderr);
+    assert.match(result.stdout, /reached-the-end/);
+    for (const name of ['FiraCode Nerd Font', 'Symbols Nerd Font', 'MoreWaita']) assert.match(result.stderr, new RegExp(`${name}.*failed`));
+});
+
+// A truncated archive used to leave some .ttf files behind, and the next run
+// took any .ttf as "already installed".
+test('a truncated font archive leaves nothing that would pass as installed', t => {
+    // Arrange
+    const shell = fixture(t);
+    const script = `${downloadSteps}
+curl() { :; }
+unzip() { local dir="\${!#}"; mkdir -p "$dir"; : > "$dir/half.ttf"; return 3; }
+tar() { return 2; }
+run_post_dotfiles
+`;
+
+    // Act
+    const result = shell.run(script);
+
+    // Assert
+    assert.equal(result.status, 0, result.stderr);
+    const fonts = path.join(shell.home, '.local/share/fonts');
+    const left = fs.existsSync(fonts) ? fs.readdirSync(fonts, { recursive: true }).filter(file => file.endsWith('.ttf')) : [];
+    assert.deepEqual(left, []);
+    assert.equal(fs.existsSync(path.join(shell.home, '.local/share/icons/MoreWaita')), false);
+});
+
+test('downloaded fonts are installed once and left alone on the next run', t => {
+    // Arrange
+    const shell = fixture(t);
+    const script = `${downloadSteps}
+curl() { echo download >> "$HOME/calls"; }
+unzip() { local dir="\${!#}"; mkdir -p "$dir"; : > "$dir/Font.ttf"; }
+tar() { local dir="\${!#}"; mkdir -p "$dir/MoreWaita-main"; : > "$dir/MoreWaita-main/index.theme"; }
+run_post_dotfiles
+run_post_dotfiles
+`;
+
+    // Act
+    const result = shell.run(script);
+
+    // Assert
+    assert.equal(result.status, 0, result.stderr);
+    assert.equal(fs.readFileSync(path.join(shell.home, 'calls'), 'utf8'), 'download\n'.repeat(3));
+    for (const file of ['fonts/FiraCode/Font.ttf', 'fonts/SymbolsNerdFont/Font.ttf', 'icons/MoreWaita/index.theme']) {
+        assert.ok(fs.existsSync(path.join(shell.home, '.local/share', file)), file);
+    }
+});
 
 test('ensure_local_fonts links shared/fonts/berkeley-mono idempotently and skips when absent', t => {
     // Arrange

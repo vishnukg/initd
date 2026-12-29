@@ -182,7 +182,7 @@ mise which node                              # print the real binary path behind
 mise exec -- node -e ""                      # run a command in the mise environment explicitly
 mise bootstrap plan                          # preview system package and hook changes
 mise bootstrap --dry-run                     # preview full bootstrap run
-mise dot apply --prune                       # re-apply dotfiles and prune deselected groups
+mise dot apply --prune                       # re-apply dotfiles, prune deselected groups, run post-dotfiles hooks (Linux: may sudo)
 mise bootstrap packages use brew:<pkg>       # add a Homebrew formula and install it
 mise bootstrap packages prune --dry-run      # check for Homebrew formulae outside the config
 mise vars git_email=<email>                  # save machine-local work Git email

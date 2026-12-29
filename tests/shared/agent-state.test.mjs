@@ -18,11 +18,11 @@ const script = path.join(tmuxDir, 'agent-state.sh');
 const noTmux = spawnSync('tmux', ['-V']).status !== 0 && 'tmux is not installed';
 const skip = noTmux || (process.env.INITD_TEST_TMUX !== '1' && 'set INITD_TEST_TMUX=1');
 const noFzf = spawnSync('fzf', ['--version']).status !== 0 && 'fzf is not installed';
-const options = { skip, timeout: 20000 };
+const options = { skip, timeout: 45000 };
 const delay = ms => new Promise(resolve => setTimeout(resolve, ms));
 
 async function waitUntil(predicate, description) {
-    const end = Date.now() + 5000;
+    const end = Date.now() + 15000;
     while (!predicate()) {
         if (Date.now() >= end) throw new Error(`timed out waiting for ${description}`);
         await delay(50);

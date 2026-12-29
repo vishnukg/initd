@@ -117,7 +117,7 @@ ensure_tmux_terminfo() {
     return
   fi
 
-  if "${infocmp}" -x -A "${HOME}/.terminfo" tmux-256color 2>/dev/null | grep -q 'Smulx='; then
+  if grep -q 'Smulx=' <<<"$("${infocmp}" -x -A "${HOME}/.terminfo" tmux-256color 2>/dev/null)"; then
     log_success "tmux-256color terminfo already carries Smulx."
     return
   fi

@@ -57,7 +57,9 @@ bash bootstrap.sh macos [personal|work]   # or: linux, vm
 # Headless Ubuntu VM (e.g. exe.dev) — must be named; uname alone says "linux"
 bash bootstrap.sh vm
 
-# Re-apply managed dotfiles (all platforms)
+# Re-apply managed dotfiles (all platforms). Also runs the post-dotfiles hooks:
+# on Linux that is all of `linux/hooks.sh post-dotfiles` (downloads, wallpapers,
+# daemons, firewall), so it can ask for sudo.
 mise dot apply --prune
 
 # Preview bootstrap plan / dry-run
@@ -151,9 +153,9 @@ update.sh [macos|linux|vm]                    # delegates to bootstrap.sh --upda
   │    │    ├─ pre-packages files & hooks     # 90-initd.conf, docker/1password/brave repos; linux/hooks.sh pre-packages (docker conflicts, gh repo, RPM Fusion + Intel driver)
   │    │    ├─ [bootstrap.dnf.repos] & [bootstrap.packages]  # hyprland/ghostty COPRs + all dnf packages + @c-development
   │    │    ├─ post-packages hooks            # gh-auth, linux/hooks.sh post-packages (hyprmoncfg rpm, docker/video groups, i2c), fonts
+  │    │    ├─ [bootstrap.files] & [bootstrap.services]      # /etc drop-ins (ZRAM, sysctl/BBR, journald, logind, udev, NM, dracut) + reloads; docker.socket
   │    │    ├─ [dotfiles] & [dotfile_groups]  # CLI + desktop + all 26 Linux configs/units/scripts + personal groups
   │    │    ├─ post-dotfiles hooks            # linux/hooks.sh post-dotfiles (fonts, wallpapers, Nerd Fonts, MoreWaita, daemons, firewall, user units, gsettings, blueman), ssh-keys (personal)
-  │    │    ├─ [bootstrap.files] & [bootstrap.services]      # /etc drop-ins (ZRAM, sysctl/BBR, journald, logind, udev, NM, dracut) + reloads; docker.socket
   │    │    ├─ [bootstrap.user]               # login_shell = /usr/bin/fish
   │    │    ├─ [tools]                        # mise install + mise upgrade
   │    │    └─ post-tools hooks               # agent-statuslines, dotnet-prune, fisher, linux/hooks.sh post-tools (wallpaper ensure, setup-apps.mjs all)
@@ -161,8 +163,8 @@ update.sh [macos|linux|vm]                    # delegates to bootstrap.sh --upda
   │         ├─ pre-packages files & hooks     # 90-initd.conf; vm/hooks.sh pre-packages (retire legacy apt sources, ca-certificates upgrade + compromised root guard)
   │         ├─ [bootstrap.apt.sources] & [bootstrap.packages] # fish-shell/release-4 PPA, github-cli deb822 source, CLI apt packages + build deps
   │         ├─ post-packages hooks            # gh-auth, vm/hooks.sh docker, github-ssh, tmux (upstream tmux-builds → ~/.local/bin)
-  │         ├─ [dotfiles]                     # universal CLI dotfiles + rendered local.gitconfig ONLY (zero desktop/personal-desktop links)
   │         ├─ [bootstrap.files] & [bootstrap.services]      # zz-initd-security-updates + unmasked apt-daily*/unattended-upgrades
+  │         ├─ [dotfiles]                     # universal CLI dotfiles + rendered local.gitconfig ONLY (zero desktop/personal-desktop links)
   │         ├─ [bootstrap.user]               # login_shell = /usr/bin/fish
   │         ├─ [tools]                        # mise install + mise upgrade
   │         └─ post-tools hooks               # agent-statuslines, dotnet-prune, fisher

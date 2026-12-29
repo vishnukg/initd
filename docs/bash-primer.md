@@ -126,7 +126,7 @@ Use the shared helpers instead of raw `echo`:
 
 ```bash
 log "Running mise bootstrap..."              # blue ==>  — general progress
-log_info "Migrated legacy Git profile."      # cyan ::   — extra detail
+log_info "Selected profile: ${env_set}"      # cyan ::   — extra detail
 log_success "mise config already linked."    # green OK  — step complete
 log_warn "Backing up ${path} -> ${backup}"   # yellow !! — to stderr, non-fatal
 log_error "mise not found."                  # red ERR   — to stderr, fatal

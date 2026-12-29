@@ -157,7 +157,8 @@ test('update.sh dispatches --update to the matching platform bootstrap and print
     assert.equal(vmRun.status, 0, vmRun.stderr);
     assert.equal(vmRun.stdout.trim(), 'ran vm 1 --update');
     assert.equal(help.status, 0);
-    assert.match(help.stdout, /Usage: update\.sh \[macos \[personal\|work\] \| linux \| vm\]/);
+    assert.match(help.stdout, /Usage: update\.sh \[macos \| linux \| vm\]/);
+    assert.doesNotMatch(help.stdout, /personal|work/, 'update.sh rejects a profile, so its usage must not offer one');
     assert.equal(mismatch.status, 1);
     assert.match(mismatch.stderr, /'vm' needs Linux/);
 });

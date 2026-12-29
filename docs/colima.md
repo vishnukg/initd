@@ -60,7 +60,7 @@ the current profile's live config: `colima list`.
 
 ## Docker CLI config (credentials + compose plugin)
 
-`bootstrap.sh` runs `ensure_docker_config` on every bootstrap, which merges
+Every bootstrap runs `macos/hooks.sh docker-config`, which merges
 two keys into `~/.docker/config.json` without touching `currentContext`,
 plugin hints, or existing `auths` (that file isn't a managed
 symlink, since it can hold live credentials and shouldn't ever end up in

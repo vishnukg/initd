@@ -91,7 +91,7 @@ ensure_docker() {
     log_success "Docker installed."
   fi
 
-  if id -nG "${account_name}" | grep -qw docker; then
+  if grep -qw docker <<<"$(id -nG "${account_name}")"; then
     log_success "${account_name} already belongs to the docker group."
   else
     sudo usermod -aG docker "${account_name}"
@@ -103,7 +103,9 @@ ensure_docker() {
 GITHUB_ED25519_FINGERPRINT="SHA256:+DiY3wvvV6TuJJhbpZisF/zLDA0zPMSvHdkr4UvCOqU"
 
 drop_key_scope() {
-  gh auth status -h github.com 2>&1 | grep -q "admin:public_key" || return 0
+  # Not a pipe: grep -q exits at the match, and under pipefail gh's SIGPIPE
+  # would then read as "scope absent" and leave the token over-privileged.
+  grep -q "admin:public_key" <<<"$(gh auth status -h github.com 2>&1)" || return 0
   if ! is_interactive; then
     log_warn "gh's token still holds admin:public_key; run: gh auth refresh -h github.com -r admin:public_key"
     return 0

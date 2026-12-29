@@ -172,6 +172,17 @@ on_change = [
   "sudo /usr/lib/systemd/systemd-sysctl /etc/sysctl.d/90-initd.conf",
 ]
 
+# Fedora ships neither directory, and mise fails on a file whose parent is missing.
+[bootstrap.directories."/etc/systemd/journald.conf.d"]
+owner = "root"
+group = "root"
+mode  = "0755"
+
+[bootstrap.directories."/etc/systemd/logind.conf.d"]
+owner = "root"
+group = "root"
+mode  = "0755"
+
 [bootstrap.files."/etc/systemd/journald.conf.d/90-initd.conf"]
 source    = "~/.config/initd/linux/configs/journald/90-initd.conf"
 owner     = "root"

@@ -136,6 +136,8 @@ Runtime paths in `$HOME` are symlinks back into this repo. Editing happens **ins
 | `~/.config/systemd/user/initd-hyprland-session.service` | `linux/configs/systemd/user/initd-hyprland-session.service` |
 | `~/.config/systemd/user/hyprmoncfgd.service.d` | `linux/configs/systemd/user/hyprmoncfgd.service.d` (Hyprland-only condition for the packaged daemon) |
 | `~/.config/systemd/user/night-light.service`, `night-light-schedule.service`, `night-light-schedule.timer` | `linux/configs/systemd/user/` (hyprsunset as a unit; warm 19:00–07:00) |
+| `~/.config/systemd/user/initd-quickshell.service`, `initd-wallpaper-rotate.service`, `initd-wallpaper-rotate.timer` | `linux/configs/systemd/user/` (the desktop shell; hourly wallpaper rotation) |
+| `~/.local/share/applications/whatsapp.desktop` | `linux/configs/applications/whatsapp.desktop` |
 | `~/.config/ghostty-linux.conf`, `~/.gtkrc-2.0`, `~/.icons/default/index.theme`, `~/.config/{night-light-toggle,audio-ports,screenshot,wallpaper}.mjs`, `~/.config/{idle,brightness}.sh` | `config.linux.toml` `[dotfiles]` |
 | Firefox `user.js` and `chrome/userChrome.css` | linked into the dynamic Firefox profile by `linux/setup-apps.mjs` |
 

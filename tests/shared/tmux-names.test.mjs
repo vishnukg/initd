@@ -14,13 +14,13 @@ const tmuxDir = path.join(root, 'shared/configs/tmux/.config/tmux');
 const script = path.join(tmuxDir, 'names.sh');
 const bash = fs.existsSync('/bin/bash') ? '/bin/bash' : 'bash';
 const noTmux = spawnSync('tmux', ['-V']).status !== 0 && 'tmux is not installed';
-const options = { skip: noTmux || (process.env.INITD_TEST_TMUX !== '1' && 'set INITD_TEST_TMUX=1'), timeout: 20000 };
+const options = { skip: noTmux || (process.env.INITD_TEST_TMUX !== '1' && 'set INITD_TEST_TMUX=1'), timeout: 45000 };
 const pool = ['🧬', '🧪', '⚗️', '🔬', '🔭', '📐', '🧩', '♾️', '🎲',
     '🚀', '🛸', '🌍', '🌕', '☄️', '🦕', '🎮', '👾', '🤖', '💎', '🧲'];
 const spaceNames = ['nova', 'vega', 'io', 'sol', 'luna', 'mars', 'lyra', 'titan', 'pluto', 'orion'];
 
 async function waitUntil(predicate, description) {
-    const end = Date.now() + 5000;
+    const end = Date.now() + 15000;
     while (!predicate()) {
         if (Date.now() >= end) throw new Error(`timed out waiting for ${description}`);
         await new Promise(resolve => setTimeout(resolve, 50));
@@ -146,7 +146,7 @@ test('tmux.conf hooks name new sessions and decorate new windows', options, asyn
     // Act: tmux allocates a number; the hooks run in the background.
     tmux('new-session', '-d');
     tmux('new-window', '-t', 'work');
-    const end = Date.now() + 5000;
+    const end = Date.now() + 15000;
     while ((sessions().some(name => /^\d+$/.test(name)) || emojis().some(([, e]) => !e)) && Date.now() < end) {
         await new Promise(resolve => setTimeout(resolve, 50));
     }

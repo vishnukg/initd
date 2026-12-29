@@ -4,10 +4,9 @@
 //      disposable $HOME (env sets, symlinks, backups, personal -> work pruning,
 //      git_email template, keyboard defaults, MDM cask skips, hook ordering).
 //   2. Every macOS-specific helper in macos/hooks.sh (1Password socket, local
-//      fonts copy, legacy Colima handover, Docker config, ncurses terminfo,
-//      Claude prescan).
+//      fonts copy, Docker config, ncurses terminfo, Claude prescan).
 //   3. The thin macos/bootstrap.sh wrapper (platform guard, ~/.config/mise
-//      linking/backup, legacy git profile migration, profile selection, update).
+//      linking/backup, profile selection, update).
 import { test, after } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';

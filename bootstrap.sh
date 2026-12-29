@@ -9,11 +9,13 @@ set -euo pipefail
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 
 usage() {
-  local prog="${1:-bootstrap.sh}"
+  local prog="$1" profile=" [personal|work]" profile_help="; optional personal|work profile"
+  # An update keeps the profile the machine already has.
+  if [[ "${prog}" == update.sh ]]; then profile="" profile_help=""; fi
   cat <<EOF
-Usage: ${prog} [macos [personal|work] | linux | vm]
+Usage: ${prog} [macos${profile} | linux | vm]
 
-  macos   macOS on Apple Silicon (alias: mac); optional personal|work profile
+  macos   macOS on Apple Silicon (alias: mac)${profile_help}
   linux   Fedora Workstation desktop (Hyprland)
   vm      headless Ubuntu dev box, e.g. exe.dev
 

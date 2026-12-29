@@ -74,7 +74,7 @@ end
 # Decide and attach/create inside one synchronous tmux command queue. No
 # shell-side list/check race or locks that could survive a failed client.
 # With no target, attach prefers the most recently used detached session.
-# tmux allocates a numeric name; tmux.mjs renames it from its own list on the
+# tmux allocates a numeric name; names.sh renames it from its own list on the
 # after-new-session hook. Set INITD_TMUX_AUTO_ATTACH=0 to opt out.
 if not set -q TMUX; and test "$INITD_TMUX_AUTO_ATTACH" != 0; \
         and isatty stdin; and isatty stdout; and command -q tmux

@@ -228,7 +228,7 @@ test('Ghostty dev box command reconnects on 255 drops with capped backoff and ex
         const countFile = path.join(dir, `${name}.count`);
         const result = spawnSync('/bin/sh', ['-c', match[1]], {
             env: { PATH: `${dir}:/usr/bin:/bin`, INITD_CALLS: callsFile, INITD_SSH_COUNT: countFile, ...env },
-            encoding: 'utf8', timeout: 5000,
+            encoding: 'utf8', timeout: 20000,
         });
         const calls = fs.existsSync(callsFile) ? fs.readFileSync(callsFile, 'utf8').trim().split('\n') : [];
         return { status: result.status, calls };

@@ -143,7 +143,7 @@ ensure_hyprmoncfg() {
 ensure_group_membership() {
   local group="$1" reason="$2"
   local account_name="${USER:-$(id -un)}"
-  if id -nG "${account_name}" | grep -qw "${group}"; then
+  if grep -qw "${group}" <<<"$(id -nG "${account_name}")"; then
     log_success "${account_name} already belongs to the ${group} group (${reason})."
     return
   fi
@@ -233,6 +233,9 @@ sync_wallpapers() {
   fi
 }
 
+# Both installers run before `||`, where set -e does nothing: every step needs
+# its own exit. They unpack to a temporary directory first, so a truncated
+# archive never leaves files that the next run takes for a finished install.
 install_nerd_font() (
   local label="$1" folder="$2" zip="$3"
   local font_dir="${HOME}/.local/share/fonts/${folder}"
@@ -245,16 +248,17 @@ install_nerd_font() (
   require_command curl "to download Nerd Fonts"
   require_command unzip "to extract Nerd Fonts"
 
-  mkdir -p "${font_dir}"
-  local archive
-  archive="$(mktemp "${TMPDIR:-/tmp}/initd-font.XXXXXX")"
-  trap 'rm -f "${archive}"' EXIT
+  local staging
+  staging="$(mktemp -d "${TMPDIR:-/tmp}/initd-font.XXXXXX")" || exit 1
+  trap 'rm -rf "${staging}"' EXIT
   log "Downloading ${label}..."
   curl -fL --progress-bar --max-time 300 \
     "https://github.com/ryanoasis/nerd-fonts/releases/latest/download/${zip}" \
-    -o "${archive}"
-  unzip -q -o "${archive}" "*.ttf" -d "${font_dir}"
-  fc-cache -f "${font_dir}" >/dev/null
+    -o "${staging}/font.zip" || exit 1
+  unzip -q -o "${staging}/font.zip" "*.ttf" -d "${staging}/ttf" || exit 1
+  mkdir -p "${font_dir}" || exit 1
+  mv "${staging}"/ttf/*.ttf "${font_dir}/" || exit 1
+  fc-cache -f "${font_dir}" >/dev/null || exit 1
   log_success "${label} installed."
 )
 
@@ -271,16 +275,16 @@ install_morewaita_icon_theme() (
   require_command tar "to extract MoreWaita icon theme"
 
   local staging
-  staging="$(mktemp -d "${TMPDIR:-/tmp}/initd-morewaita.XXXXXX")"
+  staging="$(mktemp -d "${TMPDIR:-/tmp}/initd-morewaita.XXXXXX")" || exit 1
   trap 'rm -rf "${staging}"' EXIT
   log "Downloading MoreWaita icon theme..."
   curl -fL --progress-bar --max-time 300 \
     "https://github.com/somepaulo/MoreWaita/archive/refs/heads/main.tar.gz" \
-    -o "${staging}/morewaita.tar.gz"
-  tar -xzf "${staging}/morewaita.tar.gz" -C "${staging}"
-  mkdir -p "${HOME}/.local/share/icons"
-  rm -rf "${icon_dir}"
-  mv "${staging}/MoreWaita-main" "${icon_dir}"
+    -o "${staging}/morewaita.tar.gz" || exit 1
+  tar -xzf "${staging}/morewaita.tar.gz" -C "${staging}" || exit 1
+  mkdir -p "${HOME}/.local/share/icons" || exit 1
+  rm -rf "${icon_dir}" || exit 1
+  mv "${staging}/MoreWaita-main" "${icon_dir}" || exit 1
   if command -v gtk-update-icon-cache >/dev/null 2>&1; then
     gtk-update-icon-cache -f -t "${icon_dir}" >/dev/null 2>&1 || true
   fi
@@ -471,7 +475,7 @@ apply_gsettings_keyboard() {
 
 configure_blueman_headless() {
   if ! command -v gsettings >/dev/null 2>&1 \
-      || ! gsettings list-schemas 2>/dev/null | grep -qx org.blueman.general; then
+      || ! grep -qx org.blueman.general <<<"$(gsettings list-schemas 2>/dev/null)"; then
     log_warn "blueman gsettings schema not available — skipping tray icon disable."
     return
   fi
@@ -542,9 +546,12 @@ run_post_packages() {
 run_post_dotfiles() {
   ensure_local_fonts
   sync_wallpapers
-  install_nerd_font "FiraCode Nerd Font" "FiraCode" "FiraCode.zip"
-  install_nerd_font "Symbols Nerd Font" "SymbolsNerdFont" "NerdFontsSymbolsOnly.zip"
-  install_morewaita_icon_theme
+  install_nerd_font "FiraCode Nerd Font" "FiraCode" "FiraCode.zip" \
+    || log_warn "FiraCode Nerd Font install failed; re-run linux/bootstrap.sh."
+  install_nerd_font "Symbols Nerd Font" "SymbolsNerdFont" "NerdFontsSymbolsOnly.zip" \
+    || log_warn "Symbols Nerd Font install failed; re-run linux/bootstrap.sh."
+  install_morewaita_icon_theme \
+    || log_warn "MoreWaita icon theme install failed; re-run linux/bootstrap.sh."
   disable_unused_daemons
   configure_firewall
   check_hyprland_session
