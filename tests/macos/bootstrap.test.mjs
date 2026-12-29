@@ -313,7 +313,7 @@ test('ensure_tmux_terminfo skips recompiling when Smulx is present and warns on 
     assert.match(failed.stderr, /Failed to compile tmux-256color terminfo/);
 });
 
-test('stop_legacy_colima is a no-op once dev.mise.colima is loaded, and hands off legacy brew/manual colima cleanly', t => {
+test('stop_legacy_colima is a no-op once dev.mise.colima is loaded alone, and hands off legacy brew/manual colima cleanly', t => {
     const already = hooksFixture(t);
     already.stub('launchctl', '[[ "$1" == print && "$2" == */dev.mise.colima ]]');
     already.stub('colima');
@@ -322,20 +322,37 @@ test('stop_legacy_colima is a no-op once dev.mise.colima is loaded, and hands of
     assert.match(r1.stdout, /already loaded/);
     assert.equal(already.calls().some(call => call.startsWith('colima')), false);
 
-    const handoff = hooksFixture(t);
-    const legacyPlist = path.join(handoff.home, 'Library/LaunchAgents/homebrew.mxcl.colima.plist');
+    for (const label of ['sh.brew.colima', 'homebrew.mxcl.colima']) {
+        const handoff = hooksFixture(t);
+        const legacyPlist = path.join(handoff.home, `Library/LaunchAgents/${label}.plist`);
+        fs.mkdirSync(path.dirname(legacyPlist), { recursive: true });
+        fs.writeFileSync(legacyPlist, '<plist/>');
+        handoff.stub('launchctl', `[[ "$1" == print && "$2" == */${label} ]]`);
+        handoff.stub('brew', 'printf "TMUX=%s\\n" "${TMUX-unset}" >> "$INITD_STUB_LOG"');
+        handoff.stub('colima', 'exit 0');
+
+        const r2 = handoff.run('stop_legacy_colima', { TMUX: '/tmp/tmux-501/default,1,0' });
+        assert.equal(r2.status, 0, `${label}: ${r2.stderr}`);
+        assert.equal(fs.existsSync(legacyPlist), false, `${label}: plist should be removed`);
+        assert.ok(handoff.calls().includes('TMUX=unset'));
+        assert.ok(handoff.calls().includes('brew services stop colima'));
+        assert.ok(handoff.calls().includes('colima stop'));
+    }
+
+    // Both dev.mise.colima and sh.brew.colima loaded at once: boot out legacy and kickstart mise's agent.
+    const both = hooksFixture(t);
+    const legacyPlist = path.join(both.home, 'Library/LaunchAgents/sh.brew.colima.plist');
     fs.mkdirSync(path.dirname(legacyPlist), { recursive: true });
     fs.writeFileSync(legacyPlist, '<plist/>');
-    handoff.stub('launchctl', '[[ "$1" == print && "$2" == */homebrew.mxcl.colima ]]');
-    handoff.stub('brew', 'printf "TMUX=%s\\n" "${TMUX-unset}" >> "$INITD_STUB_LOG"');
-    handoff.stub('colima', 'exit 0');
+    both.stub('launchctl', '[[ "$1" == print && ( "$2" == */dev.mise.colima || "$2" == */sh.brew.colima ) ]] || [[ "$1" == bootout || "$1" == kickstart ]]');
+    both.stub('colima');
 
-    const r2 = handoff.run('stop_legacy_colima', { TMUX: '/tmp/tmux-501/default,1,0' });
-    assert.equal(r2.status, 0, r2.stderr);
+    const r3 = both.run('stop_legacy_colima');
+    assert.equal(r3.status, 0, r3.stderr);
     assert.equal(fs.existsSync(legacyPlist), false);
-    assert.ok(handoff.calls().includes('TMUX=unset'));
-    assert.ok(handoff.calls().includes('brew services stop colima'));
-    assert.ok(handoff.calls().includes('colima stop'));
+    assert.ok(both.calls().some(call => call.startsWith('launchctl bootout ') && call.endsWith('/sh.brew.colima')));
+    assert.ok(both.calls().some(call => call.startsWith('launchctl kickstart -k ') && call.endsWith('/dev.mise.colima')));
+    assert.equal(both.calls().some(call => call.startsWith('colima')), false);
 });
 
 test('ensure_1password_agent_link manages personal links, cleans up on work, and preserves custom sockets', t => {
@@ -455,12 +472,17 @@ run_mise_update macos
     }
 });
 
-test('prepare_platform_env puts /opt/homebrew/bin on PATH so fresh-Mac hooks find newly installed packages', t => {
+test('prepare_platform_env puts /opt/homebrew/bin on PATH and keeps ~/.local/bin ahead of it', t => {
     const f = wrapperFixture(t);
     const result = f.run('prepare_platform_env\nprintf "%s\\n" "$PATH"', { PATH: '/usr/bin:/bin' });
 
     assert.equal(result.status, 0, result.stderr);
     assert.match(result.stdout.trim(), /^\/opt\/homebrew\/bin:\/opt\/homebrew\/sbin:/);
+
+    fs.mkdirSync(path.join(f.home, '.local/bin'), { recursive: true });
+    const withLocal = f.run('prepare_platform_env\nprintf "%s\\n" "$PATH"', { PATH: '/usr/bin:/bin' });
+    assert.equal(withLocal.status, 0, withLocal.stderr);
+    assert.equal(withLocal.stdout.trim(), `${path.join(f.home, '.local/bin')}:/opt/homebrew/bin:/opt/homebrew/sbin:/usr/bin:/bin`);
 });
 
 test('macos/bootstrap.sh CLI rejects unknown arguments without running bootstrap', () => {

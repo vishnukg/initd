@@ -37,13 +37,15 @@ ensure_supported_platform() {
 }
 
 prepare_platform_env() {
-  prepend_local_bin
   # Add /opt/homebrew/bin unconditionally: on a brand-new Mac it doesn't exist
   # until `mise bootstrap` creates it in the packages step, and downstream hooks
   # (gh-auth, fonts, fisher, docker-config) inherit PATH from here.
   if [[ ":${PATH}:" != *":/opt/homebrew/bin:"* ]]; then
     export PATH="/opt/homebrew/bin:/opt/homebrew/sbin:${PATH}"
   fi
+  # Prepend ~/.local/bin after /opt/homebrew/bin so mise.run's binary always
+  # takes precedence over any legacy Homebrew-installed mise.
+  prepend_local_bin
 }
 
 post_update_platform() {

@@ -35,7 +35,7 @@ Use `launchctl` / `mise bootstrap macos launchd-agents apply` rather than bare
 `dev.mise.colima`, logs in `~/Library/Logs/colima.log`), and a
 manually-started instance makes the launchd job exit-and-respawn in a loop.
 `macos/hooks.sh stop-legacy-colima` (the `pre-defaults` hook) hands off cleanly
-from older `homebrew.mxcl.colima` (`brew services`) or manually-started
+from older `sh.brew.colima` / `homebrew.mxcl.colima` (`brew services`) or manually-started
 instances on first run.
 
 Colima persists state between starts, so stopping it doesn't lose images

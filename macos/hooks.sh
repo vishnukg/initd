@@ -15,10 +15,10 @@ SHARED_DIR="${SHARED_DIR:-${ROOT_DIR}/shared}"
 source "${SHARED_DIR}/lib/bootstrap.sh"
 
 prepend_macos_paths() {
-  prepend_local_bin
   if [[ ":${PATH}:" != *":/opt/homebrew/bin:"* ]]; then
     export PATH="/opt/homebrew/bin:/opt/homebrew/sbin:${PATH}"
   fi
+  prepend_local_bin
 }
 
 # The shared SSH config names 1Password's agent as ~/.1password/agent.sock,
@@ -100,22 +100,34 @@ ensure_local_fonts() {
 # `colima start -f` exits immediately and launchd respawns it in a loop.
 stop_legacy_colima() {
   local domain="gui/$(id -u)"
-  local legacy_plist="${HOME}/Library/LaunchAgents/homebrew.mxcl.colima.plist"
+  local label legacy_plist stopped_legacy=0
+
+  # Homebrew renamed its LaunchAgent prefix from homebrew.mxcl.* to sh.brew.*.
+  # Clean up either legacy agent even if dev.mise.colima is already loaded so
+  # both never stay loaded side by side or race at login.
+  for label in sh.brew.colima homebrew.mxcl.colima; do
+    legacy_plist="${HOME}/Library/LaunchAgents/${label}.plist"
+    if launchctl print "${domain}/${label}" >/dev/null 2>&1; then
+      log "Stopping legacy Homebrew colima service (${label})..."
+      if command -v brew >/dev/null 2>&1; then
+        env -u TMUX brew services stop colima >/dev/null 2>&1 || true
+      fi
+      launchctl bootout "${domain}/${label}" >/dev/null 2>&1 || true
+      rm -f "${legacy_plist}"
+      stopped_legacy=1
+    elif [[ -f "${legacy_plist}" ]]; then
+      rm -f "${legacy_plist}"
+    fi
+  done
 
   if launchctl print "${domain}/dev.mise.colima" >/dev/null 2>&1; then
-    log_success "colima launchd agent (dev.mise.colima) already loaded."
-    return 0
-  fi
-
-  if launchctl print "${domain}/homebrew.mxcl.colima" >/dev/null 2>&1; then
-    log "Stopping legacy Homebrew colima service before handing off to mise launchd agent..."
-    if command -v brew >/dev/null 2>&1; then
-      env -u TMUX brew services stop colima >/dev/null 2>&1 || true
+    if (( stopped_legacy > 0 )); then
+      log "Restarting dev.mise.colima after removing legacy Homebrew colima service..."
+      launchctl kickstart -k "${domain}/dev.mise.colima" >/dev/null 2>&1 || true
+    else
+      log_success "colima launchd agent (dev.mise.colima) already loaded."
     fi
-    launchctl bootout "${domain}/homebrew.mxcl.colima" >/dev/null 2>&1 || true
-    rm -f "${legacy_plist}"
-  elif [[ -f "${legacy_plist}" ]]; then
-    rm -f "${legacy_plist}"
+    return 0
   fi
 
   if command -v colima >/dev/null 2>&1 && colima status >/dev/null 2>&1; then
