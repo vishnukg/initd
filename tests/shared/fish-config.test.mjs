@@ -232,3 +232,24 @@ test('a failed tmux leaves a usable shell rather than closing the terminal', { s
     assert.equal(shell.commandFinished(), true, 'the surviving shell must execute commands');
     assert.match(shell.screen(), /could not attach/);
 });
+
+test('sup runs update.sh, auto-passing vm when miserc.local.toml selects vm-personal', { skip: noFish }, t => {
+    // Arrange
+    const shell = fixture(t);
+    const fakeRoot = path.join(shell.root, 'initd');
+    fs.mkdirSync(fakeRoot, { recursive: true });
+    fs.writeFileSync(path.join(fakeRoot, 'update.sh'), '#!/bin/sh\necho "update $*"\n', { mode: 0o755 });
+    const miseDir = path.join(shell.root, 'config/mise');
+    fs.mkdirSync(miseDir, { recursive: true });
+
+    // Act
+    const bare = shell.run('sup', true, { INITD_ROOT: fakeRoot });
+    const explicit = shell.run('sup macos', true, { INITD_ROOT: fakeRoot });
+    fs.writeFileSync(path.join(miseDir, 'miserc.local.toml'), 'env = ["vm-personal"]\n');
+    const vmAuto = shell.run('sup', true, { INITD_ROOT: fakeRoot });
+
+    // Assert
+    assert.equal(bare, 'update');
+    assert.equal(explicit, 'update macos');
+    assert.equal(vmAuto, 'update vm');
+});

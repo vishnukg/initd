@@ -205,6 +205,21 @@ function mup --wraps 'mise upgrade' --description 'mise upgrade <tool>, skipping
     mise upgrade --minimum-release-age 0d $argv
 end
 
+# Run initd's full machine updater (mise, OS packages, tools, dotfiles, hooks).
+# Bare `sup` auto-detects macos/linux, and passes `vm` when this box's saved
+# mise env is vm-personal.
+function sup --description 'Update this machine (OS packages, mise tools, dotfiles, hooks)'
+    set -l root ~/.config/initd
+    set -q INITD_ROOT; and set root $INITD_ROOT
+    set -l mise_rc ~/.config/mise/miserc.local.toml
+    set -q XDG_CONFIG_HOME; and set mise_rc $XDG_CONFIG_HOME/mise/miserc.local.toml
+    if test (count $argv) -eq 0; and test -f $mise_rc; and string match -q '*vm-personal*' < $mise_rc
+        bash $root/update.sh vm
+        return
+    end
+    bash $root/update.sh $argv
+end
+
 # ── Tool init (zoxide, starship, mise) ──────────────────────────────────────
 # Generate fresh init from the selected binary. No shared cache to race on,
 # no shim-mtime invalidation, and no stale captured PATH. A failed generator

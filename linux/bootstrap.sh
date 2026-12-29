@@ -38,6 +38,9 @@ ensure_supported_platform() {
 }
 
 post_update_platform() {
+  log "Upgrading all Fedora packages..."
+  sudo dnf upgrade --refresh -y
+
   log "Removing obsolete dnf packages..."
   sudo dnf autoremove -y
 

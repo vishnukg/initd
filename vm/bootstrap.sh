@@ -46,6 +46,9 @@ pre_update_platform() {
 }
 
 post_update_platform() {
+  log "Upgrading all Ubuntu packages..."
+  sudo env DEBIAN_FRONTEND=noninteractive apt-get -o DPkg::Lock::Timeout=300 upgrade -y -q
+
   log "Removing obsolete apt packages..."
   sudo env DEBIAN_FRONTEND=noninteractive apt-get -o DPkg::Lock::Timeout=300 autoremove -y -q
 }

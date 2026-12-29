@@ -110,14 +110,14 @@ initd/
 │   ├── docker-config.mjs     # credsStore + brew cli-plugins dir → ~/.docker/config.json
 │   └── configs/git/          # personal 1Password SSH commit signing (signing.gitconfig, allowed_signers)
 ├── linux/                    # self-contained — `rm -rf linux/` and macOS still works
-│   ├── bootstrap.sh          # thin wrapper around `mise bootstrap` (Fedora guard, dnf autoremove + firmware on --update)
+│   ├── bootstrap.sh          # thin wrapper around `mise bootstrap` (Fedora guard, full dnf upgrade/autoremove + firmware on --update)
 │   ├── hooks.sh              # Fedora/Hyprland hooks invoked by config.linux.toml (RPM Fusion/codecs, hyprmoncfg, groups, i2c, fonts, wallpapers, daemons, firewall, user units, gsettings, firmware)
 │   ├── setup-apps.mjs        # Firefox profile/zoom, Brave launcher/profile, Ghostty launcher
 │   ├── scripts/              # live session scripts invoked by Hyprland/Quickshell
 │   └── configs/              # hypr, hyprmoncfg, quickshell, rofi, dunst, fontconfig,
 │                             #   systemd, gtk-3.0, gtk-4.0, ghostty, firefox, brave, /etc drop-ins
 └── vm/                       # self-contained headless dev box (Ubuntu 24.04+, apt) — no desktop
-    ├── bootstrap.sh          # thin wrapper around `mise bootstrap` (Ubuntu guard, apt update/autoremove on --update)
+    ├── bootstrap.sh          # thin wrapper around `mise bootstrap` (Ubuntu guard, full apt update/upgrade/autoremove on --update)
     └── hooks.sh              # Ubuntu VM hooks invoked by config.vm.toml (CA trust store guard, conditional Docker, GitHub SSH key, upstream tmux-builds)
 ```
 
@@ -166,7 +166,7 @@ update.sh [macos|linux|vm]                    # delegates to bootstrap.sh --upda
   │         ├─ [bootstrap.user]               # login_shell = /usr/bin/fish
   │         ├─ [tools]                        # mise install + mise upgrade
   │         └─ post-tools hooks               # agent-statuslines, dotnet-prune, fisher
-  └─ [post_update_platform]                   # macos: packages prune --dry-run; linux: dnf autoremove + firmware; vm: apt autoremove
+  └─ [post_update_platform]                   # macos: packages prune --dry-run; linux: dnf upgrade/autoremove + firmware; vm: apt upgrade/autoremove
 ```
 
 ### Script sourcing

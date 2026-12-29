@@ -84,7 +84,7 @@ bash ~/.config/initd/bootstrap.sh vm
 | Switch macOS profile | `bash bootstrap.sh macos personal` / `work` |
 | Set work Mac Git email | `mise vars git_email=<email> && mise dot apply` |
 | Add a macOS brew formula/cask | `mise bootstrap packages use brew:<name>` / `brew-cask:<name>` |
-| Update machine & tools | `bash update.sh [macos\|linux\|vm]` |
+| Update machine & tools | `sup` (Fish) or `bash update.sh [macos\|linux\|vm]` |
 | Run platform + shared tests | `./test.sh [macos\|linux\|vm]` |
 | Run the full regression suite | `./test.sh all` |
 

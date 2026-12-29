@@ -407,7 +407,7 @@ test('drop_key_scope only warns about a leftover admin:public_key when nobody is
 
 // ── Thin vm/bootstrap.sh wrapper ──────────────────────────────────────────────
 
-test('vm/bootstrap.sh pre_update_platform refreshes apt and post_update_platform runs autoremove', () => {
+test('vm/bootstrap.sh pre_update_platform refreshes apt and post_update_platform runs full upgrade and autoremove', () => {
     // Arrange
     const env = fixture('vm/bootstrap.sh');
     env.stub('sudo', '"$@"');
@@ -420,6 +420,7 @@ test('vm/bootstrap.sh pre_update_platform refreshes apt and post_update_platform
     assert.equal(result.status, 0, result.stderr);
     assert.deepEqual(env.calls().filter(call => call.startsWith('apt-get ')), [
         'apt-get -o DPkg::Lock::Timeout=300 update -q',
+        'apt-get -o DPkg::Lock::Timeout=300 upgrade -y -q',
         'apt-get -o DPkg::Lock::Timeout=300 autoremove -y -q',
     ]);
 });

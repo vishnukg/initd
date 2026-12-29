@@ -872,7 +872,7 @@ echo continued
 
 // ── Thin linux/bootstrap.sh wrapper ───────────────────────────────────────────
 
-test('linux/bootstrap.sh post_update_platform runs dnf autoremove and firmware hook', t => {
+test('linux/bootstrap.sh post_update_platform runs full dnf upgrade, dnf autoremove, and firmware hook', t => {
     // Arrange
     const shell = fixture(t);
     const fakeLinux = path.join(shell.home, 'linux');
@@ -889,6 +889,7 @@ post_update_platform
     // Assert
     assert.equal(result.status, 0, result.stderr);
     assert.deepEqual(fs.readFileSync(path.join(shell.home, 'calls'), 'utf8').trim().split('\n'), [
+        'sudo dnf upgrade --refresh -y',
         'sudo dnf autoremove -y',
         'hooks firmware',
     ]);
