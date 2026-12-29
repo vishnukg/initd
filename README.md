@@ -246,7 +246,6 @@ Then re-run `./test.sh`.
 
 - `docs/bash-primer.md` — repo-specific Bash patterns
 - `docs/javascript.md` — JavaScript helpers, tmux update flow, and efficiency boundaries
-- `docs/machine-checkup.md` — one-time check for leftovers from the old setup, per machine
 - `docs/fish.md` — fish/bash/zsh syntax comparison
 - `docs/nvim.md` — Neovim setup with Lazy.nvim
 - `docs/mise.md` — mise tool management
@@ -254,8 +253,6 @@ Then re-run `./test.sh`.
 - `docs/linux-desktop.md` — the Linux desktop, component by component
 - `docs/hyprland.md` — the Hyprland config: autostart, Alt+Tab, what it avoids drawing
 - `docs/linux-monitors.md` — monitor hotplug/lid switching, per-monitor scale and overrides
-- `docs/git-branching-conflicts.md` — Git branching and conflict resolution
-- `docs/tmux-nvim.md` — tmux and Neovim workspace concepts
 - `docs/terminals.md` — kitty and Ghostty: files, fonts, opacity and speed
 - `docs/tmux-sessions.md` — tmux session/window/pane workflow and keybindings
 - `docs/remote-dev-box.md` — the exe.dev dev box (`ssh dev`): setup on a new personal machine, rebuilding the VM

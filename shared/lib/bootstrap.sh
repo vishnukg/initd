@@ -63,7 +63,7 @@ MISE_MIN_VERSION="2026.12.16"
 # Only mise.run's build in ~/.local/bin is used: update.sh runs mise's own
 # self-update, which a copy from Homebrew or another package manager refuses.
 ensure_mise_local() {
-  local local_mise="${HOME}/.local/bin/mise" found="" version=""
+  local local_mise="${HOME}/.local/bin/mise" version=""
 
   if [[ -x "${local_mise}" ]]; then
     version="$("${local_mise}" --version 2>/dev/null | awk 'NR == 1 { print $1 }')" || version=""
@@ -74,20 +74,12 @@ ensure_mise_local() {
       "${local_mise}" self-update --yes || install_mise_local
     fi
   else
-    found="$(command -v mise)" || found=""
-    if [[ -n "${found}" ]]; then
-      log "${found} is not the standalone mise, so it may not be able to update itself."
-    fi
     install_mise_local
   fi
 
   # ~/.local/bin can already be on PATH but behind another copy's directory.
   if [[ "$(command -v mise)" != "${local_mise}" ]]; then
     export PATH="${HOME}/.local/bin:${PATH}"
-  fi
-  found="$(type -aP mise | grep -vxF "${local_mise}" | sort -u | paste -sd ' ' -)" || found=""
-  if [[ -n "${found}" ]]; then
-    log_warn "Another mise is installed: ${found}. Only ${local_mise} is used; remove the other with its package manager."
   fi
 }
 
@@ -107,7 +99,7 @@ install_mise_local() {
 # and config.<env>.toml from this checkout on the very first run.
 ensure_mise_config_link() {
   local shared_dir="${SHARED_DIR:-${ROOT_DIR}/shared}"
-  local source="${MISE_CONFIG_SOURCE:-${shared_dir}/configs/mise/.config/mise}"
+  local source="${shared_dir}/configs/mise/.config/mise"
   local target="${HOME}/.config/mise"
 
   if [[ -L "${target}" && "$(readlink "${target}")" == "${source}" ]]; then
@@ -169,21 +161,25 @@ resolve_env_set() {
 
 # Callers may define ensure_supported_platform, prepare_platform_env,
 # pre_update_platform, and post_update_platform.
-run_mise_bootstrap() {
-  local platform="$1"
-  local profile="${2:-}"
-
+prepare_mise() {
   ensure_user_context
   declare -F ensure_supported_platform >/dev/null && ensure_supported_platform
   declare -F prepare_platform_env >/dev/null && prepare_platform_env
   ensure_mise_local
   ensure_mise_config_link
 
-  local env_set
-  env_set="$(resolve_env_set "${platform}" ${profile:+"${profile}"})"
-
   export INITD_ROOT="${ROOT_DIR}"
   export MISE_DOTFILES_ROOT="${ROOT_DIR}"
+}
+
+run_mise_bootstrap() {
+  local platform="$1"
+  local profile="${2:-}"
+
+  prepare_mise
+
+  local env_set
+  env_set="$(resolve_env_set "${platform}" ${profile:+"${profile}"})"
 
   local -a cmd=(mise)
   if [[ -n "${env_set}" ]]; then
@@ -204,11 +200,7 @@ run_mise_bootstrap() {
 run_mise_update() {
   local platform="$1"
 
-  ensure_user_context
-  declare -F ensure_supported_platform >/dev/null && ensure_supported_platform
-  declare -F prepare_platform_env >/dev/null && prepare_platform_env
-  ensure_mise_local
-  ensure_mise_config_link
+  prepare_mise
 
   if ! has_saved_env; then
     log_error "No saved mise env set in ~/.config/mise/miserc.local.toml. Run bootstrap.sh ${platform} first."
@@ -216,9 +208,6 @@ run_mise_update() {
   fi
 
   declare -F pre_update_platform >/dev/null && pre_update_platform
-
-  export INITD_ROOT="${ROOT_DIR}"
-  export MISE_DOTFILES_ROOT="${ROOT_DIR}"
 
   # --upgrade (not --update): upgrades system packages and mise tools without
   # running `git pull --ff-only` on a locally edited initd checkout.
@@ -279,7 +268,6 @@ dispatch_mise_bootstrap_cli() {
 # ── Shared mise bootstrap hooks ───────────────────────────────────────────────
 
 ensure_gh_auth() {
-  local hint="${1:-bootstrap.sh}"
   require_command gh "before authenticating GitHub CLI"
 
   # Pin github.com explicitly: a work machine signed in to GitHub Enterprise
@@ -291,7 +279,7 @@ ensure_gh_auth() {
 
   if ! is_interactive; then
     log_warn "gh CLI is not authenticated, and bootstrap is not running interactively."
-    log_info "Run gh auth login --hostname github.com later, then re-run ${hint}."
+    log_info "Run gh auth login --hostname github.com later, then re-run bootstrap.sh."
     return
   fi
 
@@ -351,9 +339,9 @@ sync_ssh_keys() {
   local listing
   listing="$(SSH_AUTH_SOCK="${agent}" ssh-add -L 2>/dev/null || true)"
 
-  local entry item pub legacy key
-  for entry in "exe.dev:id_ed25519_exe.pub:id_ed25519_exe" "GitHub:id_ed25519_github.pub:id_ed25519"; do
-    IFS=: read -r item pub legacy <<< "${entry}"
+  local entry item pub key
+  for entry in "exe.dev:id_ed25519_exe.pub" "GitHub:id_ed25519_github.pub"; do
+    IFS=: read -r item pub <<< "${entry}"
     pub="${HOME}/.ssh/${pub}"
     key="$(awk -v item="${item}" 'tolower($3) == tolower(item) { print; exit }' <<< "${listing}")"
 
@@ -368,11 +356,6 @@ sync_ssh_keys() {
       log_warn "No ${item} key: 1Password's SSH agent is not serving '${item}'."
       log_info "  1Password > Settings > Developer > Use the SSH agent, with the '${item}' SSH Key"
       log_info "  item in the Private vault (docs/remote-dev-box.md), then re-run shared/lib/bootstrap.sh ssh-keys."
-    fi
-
-    if [[ -f "${HOME}/.ssh/${legacy}" ]]; then
-      log_warn "An old on-disk ${item} key is still at ~/.ssh/${legacy}. Remove it from"
-      log_warn "  the account it is registered with, then delete the file."
     fi
   done
 }

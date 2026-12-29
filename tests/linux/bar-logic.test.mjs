@@ -628,14 +628,6 @@ test('fraction turns a bar readout into a clamped 0..1 value', () => {
     assert.equal(BarLogic.fraction(''), 0);
 });
 
-test('trackTime formats Mpris seconds as m:ss or h:mm:ss', () => {
-    assert.equal(BarLogic.trackTime(0), '0:00');
-    assert.equal(BarLogic.trackTime(65.9), '1:05');
-    assert.equal(BarLogic.trackTime(3725), '1:02:05');
-    assert.equal(BarLogic.trackTime(-3), '0:00');
-    assert.equal(BarLogic.trackTime(NaN), '0:00');
-});
-
 test('bar-logic.mjs avoids syntax the QML JavaScript engine rejects', () => {
     // Node accepts these, so every other test here passes, but Quickshell's
     // V4 engine refuses the module and the whole bar fails to load. An

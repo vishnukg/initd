@@ -85,10 +85,6 @@ node ~/.config/wallpaper.mjs pick          # or: next, set <image>, rotation on|
 bash update.sh
 ```
 
-## Pending: machine checkup
-
-`docs/machine-checkup.md` lists leftovers from the old setup to check for and clean up, once per machine, with a table of which machines are done. Follow it when the user asks to check or clean up a machine.
-
 ## Architecture
 
 Runtime code lives in four intentionally decoupled directories: `shared/`, `macos/`, `linux/`, and `vm/`. Tests live in the root `tests/` directory; see `docs/testing.md` for test organization and Arrange/Act/Assert conventions. The contract: `shared/` must not branch on OS; if it would need to, push that branch into the platform script.
@@ -149,7 +145,7 @@ update.sh [macos|linux|vm]                    # same, with --update
   │    │    ├─ [tools]                        # mise install + mise upgrade
   │    │    └─ post-tools hooks               # agent-statuslines, dotnet-prune, fisher, docker-config, tmux-terminfo, prescan-claude
   │    ├─ linux (config.linux.toml):
-  │    │    ├─ pre-packages files & hooks     # 90-initd.conf, docker/1password/brave repos; linux/hooks.sh pre-packages (docker conflicts, gh repo, RPM Fusion + Intel driver)
+  │    │    ├─ pre-packages files & hooks     # 90-initd.conf, docker/gh/1password/brave repos; linux/hooks.sh pre-packages (docker conflicts, RPM Fusion + Intel driver)
   │    │    ├─ [bootstrap.dnf.repos] & [bootstrap.packages]  # hyprland/ghostty COPRs + all dnf packages + @c-development
   │    │    ├─ post-packages hooks            # gh-auth, linux/hooks.sh post-packages (hyprmoncfg rpm, docker/video groups, i2c), fonts
   │    │    ├─ [bootstrap.files] & [bootstrap.services]      # /etc drop-ins (ZRAM, sysctl/BBR, journald, logind, udev, NM, dracut) + reloads; docker.socket
@@ -159,7 +155,7 @@ update.sh [macos|linux|vm]                    # same, with --update
   │    │    ├─ [tools]                        # mise install + mise upgrade
   │    │    └─ post-tools hooks               # agent-statuslines, dotnet-prune, fisher, linux/hooks.sh post-tools (wallpaper ensure, setup-apps.mjs all)
   │    └─ vm (config.vm.toml):
-  │         ├─ pre-packages files & hooks     # 90-initd.conf; vm/hooks.sh pre-packages (retire legacy apt sources, ca-certificates upgrade + compromised root guard)
+  │         ├─ pre-packages files & hooks     # 90-initd.conf; vm/hooks.sh pre-packages (ca-certificates upgrade + compromised root guard)
   │         ├─ [bootstrap.apt.sources] & [bootstrap.packages] # fish-shell/release-4 PPA, github-cli deb822 source, CLI apt packages + build deps
   │         ├─ post-packages hooks            # gh-auth, vm/hooks.sh docker, github-ssh, tmux (upstream tmux-builds → ~/.local/bin)
   │         ├─ [bootstrap.files] & [bootstrap.services]      # zz-initd-security-updates + unmasked apt-daily*/unattended-upgrades
@@ -277,10 +273,8 @@ Fedora with Hyprland and Quickshell, Wayland only. **Read the component's entry 
 - `docs/terminals.md` — kitty and Ghostty: files, fonts, opacity, speed, and why each window is its own process
 - `docs/mise.md` — mise tool management
 - `docs/colima.md` — Colima (Docker without Docker Desktop) setup and daily use
-- `docs/git-branching-conflicts.md` — Git branching and conflict resolution
 - `docs/linux-desktop.md` — the Linux desktop, component by component: why each part is the way it is, and what was tried and dropped
 - `docs/hyprland.md` — why `hyprland.lua` is the way it is: autostart, Alt+Tab, what it avoids drawing, text and cursor
 - `docs/linux-monitors.md` — monitor hotplug/lid switching, manual per-monitor overrides, per-monitor scale, and the register of display shims (HYPRLAND_NO_RT, the session-target service, the BenQ's fixed monitor rule) with the condition for removing each
-- `docs/tmux-nvim.md` — tmux and Neovim workspace concepts
 - `docs/tmux-sessions.md` — tmux session/window/pane workflow and keybindings
 - `docs/remote-dev-box.md` — the exe.dev dev box (`ssh dev`): how it fits together, setting up a new personal machine, rebuilding the VM

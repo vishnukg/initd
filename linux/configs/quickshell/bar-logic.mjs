@@ -328,18 +328,6 @@ export function fraction(percentText) {
     return Math.min(1, Math.max(0, value / 100));
 }
 
-// Mpris position/length (seconds) -> "m:ss", or "h:mm:ss" past an hour.
-// Unknown or negative reads as "0:00".
-export function trackTime(seconds) {
-    const total = isFinite(seconds) && seconds > 0 ? Math.floor(seconds) : 0;
-    const hours = Math.floor(total / 3600);
-    const minutes = Math.floor((total % 3600) / 60);
-    const secs = String(total % 60).padStart(2, '0');
-    return hours > 0
-        ? hours + ':' + String(minutes).padStart(2, '0') + ':' + secs
-        : minutes + ':' + secs;
-}
-
 // --- Theme (Theme.qml) ---
 
 // The hand-tuned dark Liquid Glass palette exposed by Theme.qml.

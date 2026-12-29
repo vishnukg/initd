@@ -179,38 +179,6 @@ test('config.vm.toml declares apt config, fish 4 PPA, github-cli deb822 source, 
 
 // ── VM hooks (vm/hooks.sh) ────────────────────────────────────────────────────
 
-test('retire_legacy_apt_sources removes pre-mise github-cli.list and fish PPA files so Signed-By never conflicts', () => {
-    // Arrange
-    const env = fixture();
-    env.stub('sudo', '"$@"');
-    const sourcesDir = path.join(env.home, 'sources.list.d');
-    const keyringsDir = path.join(env.home, 'keyrings');
-    fs.mkdirSync(sourcesDir, { recursive: true });
-    fs.mkdirSync(keyringsDir, { recursive: true });
-    const ghList = path.join(sourcesDir, 'github-cli.list');
-    const ghKey = path.join(keyringsDir, 'githubcli-archive-keyring.gpg');
-    const fishLegacy = path.join(sourcesDir, 'fish-shell-ubuntu-release-4-noble.sources');
-    const miseFish = path.join(sourcesDir, 'fish.sources');
-    fs.writeFileSync(ghList, 'deb [arch=amd64 signed-by=/etc/apt/keyrings/githubcli-archive-keyring.gpg] https://cli.github.com/packages stable main\n');
-    fs.writeFileSync(ghKey, 'gpg-bytes');
-    fs.writeFileSync(fishLegacy, 'Types: deb\n');
-    fs.writeFileSync(miseFish, '# Written by mise\n');
-
-    // Act: first run retires legacy files; second run needs no sudo.
-    const first = env.run(`APT_SOURCES_DIR=${JSON.stringify(sourcesDir)}; APT_KEYRINGS_DIR=${JSON.stringify(keyringsDir)}; retire_legacy_apt_sources`);
-    const secondEnv = fixture();
-    secondEnv.stub('sudo', 'echo unexpected-sudo >&2; exit 99');
-    const second = secondEnv.run(`APT_SOURCES_DIR=${JSON.stringify(sourcesDir)}; APT_KEYRINGS_DIR=${JSON.stringify(keyringsDir)}; retire_legacy_apt_sources`);
-
-    // Assert
-    assert.equal(first.status, 0, first.stderr);
-    assert.equal(fs.existsSync(ghList), false);
-    assert.equal(fs.existsSync(ghKey), false);
-    assert.equal(fs.existsSync(fishLegacy), false);
-    assert.equal(fs.existsSync(miseFish), true, 'mise-owned sources must remain untouched');
-    assert.equal(second.status, 0, second.stderr);
-});
-
 function trustStoreFixture(certs) {
     const env = fixture();
     env.stub('sudo', '"$@"');

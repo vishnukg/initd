@@ -26,35 +26,6 @@ apt_install() {
   sudo env DEBIAN_FRONTEND=noninteractive apt-get -o DPkg::Lock::Timeout=300 install -y -q --no-install-recommends "$@"
 }
 
-# ── Legacy apt source handoff (pre-mise bootstrap VMs) ────────────────────────
-# Old vm/bootstrap.sh wrote github-cli.list (external keyring) and used
-# add-apt-repository for fish-shell/release-4. If those stay beside mise's
-# deb822 [bootstrap.apt.sources] files, apt fails with conflicting Signed-By.
-APT_SOURCES_DIR=/etc/apt/sources.list.d
-APT_KEYRINGS_DIR=/etc/apt/keyrings
-
-retire_legacy_apt_sources() {
-  local removed=0
-  local gh_list="${APT_SOURCES_DIR}/github-cli.list"
-  if [[ -f "${gh_list}" ]] && grep -q 'cli\.github\.com/packages' "${gh_list}" 2>/dev/null; then
-    log "Removing legacy ${gh_list} before mise manages github-cli.sources..."
-    sudo rm -f "${gh_list}" "${APT_KEYRINGS_DIR}/githubcli-archive-keyring.gpg"
-    removed=1
-  fi
-
-  local fish_legacy
-  shopt -s nullglob
-  for fish_legacy in "${APT_SOURCES_DIR}"/fish-shell-ubuntu-release-4-*.sources \
-                     "${APT_SOURCES_DIR}"/fish-shell-ubuntu-release-4-*.list; do
-    log "Removing legacy ${fish_legacy} before mise manages fish.sources..."
-    sudo rm -f "${fish_legacy}"
-    removed=1
-  done
-  shopt -u nullglob
-
-  [[ "${removed}" == 0 ]] || log_success "Retired legacy apt source file(s)."
-}
-
 # ── CA trust store guard ──────────────────────────────────────────────────────
 # Roots distrusted after a CA key compromise, by their /etc/ssl/certs name.
 # eMudhra intermediates (LP #2171507) chain to emSign ECC Root CA - G3 and,
@@ -256,16 +227,12 @@ ensure_tmux() {
 if [[ "${BASH_SOURCE[0]}" == "$0" ]]; then
   prepend_local_bin
   case "${1:-}" in
-    pre-packages)
-      retire_legacy_apt_sources
-      ensure_trust_store
-      ;;
-    trust-store) ensure_trust_store ;;
-    docker)      ensure_docker ;;
-    github-ssh)  ensure_github_ssh ;;
-    tmux)        ensure_tmux ;;
+    pre-packages) ensure_trust_store ;;
+    docker)       ensure_docker ;;
+    github-ssh)   ensure_github_ssh ;;
+    tmux)         ensure_tmux ;;
     *)
-      printf 'Usage: %s <pre-packages|trust-store|docker|github-ssh|tmux>\n' "${0##*/}" >&2
+      printf 'Usage: %s <pre-packages|docker|github-ssh|tmux>\n' "${0##*/}" >&2
       exit 1
       ;;
   esac

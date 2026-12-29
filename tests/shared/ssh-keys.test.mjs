@@ -142,24 +142,6 @@ test('with no agent and no public key, bootstrap continues with the setup steps 
     assert.match(result.stdout, /Use the SSH agent/);
 });
 
-test('old on-disk private keys are flagged for removal, never deleted', t => {
-    // Arrange
-    const f = fixture(t);
-    f.linkPersonal();
-    f.agentServes(EXE, GITHUB);
-    const legacy = ['id_ed25519_exe', 'id_ed25519'].map(name => path.join(f.home, '.ssh', name));
-    for (const file of legacy) fs.writeFileSync(file, 'old private key', { mode: 0o600 });
-
-    // Act
-    const result = f.run();
-
-    // Assert
-    assert.equal(result.status, 0, result.stderr);
-    for (const file of legacy) assert.equal(fs.readFileSync(file, 'utf8'), 'old private key');
-    assert.match(result.stderr, /old on-disk exe\.dev key/);
-    assert.match(result.stderr, /old on-disk GitHub key/);
-});
-
 test('a work machine gets no key, no ~/.ssh and no output', t => {
     // Arrange: no managed link - neither a missing ~/.ssh/config nor the
     // machine's own file may count as personal, even with the agent serving.

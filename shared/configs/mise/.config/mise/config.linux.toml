@@ -30,6 +30,20 @@ gpgcheck=1
 gpgkey=https://download.docker.com/linux/fedora/gpg
 """
 
+[bootstrap.files."/etc/yum.repos.d/gh-cli.repo"]
+phase   = "pre-packages"
+owner   = "root"
+group   = "root"
+mode    = "0644"
+content = """
+[gh-cli]
+name=packages for the GitHub CLI
+baseurl=https://cli.github.com/packages/rpm
+enabled=1
+gpgcheck=1
+gpgkey=https://cli.github.com/packages/githubcli-archive-keyring.asc
+"""
+
 [bootstrap.files."/etc/yum.repos.d/1password.repo"]
 phase     = "pre-packages"
 owner     = "root"

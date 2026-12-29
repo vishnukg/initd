@@ -10,14 +10,13 @@ set -euo pipefail
 ROOT_DIR="${ROOT_DIR:-$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)}"
 LINUX_DIR="${LINUX_DIR:-${ROOT_DIR}/linux}"
 SHARED_DIR="${SHARED_DIR:-${ROOT_DIR}/shared}"
-SCRIPTS_DIR="${SCRIPTS_DIR:-${LINUX_DIR}/scripts}"
 
 export BACKUP_ROOT="${BACKUP_ROOT:-${HOME}/.config/initd-backups/$(date +%Y%m%d%H%M%S).$$}"
 
 # shellcheck disable=SC1091
 source "${SHARED_DIR}/lib/bootstrap.sh"
 
-# ── Pre-packages hooks (repos, conflicts, Intel video codecs) ─────────────────
+# ── Pre-packages hooks (conflicts, RPM Fusion, Intel video codecs) ────────────
 
 missing_rpms() {
   [[ "$#" -gt 0 ]] || return 0
@@ -34,14 +33,6 @@ check_docker_conflicts() {
     log_info "Remove those packages first, then re-run bootstrap.sh. Existing container data is left untouched."
     return 1
   fi
-}
-
-ensure_gh_repo() {
-  if command -v gh >/dev/null 2>&1 || [[ -f /etc/yum.repos.d/gh-cli.repo ]]; then
-    return 0
-  fi
-  log "Adding GitHub CLI dnf repository..."
-  sudo dnf config-manager addrepo --from-repofile=https://cli.github.com/packages/rpm/gh-cli.repo
 }
 
 has_intel_gpu() {
@@ -532,7 +523,6 @@ update_firmware() {
 # ── Phase runners ─────────────────────────────────────────────────────────────
 run_pre_packages() {
   check_docker_conflicts
-  ensure_gh_repo
   ensure_video_codecs
 }
 
@@ -563,7 +553,7 @@ run_post_dotfiles() {
 }
 
 run_post_tools() {
-  run_node "${SCRIPTS_DIR}/wallpaper.mjs" ensure
+  run_node "${LINUX_DIR}/scripts/wallpaper.mjs" ensure
   run_node "${LINUX_DIR}/setup-apps.mjs" all
 }
 

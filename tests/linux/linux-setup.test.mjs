@@ -8,7 +8,7 @@
 //      activation, and hook ordering).
 //   2. Linux app setup (linux/setup-apps.mjs: Firefox profile discovery, links,
 //      zoom safety, default browser).
-//   3. Linux hooks (linux/hooks.sh: Docker conflict guard, gh repo, video
+//   3. Linux hooks (linux/hooks.sh: Docker conflict guard, video
 //      codecs, unused daemons, firewall, Wi-Fi power save script, i2c access,
 //      gsettings, blueman headless, local fonts, wallpapers, firmware).
 //   4. Thin linux/bootstrap.sh wrapper and shared fisher hook.

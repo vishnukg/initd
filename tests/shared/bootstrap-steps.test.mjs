@@ -22,7 +22,7 @@ function runWrapperSteps(t, platform, args, { savedEnv = false } = {}) {
     const result = spawnSync('bash', ['-c', `
 source "$1"
 for fn in $(compgen -A function); do
-  case "$fn" in dispatch_mise_bootstrap_cli|run_mise_bootstrap|run_mise_update|has_saved_env|log|log_*|initd_*|usage) continue ;; esac
+  case "$fn" in dispatch_mise_bootstrap_cli|run_mise_bootstrap|run_mise_update|prepare_mise|has_saved_env|log|log_*|initd_*|usage) continue ;; esac
   eval "$fn() { echo \\"step $fn\\\${*:+ \\$*}\\" >> \\"$STEPS_LOG\\"; }"
 done
 resolve_env_set() { echo "step resolve_env_set\${*:+ \$*}" >> "$STEPS_LOG"; echo "${platform}-personal"; }
@@ -173,7 +173,7 @@ echo 'printf "#!/bin/sh\\necho 2026.12.99\\n" > "$MISE_INSTALL_PATH"; chmod +x "
         env: { PATH: `${tools}:${otherBin}:${localBin}:/usr/bin:/bin`, HOME: home, NO_COLOR: '1', CALLS_LOG: log },
     });
     const calls = fs.readFileSync(log, 'utf8');
-    return { ...result, calls, localMise: path.join(localBin, 'mise'), otherMise: path.join(otherBin, 'mise') };
+    return { ...result, calls, localMise: path.join(localBin, 'mise') };
 }
 
 test('ensure_mise_local keeps a current standalone mise', t => {
@@ -213,9 +213,7 @@ test('ensure_mise_local installs the standalone mise beside a package-managed on
     // Assert
     assert.equal(result.status, 0, result.stderr);
     assert.match(result.calls, /^curl .*https:\/\/mise\.run\n$/);
-    assert.ok(result.stdout.includes(`${result.otherMise} is not the standalone mise`), result.stdout);
     assert.ok(result.stdout.endsWith(`using ${result.localMise}\n`), result.stdout);
-    assert.ok(result.stderr.includes(`Another mise is installed: ${result.otherMise}.`), result.stderr);
 });
 
 test('bootstrap refuses to run as root', () => {
