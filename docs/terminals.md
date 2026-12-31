@@ -95,10 +95,10 @@ The videv app still opens the box in kitty.
 - **No cursor trail**: on top of the ~20 ms echo it made the cursor visibly late.
 - `font-thicken` and the two `adjust-cell-*` settings match kitty's weight and
   cell size on a Retina screen (20x39 pixels; Ghostty alone rounds to 19x38).
-- **`window-vsync` is on**, the default. Off was tried on 2026-12-31. In 1.4 the
-  screen timer sleeps when idle and Ghostty draws at once while it wakes, so a
-  single key should not wait either way (read from the source, not timed). Off can
-  tear, and Ghostty's docs warn of kernel panics, last reported on macOS 14.
+- **`window-vsync = false`**: both were tried on 2026-12-31, and with it on typing
+  visibly stuttered more. Off can tear, and Ghostty's docs warn of kernel panics
+  (last reported on macOS 14) and trouble with DisplayLink monitors, so remove it
+  first if the Mac crashes. Only new windows pick up a change.
 
 It was the dev box terminal on both platforms until 2026-12-29. On the Linux
 laptop it stays removed:

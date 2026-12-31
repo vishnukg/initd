@@ -22,8 +22,9 @@ title = "👻"
 macos-option-as-alt = true
 
 # --- Speed ---
-# Ghostty's default. Off was tried and gains little for typing: docs/terminals.md.
-window-vsync = true
+# On, typing visibly stutters more. Ghostty's docs warn of macOS kernel panics with
+# this off: if the Mac crashes, remove it first. docs/terminals.md has the history.
+window-vsync = false
 
 # --- Cursor and bell ---
 cursor-style-blink = false
