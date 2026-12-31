@@ -22,9 +22,8 @@ title = "👻"
 macos-option-as-alt = true
 
 # --- Speed ---
-# Draw at once instead of waiting for the next screen refresh. Ghostty's docs
-# warn of macOS kernel panics with this off: if the Mac crashes, remove it first.
-window-vsync = false
+# Ghostty's default. Off was tried and gains little for typing: docs/terminals.md.
+window-vsync = true
 
 # --- Cursor and bell ---
 cursor-style-blink = false

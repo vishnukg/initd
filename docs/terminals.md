@@ -86,15 +86,19 @@ The videv app still opens the box in kitty.
 
 - **Same SSH path as kitty**: same script, same `~/.ssh/config`, same shared
   connection. Any difference in feel is the terminal's own drawing.
+- **Typing lag here is the network, not the terminal** (measured 2026-12-31 with no
+  terminal involved): about 21 ms per key, with Wi-Fi spikes of 90 ms and more;
+  tmux and fish add about 2 ms. kitty and iTerm2 on the box lagged the same.
+  Compare only windows that show the cloud label: a local one has no delay.
 - **tmux needs its `xterm-ghostty` line** in `terminal-features`, on the box too.
   Without `sync`, redraws arrive in pieces.
 - **No cursor trail**: on top of the ~20 ms echo it made the cursor visibly late.
 - `font-thicken` and the two `adjust-cell-*` settings match kitty's weight and
   cell size on a Retina screen (20x39 pixels; Ghostty alone rounds to 19x38).
-- **`window-vsync = false`**: Ghostty's own setting for the lowest typing delay.
-  Its docs warn of macOS kernel panics (14.4 and later) and trouble with
-  DisplayLink monitors, so remove it first if the Mac crashes or a monitor
-  misbehaves. Only new windows pick up a change.
+- **`window-vsync` is on**, the default. Off was tried on 2026-12-31. In 1.4 the
+  screen timer sleeps when idle and Ghostty draws at once while it wakes, so a
+  single key should not wait either way (read from the source, not timed). Off can
+  tear, and Ghostty's docs warn of kernel panics, last reported on macOS 14.
 
 It was the dev box terminal on both platforms until 2026-12-29. On the Linux
 laptop it stays removed:
