@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { configureBrave, withSettings, PREFERENCES, LOCAL_STATE } from '../../linux/setup-apps.mjs';
+import { appearance, configureBrave, withSettings, LAUNCHER_FLAGS, PREFERENCES, LOCAL_STATE } from '../../linux/setup-apps.mjs';
 
 function fixture(t, status = 1) {
     const home = fs.mkdtempSync(path.join(os.tmpdir(), 'initd-brave-'));
@@ -15,14 +15,14 @@ function fixture(t, status = 1) {
     fs.mkdirSync(profile, { recursive: true });
     fs.writeFileSync(path.join(root, 'Local State'), JSON.stringify({ profile: { last_used: 'Profile 2' }, brave: { p3a: { enabled: true, randomness_meta: { express: 4 } } } }));
     const preferences = path.join(profile, 'Preferences');
-    const current = { partition: { per_host_zoom_levels: { x: { 'example.org': { zoom_level: 2 } } } }, webkit: { webprefs: { fonts: { standard: { Zyyy: 'My Font' } } } }, browser: { theme: { color_scheme2: 2 } } };
+    const current = { partition: { per_host_zoom_levels: { x: { 'example.org': { zoom_level: 2 } } } }, webkit: { webprefs: { fonts: { standard: { Zyyy: 'My Font', Jpan: 'My Japanese Font' } } } }, browser: { theme: { color_scheme2: 2 } } };
     fs.writeFileSync(preferences, JSON.stringify(current));
     const desktop = path.join(home, 'system.desktop');
     fs.writeFileSync(desktop, '[Desktop Entry]\nExec=/usr/bin/brave-browser-stable %U\n[Desktop Action new-window]\nExec=/usr/bin/brave-browser-stable\n[Desktop Action new-private-window]\nExec=/usr/bin/brave-browser-stable --incognito\n');
     return { preferences, profile, current, options: { home, configHome, dataHome, desktop, run: () => ({ status }), log() {}, warn() {} } };
 }
 
-test('Brave setup preserves user choices and site zoom, backs up once and scales every launcher action', t => {
+test('Brave setup matches Firefox text sizes, preserves site zoom, backs up once and scales every launcher action', t => {
     // Arrange
     const f = fixture(t);
     const before = fs.readFileSync(f.preferences, 'utf8');
@@ -37,16 +37,33 @@ test('Brave setup preserves user choices and site zoom, backs up once and scales
     // Assert
     assert.equal(backups.length, 1);
     assert.equal(fs.readFileSync(path.join(f.profile, backups[0]), 'utf8'), before);
-    assert.ok(Math.abs(1.2 ** actual.partition.default_zoom_level.x - 1.0) < 1e-12);
+    const pageScale = appearance.interfaceScale * 1.2 ** actual.partition.default_zoom_level.x;
+    assert.ok(Math.abs(pageScale - 1.4) < 1e-12, 'interface scale times zoom is Firefox\'s 140%');
     assert.equal(actual.webkit.webprefs.default_font_size, 16);
-    assert.equal(actual.webkit.webprefs.default_fixed_font_size, 14);
+    assert.equal(actual.webkit.webprefs.default_fixed_font_size, 12);
     assert.deepEqual(actual.partition.per_host_zoom_levels, f.current.partition.per_host_zoom_levels);
-    assert.deepEqual(actual.webkit.webprefs.fonts, f.current.webkit.webprefs.fonts);
+    assert.deepEqual(actual.webkit.webprefs.fonts, {
+        standard: { Zyyy: 'serif', Jpan: 'My Japanese Font' }, serif: { Zyyy: 'serif' },
+        sansserif: { Zyyy: 'sans-serif' }, fixed: { Zyyy: 'monospace' },
+    });
     assert.deepEqual(actual.browser.theme, f.current.browser.theme);
     assert.equal(launcher.match(/--ozone-platform-hint=auto/g).length, 3);
-    assert.doesNotMatch(launcher, /--force-device-scale-factor=/);
-    assert.match(launcher, /--ozone-platform-hint=auto %U/);
-    assert.match(launcher, /--ozone-platform-hint=auto --incognito/);
+    assert.equal(launcher.match(/--force-device-scale-factor=1\.2(?=\s)/g).length, 3);
+    assert.equal(launcher.match(/--enable-features=OverlayScrollbar:mode\/overlay/g).length, 3);
+    assert.match(launcher, /mode\/overlay %U$/m);
+    assert.match(launcher, /mode\/overlay --incognito$/m);
+});
+
+test('the WhatsApp launcher starts Brave with the same flags', () => {
+    // Arrange
+    const file = new URL('../../linux/configs/applications/whatsapp.desktop', import.meta.url);
+
+    // Act
+    const args = fs.readFileSync(file, 'utf8').match(/^Exec=(.*)$/m)[1].split(' ');
+
+    // Assert
+    assert.deepEqual(args.slice(1, -1), LAUNCHER_FLAGS);
+    assert.equal(args.at(-1), '--app=https://web.whatsapp.com/');
 });
 
 test('Brave setup applies the captured toggles, Google search and Local State, keeping what the browser wrote', t => {

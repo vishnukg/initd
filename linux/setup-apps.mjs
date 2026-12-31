@@ -2,7 +2,8 @@
 // Linux desktop app setup that doesn't fit static symlinks:
 //   - Firefox: default browser, profile discovery/init, user.js/userChrome.css
 //     links, and transactional 140% default zoom in content-prefs.sqlite
-//   - Brave: native Wayland launcher shadow + Preferences / Local State merges
+//   - Brave: launcher shadow with the interface scale + Preferences / Local State
+//     merges, sized to match Firefox
 //
 // Usage: setup-apps.mjs [all|firefox|brave]
 import fs from 'node:fs';
@@ -213,7 +214,7 @@ export function configureFirefox({
 // ── Brave ────────────────────────────────────────────────────────────────────
 
 const readBraveConfig = name => JSON.parse(fs.readFileSync(new URL(`./configs/brave/${name}`, import.meta.url), 'utf8'));
-const appearance = readBraveConfig('appearance.json');
+export const appearance = readBraveConfig('appearance.json');
 export const PREFERENCES = readBraveConfig('preferences.json');
 export const LOCAL_STATE = readBraveConfig('local-state.json');
 
@@ -245,11 +246,23 @@ export function appearancePreferences(current) {
     const web = (next.webkit ??= {}).webprefs ??= {};
     web.default_font_size = appearance.fontSize;
     web.default_fixed_font_size = appearance.monospaceFontSize;
+    // Zyyy is Chromium's "any script" entry; per-script choices stay.
+    for (const [family, font] of Object.entries(appearance.fonts)) ((web.fonts ??= {})[family] ??= {}).Zyyy = font;
     const zoom = (next.partition ??= {}).default_zoom_level ??= {};
     // Chromium stores log-base-1.2 zoom levels; x is the default partition.
-    zoom.x = Math.log(appearance.pageZoom) / Math.log(1.2);
+    // The interface scale enlarges pages too, so only the remainder is zoom.
+    zoom.x = Math.log(appearance.pageZoom / appearance.interfaceScale) / Math.log(1.2);
     return next;
 }
+
+// Whichever launcher starts Brave first sets these for every window, so
+// linux/configs/applications/whatsapp.desktop carries the same ones.
+export const LAUNCHER_FLAGS = [
+    '--ozone-platform-hint=auto',
+    `--force-device-scale-factor=${appearance.interfaceScale}`,
+    // Scrollbars drawn over the page, only while it scrolls.
+    '--enable-features=OverlayScrollbar:mode/overlay',
+];
 
 export function scaledLauncher(text) {
     let count = 0;
@@ -258,7 +271,7 @@ export function scaledLauncher(text) {
         const rest = args
             .replace(/\s+--force-device-scale-factor=\S+/g, '')
             .replace(/\s+--ozone-platform-hint=\S+/g, '');
-        return `Exec=${binary} --ozone-platform-hint=auto${rest}`;
+        return `Exec=${binary} ${LAUNCHER_FLAGS.join(' ')}${rest}`;
     });
     if (!count) throw new Error('No supported Brave Exec entries found.');
     return result;
@@ -276,7 +289,7 @@ export function configureBrave({
         return;
     }
     replaceWithBackup(path.join(dataHome, 'applications/brave-browser.desktop'), scaledLauncher(fs.readFileSync(desktop, 'utf8')), 0o644);
-    log('Brave launcher: native Wayland scaling (--ozone-platform-hint=auto).');
+    log(`Brave launcher: native Wayland, ${appearance.interfaceScale}x interface scale on top of the monitor's, scrollbars only while scrolling.`);
 
     const running = run('pgrep', ['-x', 'brave'], { encoding: 'utf8' });
     if (running.status !== 1) {
@@ -296,7 +309,7 @@ export function configureBrave({
     const current = JSON.parse(fs.readFileSync(preferences, 'utf8'));
     const next = appearancePreferences(current);
     if (JSON.stringify(current) !== JSON.stringify(next)) replaceWithBackup(preferences, JSON.stringify(next));
-    log('Brave profile: 100% native page zoom, 16px standard font, 14px monospace font, Google search, Leo/Rewards/Wallet/News UI off.');
+    log(`Brave profile: pages at ${Math.round(appearance.pageZoom * 100)}% like Firefox, ${appearance.fontSize}px standard font, ${appearance.monospaceFontSize}px monospace font, Google search, Leo/Rewards/Wallet/News UI off.`);
     const nextState = withSettings(state, LOCAL_STATE);
     if (JSON.stringify(state) !== JSON.stringify(nextState)) replaceWithBackup(stateFile, JSON.stringify(nextState));
     log('Brave: P3A/metrics and background mode off, Memory Saver on.');

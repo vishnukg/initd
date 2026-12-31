@@ -3,12 +3,14 @@
 # (no tabs or toolbar), sharing Brave's process and profile, so it adds no
 # second Chromium the way a wrapper (ZapZap, Electron) would. Notifications
 # only arrive while the window is open. Icon comes from MoreWaita.
+# The flags are LAUNCHER_FLAGS in linux/setup-apps.mjs: whichever launcher starts
+# Brave first sets them for every window.
 Version=1.0
 Type=Application
 Name=WhatsApp
 Comment=WhatsApp Web in its own Brave window
 TryExec=brave-browser
-Exec=brave-browser --ozone-platform-hint=auto --app=https://web.whatsapp.com/
+Exec=brave-browser --ozone-platform-hint=auto --force-device-scale-factor=1.2 --enable-features=OverlayScrollbar:mode/overlay --app=https://web.whatsapp.com/
 Icon=whatsapp
 Categories=Network;InstantMessaging;Chat;
 Keywords=chat;messages;whatsapp;

@@ -1,5 +1,12 @@
 {
-  "pageZoom": 1.0,
+  "interfaceScale": 1.2,
+  "pageZoom": 1.4,
   "fontSize": 16,
-  "monospaceFontSize": 14
+  "monospaceFontSize": 12,
+  "fonts": {
+    "standard": "serif",
+    "serif": "serif",
+    "sansserif": "sans-serif",
+    "fixed": "monospace"
+  }
 }
