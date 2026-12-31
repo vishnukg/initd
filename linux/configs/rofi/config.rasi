@@ -1,26 +1,15 @@
 /* Frosted card palette for rofi (wallpaper picker and exit prompt).
  * Hyprland blurs behind it (the "rofi" layer rule in hyprland.lua). */
 configuration {
-    modi:                "drun,window,run";
     font:                "Inter Medium 14";
     show-icons:          true;
     icon-theme:          "MoreWaita";
-    drun-display-format: "{name}";
-    /* Matching: fuzzy, so "fx" reaches Firefox, and the list is RANKED by
-       match quality (fzf scoring) instead of staying alphabetical with the
-       non-matches filtered out -- the best match is the first row as you
-       type. drun matches on the app name, generic name and keywords only:
-       the defaults also searched the Exec line and the categories, which put
-       half the menu under "files". */
+    /* Fuzzy, and ranked by match quality (fzf scoring): the best match is the
+       first row as you type. */
     matching:            "fuzzy";
     sort:                true;
     sorting-method:      "fzf";
-    drun-match-fields:   "name,generic,keywords";
-    display-drun:        "󰍉";
-    display-window:      "󰖴";
-    display-run:         "󰍉";
     display-dmenu:       "󰍉";
-    sidebar-mode:        false;
     hover-select:        true;
     me-select-entry:     "";
     me-accept-entry:     "MousePrimary";
@@ -67,7 +56,7 @@ inputbar {
     children:         [ prompt, entry ];
 }
 
-/* The magnifier (a Nerd Font glyph via display-drun & co). */
+/* The magnifier (a Nerd Font glyph via display-dmenu). */
 prompt {
     font:       "Symbols Nerd Font 16";
     text-color: @accent;

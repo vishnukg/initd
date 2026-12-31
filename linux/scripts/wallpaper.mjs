@@ -9,6 +9,7 @@
 //   rotate             `next`, if rotation is on (the hourly timer runs this)
 //   rotation on|off|toggle|status
 //   ensure             make sure the wallpaper link exists (every login)
+//   current            print the current image
 //
 // hyprpaper.conf points at ~/.local/state/initd/wallpaper, a link to the
 // current image *pre-scaled to the largest monitor* in ~/.cache/initd. So
@@ -21,7 +22,6 @@ import crypto from 'node:crypto';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { realpathSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 
 const HOME = os.homedir();
@@ -256,7 +256,7 @@ function setRotation(on) {
     else fs.rmSync(ROTATE_FILE, { force: true });
 }
 
-if (process.argv[1] && realpathSync(process.argv[1]) === fileURLToPath(import.meta.url)) {
+if (process.argv[1] && fs.realpathSync(process.argv[1]) === fileURLToPath(import.meta.url)) {
     const [command, arg] = process.argv.slice(2);
     try {
         switch (command) {

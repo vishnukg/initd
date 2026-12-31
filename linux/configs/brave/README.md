@@ -34,10 +34,11 @@ against the configured one to add more):
   background, Brave News, Rewards and Talk cards off; Brave News not opted in.
 - Wide address bar showing full URLs (no elision); system title bar and
   borders instead of Brave's own frame.
-- Google as the search engine in normal and private windows, with speculative
-  page preloading (`net.network_prediction_options`) and navigation prefetch off.
-  The two dictionaries are what Brave itself wrote for that choice, minus the
-  identifiers of the source profile.
+- Google as the search engine in normal and private windows. The two
+  dictionaries are what Brave itself wrote for that choice, minus the identifiers
+  of the source profile and the values Brave resets at every start (the icon
+  address, and navigation prefetch in normal windows). Page preloading needs no
+  entry: it is off by default in Brave, which drops the setting from the file.
 
 `local-state.json` turns off P3A, metrics reporting, and background mode, and
 enables Memory Saver (browser-wide, in `Local State`).

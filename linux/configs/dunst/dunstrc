@@ -2,9 +2,10 @@
     monitor           = 0
     follow            = mouse
     width             = 380
-    height            = 300
+    # Up to 300 px. A bare 300 has meant exactly 300 since dunst 1.12.
+    height            = (0, 300)
     origin            = top-right
-    offset            = 10x52
+    offset            = (10, 52)
     notification_limit = 4
     progress_bar      = true
     progress_bar_height = 8
@@ -13,7 +14,6 @@
     progress_bar_max_width = 280
     progress_bar_corner_radius = 4
     indicate_hidden   = yes
-    transparency      = 22
     separator_height  = 1
     padding           = 14
     horizontal_padding = 14
@@ -48,22 +48,24 @@
     mouse_middle_click = do_action, close_current
     mouse_right_click = close_all
 
+# c7 is 78% opaque: Hyprland blurs what shows through (dunst-blur in
+# hyprland.lua). The `transparency` setting is X11 only.
 [urgency_low]
-    background  = "#111520"
+    background  = "#111520c7"
     foreground  = "#f0f2f7"
     frame_color = "#2a3040"
     highlight   = "#8cc8f2"
     timeout     = 3
 
 [urgency_normal]
-    background  = "#111520"
+    background  = "#111520c7"
     foreground  = "#f0f2f7"
     frame_color = "#323b4f"
     highlight   = "#8cc8f2"
     timeout     = 4
 
 [urgency_critical]
-    background  = "#111520"
+    background  = "#111520c7"
     foreground  = "#f0f2f7"
     frame_color = "#e0788a"
     highlight   = "#e0788a"

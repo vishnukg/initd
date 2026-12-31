@@ -761,8 +761,8 @@ disable_unused_daemons
     assert.equal(result.status, 0, result.stderr || result.stdout);
     const sudoCalls = fs.readFileSync(calls, 'utf8').trim().split('\n');
     assert.deepEqual(sudoCalls, [
-        'systemctl disable --now NetworkManager-wait-online.service stratisd.service raid-check.timer atd.service',
-        'systemctl mask --now switcheroo-control.service mdmonitor.service',
+        'systemctl --quiet disable --now NetworkManager-wait-online.service stratisd.service raid-check.timer atd.service',
+        'systemctl --quiet mask --now switcheroo-control.service mdmonitor.service',
     ]);
 });
 

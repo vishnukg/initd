@@ -104,11 +104,8 @@ hl.on("hyprland.start", function()
     hl.exec_cmd("nm-applet")
     hl.exec_cmd("blueman-applet")
     -- 1Password is the SSH agent for GitHub and the dev box. It registers its
-    -- tray icon once and never retries, so wait up to 10 s for the bar.
-    hl.exec_cmd([[for i in $(seq 50); do
-            busctl --user status org.kde.StatusNotifierWatcher >/dev/null 2>&1 && break
-            sleep 0.2
-        done
+    -- tray icon once and never retries, so wait up to 10 s for the bar's tray.
+    hl.exec_cmd([[gdbus wait --session --timeout 10 org.kde.StatusNotifierWatcher
         exec 1password --silent]])
 end)
 
@@ -233,8 +230,7 @@ hl.config({
     general = {
         gaps_in = 6, -- per side, so 12 between tiled windows
         gaps_out = 10, -- shell.qml's bar margin must match
-        -- Ultra-thin 1px specular glass rim catching light from top-left.
-        border_size = 1,
+        -- Specular glass rim on the 1px border, catching light from top-left.
         col = {
             active_border = { colors = { "rgba(e6f4ffbb)", "rgba(8cc8f266)", "rgba(ffffff34)" }, angle = 45 },
             inactive_border = { colors = { "rgba(ffffff24)", "rgba(8cc8f210)" }, angle = 45 },
@@ -285,8 +281,6 @@ hl.config({
         -- no-blur-apps keeps app windows out. Quick Settings' Liquid Glass
         -- slider tunes size/vibrancy live via ~/.local/state/initd/glass.lua.
         blur = {
-            enabled = true,
-            size = 8,
             passes = 2,
             contrast = 1.04,
             brightness = 0.94,
@@ -298,9 +292,7 @@ hl.config({
         },
         dim_around = 0.28,
         shadow = {
-            enabled = true,
             range = 34,
-            render_power = 3,
             offset = { 0, 8 },
             color = "rgba(0000005c)",
             color_inactive = "rgba(00000032)",

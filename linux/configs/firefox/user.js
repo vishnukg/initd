@@ -44,7 +44,6 @@ user_pref("font.name.monospace.x-unicode", "monospace");
 user_pref("gfx.webrender.all", true);
 user_pref("gfx.webrender.precache-shaders", true);
 user_pref("widget.dmabuf.force-enabled", true);
-user_pref("media.ffmpeg.vaapi.enabled", true);
 user_pref("media.rdd-ffmpeg.enabled", true);
 user_pref("gfx.canvas.accelerated.cache-items", 4096);
 user_pref("gfx.canvas.accelerated.cache-size", 512);
@@ -56,7 +55,6 @@ user_pref("gfx.content.skia-font-cache-size", 20);
 // back/forward and tab switches, and write session restore less frequently.
 user_pref("nglayout.initialpaint.delay", 0);
 user_pref("nglayout.initialpaint.delay_in_oopif", 0);
-user_pref("content.notify.interval", 100000);
 user_pref("network.http.max-connections", 1800);
 user_pref("network.http.max-persistent-connections-per-server", 10);
 user_pref("network.http.max-urgent-start-excessive-connections-per-host", 5);
@@ -82,8 +80,7 @@ user_pref("full-screen-api.transition-duration.enter", "0 0");
 user_pref("full-screen-api.transition-duration.leave", "0 0");
 user_pref("full-screen-api.warning.timeout", 0);
 
-// ── Trim background bloat (Pocket, telemetry) ────────────────────────────────
-user_pref("extensions.pocket.enabled", false);
+// ── No sponsored stories or telemetry ────────────────────────────────────────
 user_pref("browser.newtabpage.activity-stream.feeds.section.topstories", false);
 user_pref("browser.newtabpage.activity-stream.feeds.telemetry", false);
 user_pref("browser.newtabpage.activity-stream.telemetry", false);

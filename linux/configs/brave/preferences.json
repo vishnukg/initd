@@ -36,7 +36,6 @@
   "brave.today.opted_in": false,
   "brave.wallet.show_wallet_icon_on_toolbar": false,
   "browser.custom_chrome_frame": false,
-  "net.network_prediction_options": 2,
   "ntp.shortcust_visible": false,
   "omnibox.prevent_url_elisions": true,
   "default_search_provider_data.template_url_data": {
@@ -51,7 +50,6 @@
     "created_from_play_api": false,
     "doodle_url": "",
     "enforced_by_policy": false,
-    "favicon_url": "https://www.google.com/images/branding/product/ico/googleg_alldp.ico",
     "featured_by_policy": false,
     "image_search_branding_label": "",
     "image_translate_source_language_param_key": "sourcelang",
@@ -69,7 +67,6 @@
     "originating_url": "",
     "policy_origin": 0,
     "preconnect_to_search_url": true,
-    "prefetch_likely_navigations": false,
     "prepopulate_id": 1,
     "safe_for_autoreplace": true,
     "search_intent_params": [
@@ -97,7 +94,6 @@
     "created_from_play_api": false,
     "doodle_url": "",
     "enforced_by_policy": false,
-    "favicon_url": "https://www.google.com/images/branding/product/ico/googleg_alldp.ico",
     "featured_by_policy": false,
     "image_search_branding_label": "",
     "image_translate_source_language_param_key": "sourcelang",

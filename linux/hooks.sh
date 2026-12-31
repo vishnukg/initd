@@ -317,12 +317,12 @@ disable_unused_daemons() {
   fi
   if [[ "${#to_disable[@]}" -gt 0 ]]; then
     log "Disabling unused daemons: ${to_disable[*]}"
-    sudo systemctl disable --now "${to_disable[@]}" >/dev/null 2>&1
+    sudo systemctl --quiet disable --now "${to_disable[@]}"
     log_success "Disabled ${#to_disable[@]} unused daemon(s)."
   fi
   if [[ "${#to_mask[@]}" -gt 0 ]]; then
     log "Masking static unused daemons: ${to_mask[*]}"
-    sudo systemctl mask --now "${to_mask[@]}" >/dev/null 2>&1
+    sudo systemctl --quiet mask --now "${to_mask[@]}"
     log_success "Masked ${#to_mask[@]} static unused daemon(s)."
   fi
 }
@@ -379,7 +379,7 @@ mask_desktop_user_units() {
     if [[ "$(systemctl --user is-enabled "${unit}" 2>/dev/null)" == "masked" ]]; then
       log_success "${unit} already masked."
     else
-      systemctl --user mask "${unit}" >/dev/null 2>&1
+      systemctl --user --quiet mask "${unit}"
       systemctl --user stop "${unit}" >/dev/null 2>&1 || true
       log_success "Masked ${unit}."
     fi
@@ -397,22 +397,22 @@ configure_user_units() {
     if [[ -L "${wants}" && ! -e "${default_want}" ]]; then
       log_success "hyprmoncfgd already wired to graphical-session.target."
     else
-      [[ -e "${default_want}" ]] && systemctl --user disable hyprmoncfgd.service >/dev/null 2>&1
-      systemctl --user add-wants graphical-session.target hyprmoncfgd.service >/dev/null 2>&1
+      [[ -e "${default_want}" ]] && systemctl --user --quiet disable hyprmoncfgd.service
+      systemctl --user --quiet add-wants graphical-session.target hyprmoncfgd.service
       log_success "hyprmoncfgd wired to graphical-session.target (Hyprland-only)."
     fi
     systemctl --user start hyprmoncfgd.service >/dev/null 2>&1 || true
   fi
 
-  systemctl --user enable --now night-light-schedule.timer >/dev/null 2>&1
-  systemctl --user enable night-light-schedule.service >/dev/null 2>&1
+  systemctl --user --quiet enable --now night-light-schedule.timer
+  systemctl --user --quiet enable night-light-schedule.service
   systemctl --user start night-light-schedule.service >/dev/null 2>&1 || true
   log_success "Night-light schedule enabled (warm 19:00-07:00)."
 
-  systemctl --user enable initd-quickshell.service >/dev/null 2>&1
+  systemctl --user --quiet enable initd-quickshell.service
   log_success "Quickshell unit enabled (restarts on failure)."
 
-  systemctl --user enable --now initd-wallpaper-rotate.timer >/dev/null 2>&1
+  systemctl --user --quiet enable --now initd-wallpaper-rotate.timer
   log_success "Hourly wallpaper rotation timer enabled."
 }
 
@@ -438,8 +438,7 @@ apply_gsettings_theme() {
       && gsettings set org.gnome.desktop.interface document-font-name "Inter 12" \
       && gsettings set org.gnome.desktop.interface monospace-font-name "FiraCode Nerd Font 11" \
       && gsettings set org.gnome.desktop.interface font-antialiasing "grayscale" \
-      && gsettings set org.gnome.desktop.interface font-hinting "none" \
-      && gsettings set org.gnome.desktop.interface font-rgba-order "rgb"
+      && gsettings set org.gnome.desktop.interface font-hinting "none"
   } 2>/dev/null; then
     log_warn "gsettings could not write theme settings (no D-Bus session?) — skipping; re-run linux/hooks.sh post-dotfiles inside a desktop session."
     return
@@ -494,11 +493,7 @@ configure_blueman_headless() {
     log_warn "gsettings could not update blueman settings (no D-Bus session?) — skipping; re-run linux/hooks.sh post-dotfiles inside a desktop session."
     return
   fi
-  if pgrep -x blueman-applet >/dev/null 2>&1; then
-    sleep 1
-    pkill -x blueman-tray 2>/dev/null || true
-  fi
-  log_success "blueman tray disabled; blueman-applet stays as the pairing agent."
+  log_success "blueman tray disabled from the next login; blueman-applet stays as the pairing agent."
 }
 
 # ── Firmware update helper ────────────────────────────────────────────────────

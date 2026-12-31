@@ -144,16 +144,13 @@ gpgkey=https://brave-browser-rpm-release.s3.brave.com/brave-core.asc
 "dnf:docker-buildx-plugin"        = "latest"
 "dnf:docker-compose-plugin"       = "latest"
 
-# Build dependencies for mise-managed Python / Node
+# Compiler for nvim treesitter parsers, plus the headers Python needs when mise
+# has no prebuilt one for a version a project pins.
 "dnf:@c-development"              = "latest"
 "dnf:openssl-devel"               = "latest"
 "dnf:readline-devel"              = "latest"
-"dnf:libyaml-devel"               = "latest"
-"dnf:gmp-devel"                   = "latest"
 "dnf:zlib-ng-compat-devel"        = "latest"
 "dnf:libffi-devel"                = "latest"
-"dnf:libxml2-devel"               = "latest"
-"dnf:libxslt-devel"               = "latest"
 
 # ── Root-owned /etc drop-ins (copied, not linked) ──────────────────────
 [bootstrap.files."/etc/systemd/zram-generator.conf"]

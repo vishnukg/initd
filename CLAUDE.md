@@ -280,6 +280,6 @@ Fedora with Hyprland and Quickshell, Wayland only. **Read the component's entry 
 - `docs/colima.md` — Colima (Docker without Docker Desktop) setup and daily use
 - `docs/linux-desktop.md` — the Linux desktop, component by component: why each part is the way it is, and what was tried and dropped
 - `docs/hyprland.md` — why `hyprland.lua` is the way it is: autostart, Alt+Tab, what it avoids drawing, text and cursor
-- `docs/linux-monitors.md` — monitor hotplug/lid switching, manual per-monitor overrides, per-monitor scale, and the register of display shims (HYPRLAND_NO_RT, the session-target service, the BenQ's fixed monitor rule) with the condition for removing each
+- `docs/linux-monitors.md` — monitor hotplug/lid switching, manual per-monitor overrides, per-monitor scale, and the register of display shims (the session-target service, the BenQ's fixed monitor rule) with the condition for removing each
 - `docs/tmux-sessions.md` — tmux session/window/pane workflow and keybindings
 - `docs/remote-dev-box.md` — the exe.dev dev box (`ssh dev`): how it fits together, setting up a new personal machine, rebuilding the VM
