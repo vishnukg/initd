@@ -104,6 +104,7 @@ Runtime paths in `$HOME` are symlinks back into this repo. Editing happens **ins
 |---|---|
 | `~/.config/kitty` | `shared/configs/kitty/.config/kitty` |
 | `~/.ssh/config` | `shared/configs/ssh/.ssh/config` (exe.dev dev box; personal profile only) |
+| `~/.ssh/dev-box.sh` | `shared/configs/ssh/.ssh/dev-box.sh` (opens the dev box and reconnects; personal profile only) |
 
 ### macOS-only
 

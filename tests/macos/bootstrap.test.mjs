@@ -140,6 +140,7 @@ test('mise dotfiles deploys every macOS personal config, backs up unmanaged file
         ['.config/kitty', 'shared/configs/kitty/.config/kitty'],
         ['.colima/_templates/default.yaml', 'shared/configs/colima/.colima/_templates/default.yaml'],
         ['.ssh/config', 'shared/configs/ssh/.ssh/config'],
+        ['.ssh/dev-box.sh', 'shared/configs/ssh/.ssh/dev-box.sh'],
         ['.config/git/signing.gitconfig', 'macos/configs/git/signing.gitconfig'],
         ['.config/ghostty', 'macos/configs/ghostty'],
     ];
@@ -161,7 +162,7 @@ test('mise dotfiles deploys every macOS personal config, backs up unmanaged file
     // links and renders an empty local.gitconfig so git refuses to commit.
     const applyWorkUnset = f.mise('-E', 'macos-work', '--no-hooks', 'dot', 'apply', '--prune', '--yes');
     assert.equal(applyWorkUnset.status, 0, applyWorkUnset.stderr);
-    for (const rel of ['.ssh/config', '.config/git/signing.gitconfig', '.config/ghostty']) {
+    for (const rel of ['.ssh/config', '.ssh/dev-box.sh', '.config/git/signing.gitconfig', '.config/ghostty']) {
         assert.equal(fs.lstatSync(path.join(f.home, rel), { throwIfNoEntry: false }), undefined, `${rel} should be pruned on work`);
     }
     assert.equal(fs.readFileSync(localGit, 'utf8'), '');
@@ -198,7 +199,6 @@ test('mise macos-personal declares keyboard defaults and hooks in the right orde
         'post-packages:gh-auth',
         'post-packages:fonts',
         'post-dotfiles:1password-agent',
-        'post-dotfiles:videv-app',
         'post-dotfiles:local-fonts',
         'post-dotfiles:ssh-keys',
         'post-tools:agent-statuslines',
@@ -334,45 +334,6 @@ test('ensure_1password_agent_link manages personal links, cleans up on work, and
     fs.symlinkSync('/tmp/custom-agent.sock', socket);
     assert.equal(f.run('ensure_1password_agent_link').status, 0);
     assert.equal(fs.readlinkSync(socket), '/tmp/custom-agent.sock');
-});
-
-test('ensure_videv_app creates the dev box app once, removes it on work, and leaves an unrelated app alone', t => {
-    // Arrange: stand-ins that keep an app's script in a file inside it
-    const f = hooksFixture(t);
-    const app = path.join(f.home, 'Applications/videv.app');
-    const saved = path.join(app, 'script');
-    const sshConfig = path.join(f.home, '.ssh/config');
-    const run = () => {
-        const result = f.run(`
-            osacompile() { echo compiled; mkdir -p "$2" && printf '%s\\n' "$4" > "$2/script"; }
-            osadecompile() { cat "$1/script"; }
-            osascript() { [[ -f "$5" ]] && touch "$6/Icon"$'\\r'; }
-            ensure_videv_app`);
-        assert.equal(result.status, 0, result.stderr);
-        return result.stdout + result.stderr;
-    };
-    fs.mkdirSync(path.dirname(sshConfig), { recursive: true });
-    fs.symlinkSync(path.join(root, 'shared/configs/ssh/.ssh/config'), sshConfig);
-
-    // Act / Assert: created once, and the command inside survives AppleScript's quoting
-    assert.match(run(), /compiled[\s\S]*open videv from Spotlight/);
-    const [, quoted] = fs.readFileSync(saved, 'utf8').match(/^do shell script "(.*)"\n$/);
-    const opened = spawnSync('/bin/sh', ['-c', `open() { printf '<%s>' "$@"; }; ${quoted.replaceAll('\\"', '"')}`], {
-        env: { HOME: '/Users/me' }, encoding: 'utf8',
-    });
-    assert.equal(opened.stdout, '<-na><kitty><--args><-o><shell=/bin/sh /Users/me/.config/kitty/dev-box.sh>');
-    assert.doesNotMatch(run(), /compiled/);
-
-    // Act / Assert: a work machine has no managed ~/.ssh/config
-    fs.rmSync(sshConfig);
-    assert.match(run(), /Removed the personal dev box app/);
-    assert.equal(fs.existsSync(app), false);
-
-    // Act / Assert: somebody else's videv.app is never touched
-    fs.mkdirSync(app, { recursive: true });
-    fs.writeFileSync(saved, 'display dialog "mine"\n');
-    assert.match(run(), /untouched/);
-    assert.equal(fs.readFileSync(saved, 'utf8'), 'display dialog "mine"\n');
 });
 
 test('ensure_docker_config invokes docker-config.mjs via mise exec node@lts and prescan_claude survives missing claude', t => {

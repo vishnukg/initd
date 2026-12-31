@@ -1,8 +1,8 @@
 # kitty
 
-kitty is the terminal on both platforms, for local work and for the dev box
-(`SUPER+t` on Linux, the videv app on a personal Mac;
-[remote-dev-box.md](remote-dev-box.md)). It has no split or tab shortcuts: tmux
+kitty is the terminal for local work on both platforms, and for the dev box on
+Linux (`SUPER+t`). On a personal Mac the dev box opens in
+[Ghostty](#ghostty-on-the-mac) ([remote-dev-box.md](remote-dev-box.md)). kitty has no split or tab shortcuts: tmux
 does that, and its panes survive the terminal closing.
 
 ## Files
@@ -12,7 +12,7 @@ does that, and its panes survive the terminal closing.
 | `shared/configs/kitty/.config/kitty/kitty.conf` | Everything the platforms share |
 | `…/kitty/macos.conf`, `…/kitty/linux.conf` | What differs, pulled in by `include ${KITTY_OS}.conf` |
 | `…/kitty/start-tmux.sh` | What each kitty window runs |
-| `…/kitty/dev-box.sh` | The `ssh dev` loop |
+| `shared/configs/ssh/.ssh/dev-box.sh` | The `ssh dev` loop |
 
 The include stays on the last line, because a later value wins.
 
@@ -81,8 +81,7 @@ Opaque black (`#000000`) on both platforms.
 ## Ghostty on the Mac
 
 Ghostty is back since 2026-12-31, on personal Macs only, and only for the dev
-box: every window runs `kitty/dev-box.sh`. Config: `macos/configs/ghostty/config`.
-The videv app still opens the box in kitty.
+box: every window runs `~/.ssh/dev-box.sh`. Config: `macos/configs/ghostty/config`.
 
 - **Same SSH path as kitty**: same script, same `~/.ssh/config`, same shared
   connection. Any difference in feel is the terminal's own drawing.

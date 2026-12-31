@@ -137,6 +137,7 @@ test('mise dotfiles deploys only universal CLI configs on vm-personal and never 
         '.config/ghostty',
         '.colima/_templates/default.yaml',
         '.ssh/config',
+        '.ssh/dev-box.sh',
     ]) {
         assert.equal(fs.lstatSync(path.join(f.home, dropped), { throwIfNoEntry: false }), undefined, `desktop link leaked: ${dropped}`);
     }

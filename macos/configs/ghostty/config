@@ -4,9 +4,9 @@
 #
 # No split or tab shortcuts: tmux does that, and its panes outlive the terminal.
 
-# Every window runs kitty's reconnecting `ssh dev` loop, so both terminals reach
-# the box the same way and the laptop's fish and tmux never start.
-command = /bin/sh ~/.config/kitty/dev-box.sh
+# Every window runs the reconnecting `ssh dev` loop, the same as kitty
+# on Linux, so the laptop's fish and tmux never start.
+command = /bin/sh ~/.ssh/dev-box.sh
 shell-integration = none
 
 # --- Windows ---

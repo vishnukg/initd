@@ -132,7 +132,7 @@ hl.bind(mod .. " + SHIFT + s",  hl.dsp.exec_cmd("~/.config/screenshot.mjs region
 -- windows (docs/terminals.md).
 hl.bind(mod .. " + Return", hl.dsp.exec_cmd("kitty"))
 -- The dev box. As kitty's shell, so a window opened from it is the box too.
-hl.bind(mod .. " + t", hl.dsp.exec_cmd([[kitty -o "shell=/bin/sh $HOME/.config/kitty/dev-box.sh"]]))
+hl.bind(mod .. " + t", hl.dsp.exec_cmd([[kitty -o "shell=/bin/sh $HOME/.ssh/dev-box.sh"]]))
 -- The default browser through its .desktop entry, so it keeps those flags.
 hl.bind(mod .. " + SHIFT + Return", hl.dsp.exec_cmd([[gtk-launch "$(xdg-settings get default-web-browser)"]]))
 hl.bind(mod .. " + SHIFT + q", hl.dsp.window.close())

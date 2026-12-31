@@ -37,7 +37,7 @@ for f in bootstrap.sh update.sh test.sh \
   shared/configs/tmux/.config/tmux/agent-state.sh \
   shared/configs/tmux/.config/tmux/names.sh \
   shared/configs/kitty/.config/kitty/start-tmux.sh \
-  shared/configs/kitty/.config/kitty/dev-box.sh \
+  shared/configs/ssh/.ssh/dev-box.sh \
   macos/bootstrap.sh macos/hooks.sh \
   linux/bootstrap.sh linux/hooks.sh linux/scripts/*.sh \
   linux/configs/networkmanager/90-initd-wifi-powersave \
@@ -111,7 +111,7 @@ initd/
 │   └── fonts/                # gitignored clone of the PRIVATE vishnukg/fonts repo (Berkeley Mono)
 ├── macos/                    # self-contained — `rm -rf macos/` and Linux still works
 │   ├── bootstrap.sh          # thin wrapper around `mise bootstrap` (platform guard, PATH prep, package prune check)
-│   ├── hooks.sh              # macOS-only hooks invoked by config.macos.toml (1Password socket, videv.app, fonts copy, docker-config, terminfo, Claude prescan)
+│   ├── hooks.sh              # macOS-only hooks invoked by config.macos.toml (1Password socket, fonts copy, docker-config, terminfo, Claude prescan)
 │   ├── docker-config.mjs     # credsStore + brew cli-plugins dir → ~/.docker/config.json
 │   └── configs/git/          # personal 1Password SSH commit signing (signing.gitconfig, allowed_signers)
 ├── linux/                    # self-contained — `rm -rf linux/` and macOS still works
@@ -145,7 +145,7 @@ update.sh [macos|linux|vm]                    # same, with --update
   │    │    ├─ [bootstrap.packages]           # Homebrew formulae + casks (config.work.toml skips google-chrome)
   │    │    ├─ post-packages hooks            # shared/lib/bootstrap.sh gh-auth, fonts
   │    │    ├─ [dotfiles] & [dotfile_groups]  # CLI + desktop + Colima template + ~/.hushlogin + rendered local.gitconfig + personal groups
-  │    │    ├─ post-dotfiles hooks            # macos/hooks.sh 1password-agent, videv-app, local-fonts; shared/lib/bootstrap.sh ssh-keys (personal)
+  │    │    ├─ post-dotfiles hooks            # macos/hooks.sh 1password-agent, local-fonts; shared/lib/bootstrap.sh ssh-keys (personal)
   │    │    ├─ [bootstrap.settings.macos.keyboard] & [bootstrap.macos.launchd.agents] (dev.mise.colima)
   │    │    ├─ [bootstrap.user]               # login_shell = /opt/homebrew/bin/fish
   │    │    ├─ [tools]                        # mise install + mise upgrade
@@ -188,7 +188,7 @@ shared/lib/bootstrap.sh         ← logging (log_*, require_command), unified mi
 
 ### Managed dotfiles (`mise dotfiles` across all platforms)
 
-All three platforms use `mise`'s native `[dotfiles]` and `[dotfile_groups]` across the layered configs in `shared/configs/mise/.config/mise/` (`config.toml`, `config.desktop.toml`, `config.personal.toml`, `config.desktop-personal.toml`, `config.work.toml`, `config.macos.toml`, `config.macos-personal.toml`, `config.linux.toml`, `config.vm.toml`), selected via `[env_sets]` in `miserc.toml` (`macos-personal`, `macos-work`, `linux-personal`, `vm-personal`; persisted to the gitignored `miserc.local.toml` by `--save-env`). Personal-only links (`~/.ssh/config`, `~/.config/git/signing.gitconfig`, `~/.config/ghostty`) live in `[dotfile_groups]` so `--prune-dotfiles` removes them cleanly on `macos-work` without touching user-owned files.
+All three platforms use `mise`'s native `[dotfiles]` and `[dotfile_groups]` across the layered configs in `shared/configs/mise/.config/mise/` (`config.toml`, `config.desktop.toml`, `config.personal.toml`, `config.desktop-personal.toml`, `config.work.toml`, `config.macos.toml`, `config.macos-personal.toml`, `config.linux.toml`, `config.vm.toml`), selected via `[env_sets]` in `miserc.toml` (`macos-personal`, `macos-work`, `linux-personal`, `vm-personal`; persisted to the gitignored `miserc.local.toml` by `--save-env`). Personal-only links (`~/.ssh/config`, `~/.ssh/dev-box.sh`, `~/.config/git/signing.gitconfig`, `~/.config/ghostty`) live in `[dotfile_groups]` so `--prune-dotfiles` removes them cleanly on `macos-work` without touching user-owned files.
 
 Paths that cannot be static `[dotfiles]` entries stay in platform hooks:
 - Private Berkeley Mono fonts (`shared/fonts/berkeley-mono` is optional and may not exist yet, and macOS CoreText rejects symlinks): copied by `macos/hooks.sh local-fonts` and linked by `linux/hooks.sh post-dotfiles`.

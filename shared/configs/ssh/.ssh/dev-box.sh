@@ -1,5 +1,5 @@
 #!/bin/sh
-# The dev box in a kitty window (SUPER+t on Linux, videv.app on a Mac):
+# The dev box in a terminal window (kitty on SUPER+t on Linux, Ghostty on a Mac):
 # `ssh dev`, reconnecting when the connection drops. It runs ssh directly, so the
 # laptop's fish and tmux never start. Background: docs/remote-dev-box.md.
 

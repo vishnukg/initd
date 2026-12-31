@@ -110,6 +110,7 @@ test('mise dotfiles deploys every Linux personal config and backs up unmanaged f
         ['.config/tmux', 'shared/configs/tmux/.config/tmux'],
         ['.config/kitty', 'shared/configs/kitty/.config/kitty'],
         ['.ssh/config', 'shared/configs/ssh/.ssh/config'],
+        ['.ssh/dev-box.sh', 'shared/configs/ssh/.ssh/dev-box.sh'],
         ['.config/hypr', 'linux/configs/hypr'],
         ['.config/hyprmoncfg', 'linux/configs/hyprmoncfg'],
         ['.config/quickshell', 'linux/configs/quickshell'],

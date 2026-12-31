@@ -185,7 +185,7 @@ test('dev box SSH config resolves a 10s keepalive budget for videv', { skip: old
 
 test('dev-box.sh reconnects on 255 drops with capped backoff and exits on clean detach or interrupted sleep', t => {
     // Arrange
-    const script = path.join(root, 'shared/configs/kitty/.config/kitty/dev-box.sh');
+    const script = path.join(root, 'shared/configs/ssh/.ssh/dev-box.sh');
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'initd-dev-box-cmd-'));
     t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
     const stub = path.join(dir, 'stub.sh');

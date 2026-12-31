@@ -68,7 +68,6 @@ login_shell = "/opt/homebrew/bin/fish"
 # cleans up initd's socket symlink when switching off the personal profile.
 post-dotfiles = [
   '"{{ vars.initd_root }}/macos/hooks.sh" 1password-agent',
-  '"{{ vars.initd_root }}/macos/hooks.sh" videv-app',
   '"{{ vars.initd_root }}/macos/hooks.sh" local-fonts',
 ]
 post-tools = [
