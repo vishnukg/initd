@@ -338,18 +338,18 @@ function recorder(answers) {
     return { calls, run };
 }
 
-function installedFirefox(t) {
-    const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'initd-firefox-desktop-'));
+function installedBrave(t) {
+    const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'initd-brave-desktop-'));
     t.after(() => fs.rmSync(directory, { recursive: true, force: true }));
     const desktop = path.join(directory, BROWSER);
     fs.writeFileSync(desktop, '[Desktop Entry]\n');
     return desktop;
 }
 
-test('Firefox becomes the default browser when something else is', t => {
+test('Brave becomes the default browser when something else is', t => {
     // Arrange
-    const desktop = installedFirefox(t);
-    const { calls, run } = recorder({ get: { status: 0, stdout: 'brave-browser.desktop\n' }, set: { status: 0 } });
+    const desktop = installedBrave(t);
+    const { calls, run } = recorder({ get: { status: 0, stdout: 'org.mozilla.firefox.desktop\n' }, set: { status: 0 } });
     const warnings = [];
 
     // Act
@@ -360,9 +360,9 @@ test('Firefox becomes the default browser when something else is', t => {
     assert.deepEqual(warnings, []);
 });
 
-test('Default browser is left alone when Firefox already holds it', t => {
+test('Default browser is left alone when Brave already holds it', t => {
     // Arrange
-    const desktop = installedFirefox(t);
+    const desktop = installedBrave(t);
     const { calls, run } = recorder({ get: { status: 0, stdout: `${BROWSER}\n` } });
 
     // Act
@@ -372,9 +372,9 @@ test('Default browser is left alone when Firefox already holds it', t => {
     assert.deepEqual(calls, [['xdg-settings', 'get', 'default-web-browser']]);
 });
 
-test('Default browser is not touched while Firefox is not installed, and a failed change only warns', t => {
+test('Default browser is not touched while Brave is not installed, and a failed change only warns', t => {
     // Arrange
-    const desktop = installedFirefox(t);
+    const desktop = installedBrave(t);
     const { calls, run } = recorder({ get: { status: 1 }, set: { status: 3, stderr: 'xdg-settings: boom\n' } });
     const warnings = [];
 
@@ -388,7 +388,7 @@ test('Default browser is not touched while Firefox is not installed, and a faile
     setDefaultBrowser({ desktop, run, log() {}, warn: message => warnings.push(message) });
 
     // Assert
-    assert.deepEqual(warnings, ['Could not make Firefox the default browser: xdg-settings: boom']);
+    assert.deepEqual(warnings, ['Could not make Brave the default browser: xdg-settings: boom']);
 });
 
 test('linux/hooks.sh firefox runs setup-apps.mjs firefox through mise exec node@lts', t => {
@@ -399,7 +399,6 @@ test('linux/hooks.sh firefox runs setup-apps.mjs firefox through mise exec node@
     fs.writeFileSync(path.join(registry, 'profiles.ini'), '[InstallTEST]\nDefault=profile\n');
     const bin = path.join(f.home, 'bin');
     fs.mkdirSync(bin);
-    fs.writeFileSync(path.join(bin, 'xdg-settings'), '#!/bin/sh\nexit 0\n', { mode: 0o755 });
     fs.writeFileSync(path.join(bin, 'mise'), [
         '#!/bin/bash',
         '[[ "$1" == -C && "$3" == exec && "$4" == node@lts && "$5" == -- && "$6" == node ]] || exit 98',

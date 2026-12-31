@@ -1,9 +1,9 @@
 #!/usr/bin/env node
 // Linux desktop app setup that doesn't fit static symlinks:
-//   - Firefox: default browser, profile discovery/init, user.js/userChrome.css
-//     links, and transactional 140% default zoom in content-prefs.sqlite
-//   - Brave: launcher shadow with the interface scale + Preferences / Local State
-//     merges, sized to match Firefox
+//   - Firefox: profile discovery/init, user.js/userChrome.css links, and
+//     transactional 140% default zoom in content-prefs.sqlite
+//   - Brave: default browser, launcher shadow with the interface scale +
+//     Preferences / Local State merges, sized to match Firefox
 //
 // Usage: setup-apps.mjs [all|firefox|brave]
 import fs from 'node:fs';
@@ -111,22 +111,6 @@ export function profilePath(text) {
     if (install) return install.keys.get('default');
     const legacy = all.find(section => section.keys.get('default') === '1' && section.keys.get('path'));
     return legacy?.keys.get('path') || null;
-}
-
-export const BROWSER = 'org.mozilla.firefox.desktop';
-
-export function setDefaultBrowser({
-    desktop = path.join('/usr/share/applications', BROWSER), run = spawnSync, log = console.log, warn = console.warn,
-} = {}) {
-    if (!pathStat(desktop)?.isFile()) return;
-    const current = run('xdg-settings', ['get', 'default-web-browser'], { encoding: 'utf8' });
-    if (current.status === 0 && current.stdout?.trim() === BROWSER) {
-        log('Firefox is already the default browser.');
-        return;
-    }
-    const set = run('xdg-settings', ['set', 'default-web-browser', BROWSER], { encoding: 'utf8' });
-    if (set.status === 0) log('Firefox set as the default browser.');
-    else warn(`Could not make Firefox the default browser: ${set.stderr?.trim() || set.error?.message || `xdg-settings exited ${set.status}`}`);
 }
 
 const ZOOM_SETTING = 'browser.content.full-zoom';
@@ -277,6 +261,22 @@ export function scaledLauncher(text) {
     return result;
 }
 
+export const BROWSER = 'brave-browser.desktop';
+
+export function setDefaultBrowser({
+    desktop = path.join('/usr/share/applications', BROWSER), run = spawnSync, log = console.log, warn = console.warn,
+} = {}) {
+    if (!pathStat(desktop)?.isFile()) return;
+    const current = run('xdg-settings', ['get', 'default-web-browser'], { encoding: 'utf8' });
+    if (current.status === 0 && current.stdout?.trim() === BROWSER) {
+        log('Brave is already the default browser.');
+        return;
+    }
+    const set = run('xdg-settings', ['set', 'default-web-browser', BROWSER], { encoding: 'utf8' });
+    if (set.status === 0) log('Brave set as the default browser.');
+    else warn(`Could not make Brave the default browser: ${set.stderr?.trim() || set.error?.message || `xdg-settings exited ${set.status}`}`);
+}
+
 export function configureBrave({
     home = process.env.HOME,
     configHome = process.env.XDG_CONFIG_HOME || path.join(home, '.config'),
@@ -322,11 +322,11 @@ function main(args) {
     const target = args[0] ?? 'all';
     if (target === '-h' || target === '--help') { console.log(usage); return; }
     if (!['all', 'firefox', 'brave'].includes(target)) throw new Error(usage);
-    if (target === 'all' || target === 'firefox') {
+    if (target === 'all' || target === 'firefox') configureFirefox();
+    if (target === 'all' || target === 'brave') {
         setDefaultBrowser();
-        configureFirefox();
+        configureBrave();
     }
-    if (target === 'all' || target === 'brave') configureBrave();
 }
 
 if (process.argv[1] && fs.realpathSync(process.argv[1]) === filename) {
