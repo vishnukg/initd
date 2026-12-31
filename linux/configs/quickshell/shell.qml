@@ -3,7 +3,6 @@
 import QtQuick
 import QtQuick.Layouts
 import Quickshell
-import Quickshell.Bluetooth
 import Quickshell.Hyprland
 import Quickshell.Io
 import Quickshell.Networking
@@ -206,7 +205,7 @@ ShellRoot {
 
     // macOS 27 Liquid Glass intensity slider: updates Theme.glassIntensity
     // immediately at 120 Hz for every Quickshell surface, and serializes
-    // persistence + live Hyprland acrylic refraction updates through one
+    // persistence + live Hyprland blur updates through one
     // worker process at a time so dragging stays buttery smooth.
     property real glassPending: -1
     function setGlassIntensity(fraction) {
@@ -273,6 +272,13 @@ ShellRoot {
     }
     // Last /proc/stat reading; CPU load is the delta to the next one.
     property var cpuSample: null
+    // The same per core, with the last minute kept for the System Monitor
+    // dropdown's graphs. It costs no extra read: the cores are in the same file.
+    readonly property int coreHistoryLength: 20
+    property var coreSample: []
+    property var coreLoads: []
+    // Empty when the cores are all alike.
+    property var performanceCpus: []
     property var sink: Pipewire.defaultAudioSink
     property var source: Pipewire.defaultAudioSource
     // Active MPRIS player for the auto-hiding center Now Playing island.
@@ -348,8 +354,12 @@ ShellRoot {
     function updateCpu(stat) {
         const sample = BarLogic.cpuTimes(stat);
         const percent = BarLogic.cpuPercent(cpuSample, sample);
-        if (sample)
+        if (sample) {
             cpuSample = sample;
+            const cores = BarLogic.coreTimes(stat);
+            coreLoads = BarLogic.coreHistory(coreLoads, coreSample, cores, coreHistoryLength);
+            coreSample = cores;
+        }
         if (isNaN(percent))
             return;
         cpuText = percent + "%";
@@ -594,10 +604,6 @@ ShellRoot {
             root.barVisible = !root.barVisible;
         }
 
-        function refreshWeather(): void {
-            root.refreshWeather();
-        }
-
         function togglePanel(): void {
             root.togglePanel();
         }
@@ -612,17 +618,9 @@ ShellRoot {
 
         // The switcher: `altTab 1` opens the row and focuses the previous
         // window (or, while the row is up, the next one along), `altTab -1`
-        // goes the other way; commit and cancel close it (a card click, Esc).
+        // goes the other way.
         function altTab(step: int): void {
             root.altTab(step);
-        }
-
-        function altTabCommit(): void {
-            root.altTabCommit();
-        }
-
-        function altTabCancel(): void {
-            root.altTabCancel();
         }
 
         function refreshBrightness(): void {
@@ -635,11 +633,6 @@ ShellRoot {
         function refreshNightLight(): void {
             root.start(nightLightStateProcess);
         }
-
-        function setGlass(level: real): void {
-            root.setGlassIntensity(level);
-        }
-
     }
 
     PwObjectTracker {
@@ -772,6 +765,13 @@ ShellRoot {
         id: statFile
         path: "/proc/stat"
         onLoaded: root.updateCpu(text())
+    }
+
+    // Exists only where performance and efficiency cores are mixed.
+    FileView {
+        path: "/sys/devices/cpu_core/cpus"
+        printErrors: false
+        onLoaded: root.performanceCpus = BarLogic.cpuList(text())
     }
 
     FileView {
@@ -1288,7 +1288,7 @@ ShellRoot {
                                 foreground: root.loadColor(root.cpuText)
                                 barWindow: panel
                                 tooltipTitle: "Processor"
-                                tooltipBody: root.cpuTooltip + "\nClick for top processes"
+                                tooltipBody: root.cpuTooltip + "\nClick for cores and top processes"
                                 clickable: true
                                 onClicked: sysMonMenu.open()
                             }

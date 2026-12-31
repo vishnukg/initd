@@ -140,13 +140,27 @@ export function kindRank(name) {
 // pinned the old readout near 40% on an idle machine.
 export function cpuTimes(stat) {
     const match = /^cpu\s+(.+)$/m.exec(stat || "");
-    if (!match)
-        return null;
-    const fields = match[1].trim().split(/\s+/).slice(0, 8).map(Number);
+    return match ? jiffies(match[1]) : null;
+}
+
+function jiffies(columns) {
+    const fields = columns.trim().split(/\s+/).slice(0, 8).map(Number);
     if (fields.length < 5 || fields.some(isNaN))
         return null;
     const total = fields.reduce(function (sum, value) { return sum + value; }, 0);
     return { busy: total - fields[3] - fields[4], total: total };
+}
+
+// The same for each online core, from the cpu0, cpu1, ... lines.
+export function coreTimes(stat) {
+    const cores = [];
+    (stat || "").split("\n").forEach(function (line) {
+        const match = /^cpu(\d+)\s+(.+)$/.exec(line);
+        const times = match ? jiffies(match[2]) : null;
+        if (times)
+            cores.push({ id: Number(match[1]), busy: times.busy, total: times.total });
+    });
+    return cores;
 }
 
 // Busy share of the interval between two cpuTimes() readings. NaN until there
@@ -161,6 +175,50 @@ export function cpuPercent(previous, current) {
         return NaN;
     const busy = (current.busy - previous.busy) * 100 / total;
     return Math.round(Math.min(100, Math.max(0, busy)));
+}
+
+// Adds each core's load between two coreTimes() readings to its history,
+// newest last, keeping `capacity` of them. Cores are matched by number, so
+// one going offline drops out without shifting the others.
+export function coreHistory(history, previous, current, capacity) {
+    return current.map(function (core) {
+        const sameCore = function (other) { return other.id === core.id; };
+        const known = history.find(sameCore);
+        const loads = known ? known.loads : [];
+        const percent = cpuPercent(previous.find(sameCore), core);
+        return { id: core.id, loads: isNaN(percent) ? loads : loads.concat(percent).slice(-capacity) };
+    });
+}
+
+// A kernel CPU list such as "0-1,4" as numbers.
+export function cpuList(text) {
+    const cpus = [];
+    (text || "").trim().split(",").forEach(function (range) {
+        const match = /^(\d+)(?:-(\d+))?$/.exec(range);
+        if (!match)
+            return;
+        const last = Number(match[2] === undefined ? match[1] : match[2]);
+        for (let cpu = Number(match[1]); cpu <= last; cpu++)
+            cpus.push(cpu);
+    });
+    return cpus;
+}
+
+// "P0" for a performance core, "E2" for an efficiency one, numbered as the
+// kernel, btop and taskset do. Plain "0" where the cores are all alike.
+export function coreLabel(id, performanceCpus) {
+    if (performanceCpus.length === 0)
+        return String(id);
+    return (performanceCpus.indexOf(id) === -1 ? "E" : "P") + id;
+}
+
+// Points for a line graph of 0..100 loads. The newest sits on the right edge,
+// so a history that is not full yet grows in from the right.
+export function graphPoints(loads, capacity, width, height) {
+    const step = width / (capacity - 1);
+    return loads.map(function (load, index) {
+        return { x: width - (loads.length - 1 - index) * step, y: height * (1 - load / 100) };
+    });
 }
 
 // Available is MemAvailable plus GPUReclaim; used is the rest of MemTotal.
@@ -309,19 +367,8 @@ export function formatGiB(gib) {
     return Math.round(gib) + "G";
 }
 
-// --- Desktop widgets (DesktopWidgets.qml) ---
-
-// The greeting over the desktop clock. Night owls get "Good night" until 5,
-// then the day splits at noon and 18:00.
-export function greeting(hour) {
-    if (hour < 5) return 'Good night';
-    if (hour < 12) return 'Good morning';
-    if (hour < 18) return 'Good afternoon';
-    return 'Good evening';
-}
-
 // "42%" -> 0.42, clamped to [0, 1]; the bar's readouts are strings, the
-// rings want a fraction. Anything unparsable ("--%") reads as 0.
+// System Monitor cards want a fraction. Anything unparsable ("--%") reads as 0.
 export function fraction(percentText) {
     const value = parseFloat(percentText);
     if (!isFinite(value)) return 0;
@@ -349,7 +396,7 @@ export const THEME_DEFAULTS = {
 // --- macOS 27 Liquid Glass intensity (Theme.qml, QuickSettings.qml, glass-state.mjs) ---
 
 // Balanced macOS 27 Liquid Glass default: crisp obsidian translucency and
-// 2-pass pearlescent haze blur that stays light on the integrated GPU.
+// 2-pass kawase blur that stays light on the integrated GPU.
 export const GLASS_DEFAULT_INTENSITY = 0.42;
 
 export function clampGlassIntensity(value) {
@@ -646,32 +693,39 @@ export function formatUptime(procUptime) {
     return Math.max(1, minutes) + "m";
 }
 
-// Parse `ps -eo pid=,pcpu=,pmem=,comm=` lines into top processes, skipping the
-// ps probe itself.
-export function parseTopProcesses(output, limit) {
-    const max = limit > 0 ? limit : 5;
-    const lines = (output || "").split("\n");
-    const list = [];
-    for (let i = 0; i < lines.length; i++) {
-        const line = lines[i].trim();
-        if (!line)
-            continue;
-        const match = /^(\d+)\s+(\d+(?:\.\d+)?)\s+(\d+(?:\.\d+)?)\s+(.+)$/.exec(line);
-        if (!match)
-            continue;
-        const name = match[4].trim();
-        if (!name || name === "ps")
-            continue;
-        list.push({
-            pid: parseInt(match[1], 10),
-            cpu: parseFloat(match[2]),
-            mem: parseFloat(match[3]),
-            name: name,
-        });
-        if (list.length >= max)
-            break;
-    }
-    return list;
+// `top -b -n 2` prints two rounds. The first shows each process's average since
+// it started, as `ps` does, so a process that has just become busy looks idle;
+// the second is what happened between the two. 100% is one whole core.
+export function parseTop(output) {
+    const round = (output || "").split(/^top - /m).pop().split("\n");
+    const header = round.findIndex(function (line) { return /^\s*PID\s/.test(line); });
+    if (header === -1)
+        return [];
+    const columns = round[header].trim().split(/\s+/);
+    const pid = columns.indexOf("PID"), cpu = columns.indexOf("%CPU");
+    const mem = columns.indexOf("%MEM"), name = columns.indexOf("COMMAND");
+    if (cpu === -1 || mem === -1 || name === -1)
+        return [];
+    return round.slice(header + 1).map(function (line) {
+        const fields = line.trim().split(/\s+/);
+        return {
+            pid: Number(fields[pid]),
+            cpu: parseFloat(fields[cpu]),
+            mem: parseFloat(fields[mem]),
+            // The command is the last column and may contain spaces.
+            name: fields.slice(name).join(" "),
+        };
+    }).filter(function (row) {
+        return row.pid > 0 && !isNaN(row.cpu) && !isNaN(row.mem) && row.name && row.name !== "top";
+    });
+}
+
+// The busiest `limit` rows by "cpu" or "mem", the other one breaking ties.
+export function topProcesses(rows, sortBy, limit) {
+    const other = sortBy === "mem" ? "cpu" : "mem";
+    return rows.slice().sort(function (a, b) {
+        return b[sortBy] - a[sortBy] || b[other] - a[other];
+    }).slice(0, limit);
 }
 
 // --- Spotlight app launcher (Launcher.qml) ---

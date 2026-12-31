@@ -1,11 +1,13 @@
 import QtQuick
 import QtQuick.Layouts
+import QtQuick.Shapes
 import Quickshell
 import Quickshell.Io
 import "bar-logic.mjs" as BarLogic
 
 // System Monitor dropdown anchored to the bar's CPU/RAM/Disk cluster: shows
-// live CPU, Memory and Disk cards with pastel blue/mint progress bars, the top
+// live CPU, Memory and Disk cards with pastel blue/mint progress bars, a graph
+// of each core's last minute (kept by shell.qml from its own readings), the top
 // processes sorted by CPU or RAM (queried only while open — zero polling), and
 // a one-click btop launcher.
 Scope {
@@ -16,7 +18,8 @@ Scope {
     required property var shell
 
     property string sortBy: "cpu" // "cpu" | "mem"
-    property var processes: []
+    property var measured: []
+    readonly property var processes: BarLogic.topProcesses(measured, sortBy, 6)
     property string uptimeText: ""
     property bool loading: false
     property bool opened: false
@@ -31,20 +34,11 @@ Scope {
         root.opened = false;
     }
 
-    function setSort(mode) {
-        if (root.sortBy === mode)
-            return;
-        root.sortBy = mode;
-        root.refresh();
-    }
-
     function refresh() {
-        if (psProcess.running)
+        if (topProcess.running)
             return;
         root.loading = true;
-        const sortFlag = root.sortBy === "mem" ? "--sort=-pmem" : "--sort=-pcpu";
-        psProcess.command = ["ps", "-eo", "pid=,pcpu=,pmem=,comm=", sortFlag];
-        psProcess.running = true;
+        topProcess.running = true;
     }
 
     function openBtop() {
@@ -68,12 +62,12 @@ Scope {
     }
 
     Process {
-        id: psProcess
+        id: topProcess
 
+        // Two rounds a second apart, so CPU is what each process uses now.
+        command: ["top", "-b", "-n", "2", "-d", "1", "-w", "200"]
         stdout: StdioCollector {
-            onStreamFinished: {
-                root.processes = BarLogic.parseTopProcesses(text, 6);
-            }
+            onStreamFinished: root.measured = BarLogic.parseTop(text)
         }
 
         onExited: root.loading = false
@@ -162,6 +156,79 @@ Scope {
                     color: stat.tint
                     Behavior on width { NumberAnimation { duration: 140; easing.type: Easing.OutCubic } }
                 }
+            }
+        }
+    }
+
+    component CoreGraph: Rectangle {
+        id: core
+
+        required property int index
+        readonly property var entry: root.shell.coreLoads[index] || { id: index, loads: [] }
+        readonly property string percent: entry.loads.length > 0
+            ? entry.loads[entry.loads.length - 1] + "%" : "--%"
+        readonly property color tint: root.barColor(percent, Theme.accent)
+
+        Layout.fillWidth: true
+        implicitHeight: 62
+        radius: 10
+        color: Theme.glassCard
+        border.width: 1
+        border.color: Theme.glassInnerRim
+
+        Text {
+            anchors { left: parent.left; top: parent.top; leftMargin: 7; topMargin: 5 }
+            text: BarLogic.coreLabel(core.entry.id, root.shell.performanceCpus)
+            color: Theme.textDim
+            font.family: "Inter"
+            font.pixelSize: 11
+            font.weight: Font.DemiBold
+        }
+
+        Text {
+            anchors { right: parent.right; top: parent.top; rightMargin: 7; topMargin: 5 }
+            text: core.percent
+            color: Theme.text
+            font.family: "Inter"
+            font.pixelSize: 11
+            font.weight: Font.DemiBold
+            font.features: { "tnum": 1 }
+        }
+
+        Shape {
+            id: graph
+
+            readonly property var points: BarLogic.graphPoints(core.entry.loads,
+                root.shell.coreHistoryLength, width, height).map(p => Qt.point(p.x, p.y))
+
+            anchors {
+                left: parent.left
+                right: parent.right
+                bottom: parent.bottom
+                margins: 7
+            }
+            height: 30
+            preferredRendererType: Shape.CurveRenderer
+
+            ShapePath {
+                strokeWidth: -1
+                fillColor: Qt.alpha(core.tint, 0.18)
+                PathPolyline {
+                    path: graph.points.length < 2 ? [] : [
+                        Qt.point(graph.points[0].x, graph.height),
+                        ...graph.points,
+                        Qt.point(graph.width, graph.height),
+                    ]
+                }
+            }
+
+            ShapePath {
+                strokeColor: core.tint
+                strokeWidth: 1.5
+                joinStyle: ShapePath.RoundJoin
+                capStyle: ShapePath.RoundCap
+                fillColor: "transparent"
+                PathPolyline { path: graph.points }
             }
         }
     }
@@ -321,6 +388,44 @@ Scope {
                     }
                 }
 
+                // --- Per-core load, last minute ---
+                RowLayout {
+                    width: parent.width
+
+                    Text {
+                        Layout.fillWidth: true
+                        text: "Cores"
+                        color: Theme.textDim
+                        font.family: "Inter"
+                        font.pixelSize: 13
+                        font.weight: Font.DemiBold
+                    }
+
+                    Text {
+                        text: (root.shell.performanceCpus.length > 0
+                            ? "P performance  ·  E efficiency  ·  " : "") + "last minute"
+                        color: Theme.textDim
+                        font.family: "Inter"
+                        font.pixelSize: 11
+                    }
+                }
+
+                GridLayout {
+                    readonly property int count: root.shell.coreLoads.length
+
+                    width: parent.width
+                    // One row up to eight cores, then two or more.
+                    columns: count <= 8 ? Math.max(1, count) : 8
+                    columnSpacing: 6
+                    rowSpacing: 6
+                    uniformCellWidths: true
+
+                    Repeater {
+                        model: parent.count
+                        delegate: CoreGraph {}
+                    }
+                }
+
                 // --- Top processes header + CPU/RAM sort pill ---
                 RowLayout {
                     width: parent.width
@@ -377,7 +482,7 @@ Scope {
                                     }
 
                                     HoverHandler { cursorShape: Qt.PointingHandCursor }
-                                    TapHandler { onTapped: root.setSort(modelData.key) }
+                                    TapHandler { onTapped: root.sortBy = modelData.key }
                                 }
                             }
                         }
@@ -387,6 +492,9 @@ Scope {
                 // --- Process rows ---
                 Column {
                     width: parent.width
+                    // Six rows' worth from the start: the first measurement
+                    // takes a second, and the popup would grow under the pointer.
+                    height: 6 * 36 + 5 * 5
                     spacing: 5
 
                     Repeater {

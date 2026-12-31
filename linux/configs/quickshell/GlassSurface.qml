@@ -1,7 +1,7 @@
 import QtQuick
 
-// Refined dark-mode macOS 27 Liquid Glass surface paired with Hyprland 0.57's
-// native `haze` pearlescent blur behind the window:
+// Refined dark-mode macOS 27 Liquid Glass surface paired with Hyprland's
+// `kawase` blur behind the window:
 //   1. Adaptive deep obsidian glass body (scaled by Theme.glassIntensity)
 //   2. Whisper-subtle overhead luminance sheen (never milky grey on dark themes)
 //   3. Single razor-thin hairline outer rim (borderless option for the top bar)

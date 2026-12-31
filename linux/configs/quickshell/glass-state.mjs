@@ -1,19 +1,16 @@
 #!/usr/bin/env node
 // Persists the macOS 27 Liquid Glass intensity slider (~/.local/state/initd/
 // glass.json for Quickshell's Theme.qml and glass.lua for hyprland.lua on
-// reload/login) and applies Hyprland 0.57's native acrylic refraction live via
-// `hyprctl eval`.
+// reload/login) and applies the matching blur live via `hyprctl eval`.
 //
 // Usage:
 //   node ~/.config/quickshell/glass-state.mjs set <0..1>
-//   node ~/.config/quickshell/glass-state.mjs apply
 import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { realpathSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
-import { clampGlassIntensity, parseGlassState, renderGlassLua } from './bar-logic.mjs';
+import { clampGlassIntensity, renderGlassLua } from './bar-logic.mjs';
 
 export function glassPaths(home = os.homedir()) {
     const state = path.join(home, '.local/state/initd');
@@ -46,21 +43,13 @@ export function setGlassIntensity(value, { home = os.homedir(), run = execFileSy
     return { intensity, lua, files };
 }
 
-export function applySavedGlass({ home = os.homedir(), run = execFileSync } = {}) {
-    const files = glassPaths(home);
-    const text = fs.existsSync(files.json) ? fs.readFileSync(files.json, 'utf8') : '';
-    return setGlassIntensity(parseGlassState(text), { home, run, live: true });
-}
-
-if (process.argv[1] && realpathSync(process.argv[1]) === fileURLToPath(import.meta.url)) {
+if (process.argv[1] && fs.realpathSync(process.argv[1]) === fileURLToPath(import.meta.url)) {
     const [command, rawValue] = process.argv.slice(2);
     try {
         if (command === 'set' && rawValue !== undefined) {
             setGlassIntensity(Number(rawValue));
-        } else if (command === 'apply') {
-            applySavedGlass();
         } else {
-            throw new Error('usage: glass-state.mjs set <0..1> | apply');
+            throw new Error('usage: glass-state.mjs set <0..1>');
         }
     } catch (error) {
         console.error(`glass-state: ${error.message}`);

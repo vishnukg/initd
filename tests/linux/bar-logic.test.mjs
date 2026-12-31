@@ -608,18 +608,6 @@ for (const { gib, expected } of [
     });
 }
 
-test('greeting splits the day at 5, 12 and 18', () => {
-    // Arrange / Act / Assert
-    assert.equal(BarLogic.greeting(0), 'Good night');
-    assert.equal(BarLogic.greeting(4), 'Good night');
-    assert.equal(BarLogic.greeting(5), 'Good morning');
-    assert.equal(BarLogic.greeting(11), 'Good morning');
-    assert.equal(BarLogic.greeting(12), 'Good afternoon');
-    assert.equal(BarLogic.greeting(17), 'Good afternoon');
-    assert.equal(BarLogic.greeting(18), 'Good evening');
-    assert.equal(BarLogic.greeting(23), 'Good evening');
-});
-
 test('fraction turns a bar readout into a clamped 0..1 value', () => {
     assert.equal(BarLogic.fraction('42%'), 0.42);
     assert.equal(BarLogic.fraction('100%'), 1);
@@ -794,18 +782,137 @@ for (const { raw, expected } of [
     });
 }
 
-test('parseTopProcesses parses ps output, skips ps itself, and caps at limit', () => {
-    const out = [
-        '  101  18.4  4.2 brave',
-        '  202  12.0  0.1 ps',
-        '  303   5.5  1.8 kitty',
-        '  404   1.2  0.9 qs',
-    ].join('\n');
-    assert.deepEqual(BarLogic.parseTopProcesses(out, 2), [
-        { pid: 101, cpu: 18.4, mem: 4.2, name: 'brave' },
-        { pid: 303, cpu: 5.5, mem: 1.8, name: 'kitty' },
+const TOP_OUTPUT = [
+    'top - 15:20:01 up 2 days,  3:04,  1 user,  load average: 0.42, 0.51, 0.48',
+    'Tasks: 412 total,   1 running, 411 sleeping,   0 stopped,   0 zombie',
+    '',
+    '    PID USER      PR  NI    VIRT    RES    SHR S  %CPU  %MEM     TIME+ COMMAND',
+    '    303 me        20   0  900000  90000  40000 S  44.0   1.8   0:10.00 kitty',
+    '    101 me        20   0 1200000 400000  90000 S   3.0   4.2   9:59.00 brave',
+    '',
+    'top - 15:20:02 up 2 days,  3:04,  1 user,  load average: 0.42, 0.51, 0.48',
+    'Tasks: 412 total,   2 running, 410 sleeping,   0 stopped,   0 zombie',
+    '',
+    '    PID USER      PR  NI    VIRT    RES    SHR S  %CPU  %MEM     TIME+ COMMAND',
+    '    101 me        20   0 1200000 400000  90000 R  99.9   4.2  10:00.00 brave',
+    '    202 me        20   0   10000   5000   3000 R  12.0   0.1   0:00.10 top',
+    '    404 me        20   0  800000  80000  40000 S   0.0   0.9   0:03.00 Web Content',
+    '    303 me        20   0  900000  90000  40000 S   0.0   1.8   0:10.00 kitty',
+    '',
+].join('\n');
+
+test('parseTop reads the last round only, skips top itself and keeps spaces in names', () => {
+    // Act
+    const rows = BarLogic.parseTop(TOP_OUTPUT);
+
+    // Assert
+    assert.deepEqual(rows, [
+        { pid: 101, cpu: 99.9, mem: 4.2, name: 'brave' },
+        { pid: 404, cpu: 0, mem: 0.9, name: 'Web Content' },
+        { pid: 303, cpu: 0, mem: 1.8, name: 'kitty' },
     ]);
-    assert.deepEqual(BarLogic.parseTopProcesses('', 5), []);
+});
+
+for (const { name, output } of [
+    { name: 'no output', output: '' },
+    { name: 'undefined', output: undefined },
+    { name: 'a round without the process table', output: 'top - 15:20:01 up 2 days\nTasks: 1 total' },
+    { name: 'a table without %MEM', output: 'top - 15:20:01 up\n PID %CPU COMMAND\n 1 2.0 systemd' },
+]) {
+    test(`parseTop returns nothing for ${name}`, () => {
+        assert.deepEqual(BarLogic.parseTop(output), []);
+    });
+}
+
+for (const { sortBy, limit, expected } of [
+    { sortBy: 'cpu', limit: 6, expected: ['brave', 'kitty', 'Web Content'] },
+    { sortBy: 'mem', limit: 2, expected: ['brave', 'kitty'] },
+]) {
+    test(`topProcesses ranks by ${sortBy}, breaks ties by the other and caps at ${limit}`, () => {
+        // Arrange
+        const rows = BarLogic.parseTop(TOP_OUTPUT);
+        const before = rows.map(row => row.name);
+
+        // Act
+        const names = BarLogic.topProcesses(rows, sortBy, limit).map(row => row.name);
+
+        // Assert
+        assert.deepEqual(names, expected);
+        assert.deepEqual(rows.map(row => row.name), before, 'the measured rows are not reordered');
+    });
+}
+
+test('coreTimes reads each cpuN line and leaves the total out', () => {
+    // Arrange
+    const stat = [
+        'cpu  300 0 100 1600 0 0 0 0 0 0',
+        'cpu0 200 0 50 750 0 0 0 0 0 0',
+        'cpu3 100 0 50 800 50 0 0 0 0 0',
+        'intr 12345',
+    ].join('\n');
+
+    // Act
+    const cores = BarLogic.coreTimes(stat);
+
+    // Assert: cpu3's 50 jiffies of iowait are idle time, as for the total.
+    assert.deepEqual(cores, [
+        { id: 0, busy: 250, total: 1000 },
+        { id: 3, busy: 150, total: 1000 },
+    ]);
+    assert.deepEqual(BarLogic.coreTimes(''), []);
+});
+
+test('coreHistory appends each core\'s load, newest last, and keeps only the capacity', () => {
+    // Arrange
+    const history = [{ id: 0, loads: [10, 20] }, { id: 1, loads: [30] }];
+    const previous = [{ id: 0, busy: 100, total: 1000 }, { id: 1, busy: 0, total: 1000 }];
+    const current = [{ id: 0, busy: 150, total: 1100 }, { id: 1, busy: 100, total: 1100 }];
+
+    // Act
+    const next = BarLogic.coreHistory(history, previous, current, 2);
+
+    // Assert
+    assert.deepEqual(next, [{ id: 0, loads: [20, 50] }, { id: 1, loads: [30, 100] }]);
+});
+
+test('coreHistory follows cores by number as they go offline and come back', () => {
+    // Arrange
+    const history = [{ id: 0, loads: [10] }, { id: 1, loads: [20] }, { id: 2, loads: [30] }];
+    const previous = [{ id: 0, busy: 0, total: 100 }, { id: 2, busy: 0, total: 100 }];
+    const current = [{ id: 2, busy: 25, total: 200 }, { id: 5, busy: 7, total: 90 }];
+
+    // Act
+    const next = BarLogic.coreHistory(history, previous, current, 20);
+
+    // Assert: core 5 has no earlier reading, so it has no load yet.
+    assert.deepEqual(next, [{ id: 2, loads: [30, 25] }, { id: 5, loads: [] }]);
+});
+
+for (const { text, expected } of [
+    { text: '0-1\n', expected: [0, 1] },
+    { text: '0-1,4,6-7', expected: [0, 1, 4, 6, 7] },
+    { text: '3', expected: [3] },
+    { text: '', expected: [] },
+    { text: undefined, expected: [] },
+]) {
+    test(`cpuList reads ${JSON.stringify(text)}`, () => {
+        assert.deepEqual(BarLogic.cpuList(text), expected);
+    });
+}
+
+test('coreLabel marks performance and efficiency cores, and neither where all are alike', () => {
+    assert.equal(BarLogic.coreLabel(1, [0, 1]), 'P1');
+    assert.equal(BarLogic.coreLabel(2, [0, 1]), 'E2');
+    assert.equal(BarLogic.coreLabel(2, []), '2');
+});
+
+test('graphPoints puts the newest load on the right edge and 100% at the top', () => {
+    // Act
+    const points = BarLogic.graphPoints([0, 50, 100], 5, 40, 20);
+
+    // Assert
+    assert.deepEqual(points, [{ x: 20, y: 20 }, { x: 30, y: 10 }, { x: 40, y: 0 }]);
+    assert.deepEqual(BarLogic.graphPoints([], 5, 40, 20), []);
 });
 
 test('filterApplications skips noDisplay, dedupes by id, sorts when empty and ranks fuzzy matches', () => {

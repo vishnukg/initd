@@ -88,19 +88,6 @@ Scope {
         return tag;
     }
 
-    // One tooltip line per enabled display, so the bar can state the current
-    // resolution without the popup being open.
-    function monitorSummary() {
-        let summary = "";
-        for (let index = 0; index < monitors.length; index++) {
-            const monitor = monitors[index];
-            if (!monitor.enabled)
-                continue;
-            summary += "\n" + root.monitorLabel(monitor) + ": " + root.monitorTag(monitor);
-        }
-        return summary;
-    }
-
     function profileTag(profile) {
         if (profile.recommended && !profile.active)
             return "Recommended";

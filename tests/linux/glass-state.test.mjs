@@ -6,7 +6,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
-import { applySavedGlass, glassPaths, setGlassIntensity } from '../../linux/configs/quickshell/glass-state.mjs';
+import { glassPaths, setGlassIntensity } from '../../linux/configs/quickshell/glass-state.mjs';
 import { GLASS_DEFAULT_INTENSITY, parseGlassState, renderGlassLua } from '../../linux/configs/quickshell/bar-logic.mjs';
 
 const tempHome = t => {
@@ -50,20 +50,6 @@ test('setGlassIntensity clamps out-of-range inputs and tolerates missing hyprctl
     assert.equal(high.intensity, 1);
     assert.equal(low.intensity, 0);
     assert.equal(parseGlassState(fs.readFileSync(glassPaths(home).json, 'utf8')), 0);
-});
-
-test('applySavedGlass falls back to GLASS_DEFAULT_INTENSITY when no state file exists', t => {
-    // Arrange
-    const home = tempHome(t);
-    const calls = [];
-    const run = (command, args) => { calls.push([command, ...args]); return ''; };
-
-    // Act
-    const result = applySavedGlass({ home, run });
-
-    // Assert
-    assert.equal(result.intensity, GLASS_DEFAULT_INTENSITY);
-    assert.equal(calls.length, 1);
 });
 
 test('generated glass.lua parses cleanly under Hyprland --verify-config', { skip: !hasHyprland && 'Hyprland not installed' }, t => {
