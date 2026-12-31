@@ -204,7 +204,11 @@ hl.bind(mod .. " + grave",         hl.dsp.workspace.toggle_special("scratch"))
 hl.bind(mod .. " + SHIFT + grave", hl.dsp.window.move({ workspace = "special:scratch", follow = false }))
 
 -- ── Reload / exit ─────────────────────────────────────────────────────────────
-hl.bind(mod .. " + SHIFT + c", hl.dsp.exec_cmd("hyprctl reload && notify-send \"Hyprland\" \"Config reloaded\""))
+-- Two keys on purpose: i3's reload (c) and restart (r). Hyprland cannot restart
+-- in place without closing every window, so both reload.
+for _, key in ipairs({ "c", "r" }) do
+    hl.bind(mod .. " + SHIFT + " .. key, hl.dsp.exec_cmd("hyprctl reload && notify-send \"Hyprland\" \"Config reloaded\""))
+end
 hl.bind(mod .. " + SHIFT + e", hl.dsp.exec_cmd(
     [[test "$(printf 'No\nYes' | rofi -dmenu -p 'Exit Hyprland?')" = Yes && { systemctl --user stop initd-hyprland-session.service || true; hyprctl dispatch 'hl.dsp.exit()'; }]]
 ))
