@@ -113,7 +113,7 @@ initd/
 │   ├── bootstrap.sh          # thin wrapper around `mise bootstrap` (platform guard, PATH prep, package prune check)
 │   ├── hooks.sh              # macOS-only hooks invoked by config.macos.toml (1Password socket, fonts copy, docker-config, terminfo, Claude prescan)
 │   ├── docker-config.mjs     # credsStore + brew cli-plugins dir → ~/.docker/config.json
-│   └── configs/git/          # personal 1Password SSH commit signing (signing.gitconfig, allowed_signers)
+│   └── configs/              # personal only: git (1Password SSH commit signing), ghostty (the dev box terminal)
 ├── linux/                    # self-contained — `rm -rf linux/` and macOS still works
 │   ├── bootstrap.sh          # thin wrapper around `mise bootstrap` (Fedora guard, full dnf upgrade/autoremove + firmware on --update)
 │   ├── hooks.sh              # Fedora/Hyprland hooks invoked by config.linux.toml (RPM Fusion/codecs, hyprmoncfg, groups, i2c, fonts, wallpapers, daemons, firewall, user units, gsettings, firmware)

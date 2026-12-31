@@ -6,7 +6,7 @@
 // it). `mise uninstall` and `mise upgrade` remove only the sdk/<version>
 // directory, never the runtimes, host, reference packs and templates that SDK
 // brought with it -- so each patch upgrade left ~100 MB behind, and dropping
-// .NET 8 left ~1.7 GB. The update.sh scripts run this after `mise upgrade`.
+// .NET 8 left ~1.7 GB. Every bootstrap and update runs this after `mise upgrade`.
 //
 // What is kept: the runtime version each remaining SDK runs on (read from its
 // sdk/<version>/dotnet.runtimeconfig.json) and, in every versioned directory,

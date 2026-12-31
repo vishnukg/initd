@@ -37,7 +37,7 @@ key_repeat         = 2
 "brew-cask:betterdisplay"       = "latest"
 "brew-cask:google-chrome"       = "latest"
 "brew-cask:firefox"             = "latest"
-"brew-cask:kitty"               = "latest" # default terminal, and the dev box's
+"brew-cask:kitty"               = "latest" # local terminal; the dev box uses Ghostty (config.macos-personal.toml)
 "brew-cask:iterm2"              = "latest"
 
 # Fonts (Berkeley Mono is licensed and copied from shared/fonts by local-fonts)

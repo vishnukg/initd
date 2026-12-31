@@ -8,8 +8,6 @@ set -euo pipefail
 
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 
-export BACKUP_ROOT="${BACKUP_ROOT:-${HOME}/.config/initd-backups/$(date +%Y%m%d%H%M%S).$$}"
-
 # Brings in shared/lib/bootstrap.sh and prepare_platform_env.
 # shellcheck disable=SC1091
 source "${ROOT_DIR}/macos/hooks.sh"

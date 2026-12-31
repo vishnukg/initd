@@ -28,7 +28,7 @@ initd/
 │   ├── bootstrap.sh             # thin wrapper: installs mise, links ~/.config/mise, runs `mise bootstrap`
 │   ├── hooks.sh                 # macOS-only mise hooks (1Password socket, fonts copy, terminfo, Claude prescan)
 │   ├── docker-config.mjs        # credsStore + brew cli-plugins dir -> ~/.docker/config.json
-│   └── configs/git/             # personal 1Password SSH commit signing (signing.gitconfig, allowed_signers)
+│   └── configs/                 # personal only: git (1Password SSH commit signing), ghostty (the dev box terminal)
 ├── linux/                       # self-contained Linux bootstrap & hooks (Fedora Workstation 44+, driven by mise bootstrap)
 │   ├── bootstrap.sh             # thin wrapper: installs mise, links ~/.config/mise, runs `mise bootstrap` + autoremove/firmware
 │   ├── hooks.sh                 # Fedora/Hyprland mise hooks (RPM Fusion/codecs, hyprmoncfg, groups, fonts, wallpapers, firewall, user units, gsettings)
