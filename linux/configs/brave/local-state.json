@@ -2,6 +2,7 @@
   "background_mode.enabled": false,
   "brave.p3a.enabled": false,
   "brave.p3a.notice_acknowledged": true,
+  "brave.stats.reporting_enabled": false,
   "performance_tuning.high_efficiency_mode.state": 2,
   "user_experience_metrics.reporting_enabled": false
 }

@@ -231,7 +231,7 @@ test('the Claude statusLine hook is configured without disturbing other settings
     // Assert
     assert.equal(afterAKeyReshuffle, false);
 });
-test('the agy statusLine is configured idempotently without disturbing other settings', t => {
+test('the agy statusLine and telemetry opt-out are configured idempotently without disturbing other settings', t => {
     // Arrange
     const home = temporaryDir(t);
     const file = path.join(home, '.gemini/antigravity-cli/settings.json');
@@ -244,12 +244,12 @@ test('the agy statusLine is configured idempotently without disturbing other set
 
     // Assert
     assert.equal(firstRun, true);
-    assert.deepEqual(read(file).statusLine, wanted);
+    assert.deepEqual(read(file), { statusLine: wanted, enableTelemetry: false });
     assert.equal(mode(file), 0o600);
 
     // Arrange
     // agy's own save: other keys added, statusLine keys reordered.
-    fs.writeFileSync(file, JSON.stringify({ model: 'gemini-pro', statusLine: { enabled: true, command: wanted.command, type: 'command' } }));
+    fs.writeFileSync(file, JSON.stringify({ model: 'gemini-pro', enableTelemetry: false, statusLine: { enabled: true, command: wanted.command, type: 'command' } }));
 
     // Act
     const afterAgySaved = configureAgyStatusLine({ home, log });
@@ -265,7 +265,17 @@ test('the agy statusLine is configured idempotently without disturbing other set
 
     // Assert
     assert.equal(afterAForeignStatusLine, true);
-    assert.deepEqual(read(file), { model: 'gemini-pro', statusLine: wanted });
+    assert.deepEqual(read(file), { model: 'gemini-pro', statusLine: wanted, enableTelemetry: false });
+
+    // Arrange
+    fs.writeFileSync(file, JSON.stringify({ statusLine: wanted, enableTelemetry: true }));
+
+    // Act
+    const afterTelemetryTurnedOn = configureAgyStatusLine({ home, log });
+
+    // Assert
+    assert.equal(afterTelemetryTurnedOn, true);
+    assert.equal(read(file).enableTelemetry, false);
 });
 test('agent-state hooks are merged beside the user\'s own hooks', t => {
     // Arrange

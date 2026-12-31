@@ -2,7 +2,9 @@
 // Configures both Claude Code (~/.claude/settings.json) and the Antigravity CLI
 // (~/.gemini/antigravity-cli/settings.json) to feed the tmux status pills via
 // shared/configs/tmux/{claude,agy}-statusline-hook.mjs, plus Claude Code's
-// agent-state.sh hooks for the blocked/working/done tab dots.
+// agent-state.sh hooks for the blocked/working/done tab dots. Also turns off
+// agy's telemetry, which has no environment variable; the other command-line
+// tools are in config.fish.
 //
 // Neither file is a managed symlink because each app stores user/machine-local
 // settings (model, theme, permissions) there; keys are merged in place via
@@ -100,11 +102,12 @@ export function configureAgyStatusLine({
         enabled: true,
     };
     const changed = updateJsonFile(file, config => {
-        if (sameFlatObject(config.statusLine, statusLine)) return false;
+        if (sameFlatObject(config.statusLine, statusLine) && config.enableTelemetry === false) return false;
         config.statusLine = statusLine;
+        config.enableTelemetry = false;
         return true;
     });
-    log(`OK Antigravity CLI statusLine ${changed ? 'configured' : 'already configured'} (${file}).`);
+    log(`OK Antigravity CLI statusLine and telemetry opt-out ${changed ? 'configured' : 'already configured'} (${file}).`);
     return changed;
 }
 

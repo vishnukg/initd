@@ -87,3 +87,6 @@ user_pref("browser.newtabpage.activity-stream.telemetry", false);
 user_pref("toolkit.telemetry.unified", false);
 user_pref("toolkit.telemetry.enabled", false);
 user_pref("datareporting.healthreport.uploadEnabled", false);
+// The daily usage ping and studies have switches of their own.
+user_pref("datareporting.usage.uploadEnabled", false);
+user_pref("app.shield.optoutstudies.enabled", false);

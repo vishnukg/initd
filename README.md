@@ -194,7 +194,8 @@ has a work profile). The chosen set is saved to the gitignored `miserc.local.tom
 - **Declarative packages, COPRs, repos, and `/etc` drop-ins (`config.linux.toml`):**
   enables the `sdegler/hyprland` COPR, deploys
   `/etc/dnf/libdnf5.conf.d/90-initd.conf` (`max_parallel_downloads=10`,
-  `install_weak_deps=False`) plus the `docker-ce`, `1password`, and
+  `install_weak_deps=False`) and an override that opts out of Fedora's weekly
+  machine count, plus the `docker-ce`, `1password`, and
   `brave-browser` RPM repos pre-packages, installs the full Hyprland/dev dnf
   package list (`@c-development`, EasyEffects + LV2 plugins, codecs, etc. —
   Neovim is omitted so mise owns it), deploys all `/etc` drop-ins (ZRAM,

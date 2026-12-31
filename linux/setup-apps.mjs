@@ -312,7 +312,7 @@ export function configureBrave({
     log(`Brave profile: pages at ${Math.round(appearance.pageZoom * 100)}% like Firefox, ${appearance.fontSize}px standard font, ${appearance.monospaceFontSize}px monospace font, Google search, Leo/Rewards/Wallet/News UI off.`);
     const nextState = withSettings(state, LOCAL_STATE);
     if (JSON.stringify(state) !== JSON.stringify(nextState)) replaceWithBackup(stateFile, JSON.stringify(nextState));
-    log('Brave: P3A/metrics and background mode off, Memory Saver on.');
+    log('Brave: P3A, usage ping, metrics and background mode off, Memory Saver on.');
 }
 
 // ── CLI ──────────────────────────────────────────────────────────────────────

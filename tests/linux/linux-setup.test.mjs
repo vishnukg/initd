@@ -153,12 +153,15 @@ test('config.linux.toml declares COPRs, repos, dnf weak-deps config, /etc drop-i
     // Arrange / Act
     const toml = fs.readFileSync(path.join(miseConfigSource, 'config.linux.toml'), 'utf8');
     const dnfConf = fs.readFileSync(path.join(root, 'linux/configs/dnf/90-initd.conf'), 'utf8');
+    const countme = fs.readFileSync(path.join(root, 'linux/configs/dnf/90-initd-countme.repo'), 'utf8');
 
     // Assert: COPRs & pre-packages dnf config (weak deps off, parallel downloads)
     assert.match(toml, /copr = "sdegler\/hyprland"/);
     assert.match(dnfConf, /^max_parallel_downloads=10$/m);
     assert.match(dnfConf, /^install_weak_deps=False$/m);
     assert.match(toml, /\[bootstrap\.files\."\/etc\/dnf\/libdnf5\.conf\.d\/90-initd\.conf"\][\s\S]*?phase\s*=\s*"pre-packages"/);
+    assert.match(toml, /\[bootstrap\.files\."\/etc\/dnf\/repos\.override\.d\/90-initd-countme\.repo"\]/);
+    assert.match(countme, /^\[\*\]\ncountme=0$/m);
 
     // Assert: third-party repos keep GPG verification enabled
     for (const repo of ['docker-ce.repo', '1password.repo', 'brave-browser.repo']) {
@@ -190,7 +193,7 @@ test('every /etc drop-in lands in a directory Fedora ships or the config declare
     // Arrange: owned by the systemd, systemd-udev, dracut, NetworkManager and libdnf5 packages.
     const shipped = new Set([
         '/etc/systemd', '/etc/modules-load.d', '/etc/sysctl.d', '/etc/udev/rules.d', '/etc/dracut.conf.d',
-        '/etc/NetworkManager/dispatcher.d', '/etc/dnf/libdnf5.conf.d', '/etc/yum.repos.d',
+        '/etc/NetworkManager/dispatcher.d', '/etc/dnf/libdnf5.conf.d', '/etc/dnf/repos.override.d', '/etc/yum.repos.d',
     ]);
     const toml = fs.readFileSync(path.join(miseConfigSource, 'config.linux.toml'), 'utf8');
     const declared = kind => [...toml.matchAll(new RegExp(`^\\[bootstrap\\.${kind}\\."([^"]+)"\\]`, 'gm'))].map(match => match[1]);

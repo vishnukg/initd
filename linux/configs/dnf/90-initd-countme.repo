@@ -1,0 +1,7 @@
+# Installed to /etc/dnf/repos.override.d/90-initd-countme.repo by mise bootstrap
+# (config.linux.toml; copied, not linked: dnf runs as root).
+#
+# Fedora's repos add a weekly "count me" flag to one metalink request, so the
+# project can estimate how many machines it has.
+[*]
+countme=0

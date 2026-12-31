@@ -61,6 +61,27 @@ test('Fish config parses and noninteractive shells load only environment overrid
     assert.equal(claudeOverride, '0');
     assert.equal(resourced, 'ok');
 });
+test('command-line tools start with telemetry off, and a machine can override it', { skip: noFish }, t => {
+    // Arrange
+    const shell = fixture(t);
+    const names = ['DO_NOT_TRACK', 'DOTNET_CLI_TELEMETRY_OPTOUT', 'CHECKPOINT_DISABLE', 'DISABLE_TELEMETRY', 'DISABLE_ERROR_REPORTING', 'YARN_ENABLE_TELEMETRY'];
+    const unset = Object.fromEntries(names.map(name => [name, undefined]));
+    const exported = `env | string match -r '^(?:${names.join('|')})=.*'`;
+
+    // Act
+    const defaults = shell.run(exported, false, unset);
+    const inherited = shell.run('echo $DO_NOT_TRACK $YARN_ENABLE_TELEMETRY', false, { ...unset, DO_NOT_TRACK: '0', YARN_ENABLE_TELEMETRY: '1' });
+    fs.appendFileSync(path.join(shell.env.XDG_CONFIG_HOME, 'fish/local.env.fish'), 'set -e DISABLE_TELEMETRY\n');
+    const machine = shell.run('set -q DISABLE_TELEMETRY; and echo set; or echo unset', false, unset);
+
+    // Assert
+    assert.deepEqual(defaults.split('\n').sort(), [
+        'CHECKPOINT_DISABLE=1', 'DISABLE_ERROR_REPORTING=1', 'DISABLE_TELEMETRY=1',
+        'DOTNET_CLI_TELEMETRY_OPTOUT=1', 'DO_NOT_TRACK=1', 'YARN_ENABLE_TELEMETRY=0',
+    ].sort());
+    assert.equal(inherited, '0 1');
+    assert.equal(machine, 'unset');
+});
 test('tool init is fresh, rejects failed output, and activates mise at startup', { skip: noFish }, t => {
     // Arrange
     const shell = fixture(t);

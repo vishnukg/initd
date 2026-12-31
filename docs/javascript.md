@@ -25,7 +25,7 @@ Read the small config helpers before the long-running tmux watcher:
 | Files | Responsibility |
 |---|---|
 | `shared/lib/json-file.mjs` | Read and safely update JSON config objects |
-| `shared/lib/agent-statuslines.mjs` | Configure the Claude Code and Antigravity CLI status-line and agent-state hooks |
+| `shared/lib/agent-statuslines.mjs` | Configure the Claude Code and Antigravity CLI status-line and agent-state hooks, and turn off Antigravity telemetry |
 | `shared/lib/dotnet-prune.mjs` | Remove unused .NET runtimes/packs/templates from mise's shared root |
 | `macos/docker-config.mjs` | Configure Docker credentials and plugin search paths |
 | `linux/setup-apps.mjs` | Configure Firefox profile/zoom, and Brave launcher/profile |

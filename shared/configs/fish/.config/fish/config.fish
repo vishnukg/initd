@@ -50,6 +50,19 @@ set -q VISUAL; or set -gx VISUAL $EDITOR
 # local.env.fish so a machine or one-off command can override it.
 set -q CLAUDE_CODE_NO_FLICKER; or set -gx CLAUDE_CODE_NO_FLICKER 1
 
+# No usage telemetry from command-line tools. Set before local.env.fish, so a
+# machine can turn one back on there with `set -e NAME`.
+#   DO_NOT_TRACK          gh, wrangler
+#   CHECKPOINT_DISABLE    terraform; also hides its new-version notice
+#   DISABLE_TELEMETRY, DISABLE_ERROR_REPORTING
+#                         Claude Code; the first also turns off its feature
+#                         flags, which can make Remote Control unavailable
+for name in DO_NOT_TRACK DOTNET_CLI_TELEMETRY_OPTOUT CHECKPOINT_DISABLE \
+            DISABLE_TELEMETRY DISABLE_ERROR_REPORTING
+    set -q $name; or set -gx $name 1
+end
+set -q YARN_ENABLE_TELEMETRY; or set -gx YARN_ENABLE_TELEMETRY 0
+
 # Environment overrides apply to scripts as well as interactive shells.
 # Keep aliases, abbreviations and other interactive setup in local.fish.
 if test -f $__fish_config_dir/local.env.fish

@@ -40,8 +40,8 @@ against the configured one to add more):
   address, and navigation prefetch in normal windows). Page preloading needs no
   entry: it is off by default in Brave, which drops the setting from the file.
 
-`local-state.json` turns off P3A, metrics reporting, and background mode, and
-enables Memory Saver (browser-wide, in `Local State`).
+`local-state.json` turns off P3A, the daily usage ping, metrics reporting, and
+background mode, and enables Memory Saver (browser-wide, in `Local State`).
 
 Extensions are not installable from these files; sign in and add them by
 hand: 1Password, uBlock Origin Lite, React Developer Tools, and the others on

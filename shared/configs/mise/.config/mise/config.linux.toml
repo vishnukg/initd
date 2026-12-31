@@ -15,6 +15,13 @@ owner  = "root"
 group  = "root"
 mode   = "0644"
 
+[bootstrap.files."/etc/dnf/repos.override.d/90-initd-countme.repo"]
+source = "~/.config/initd/linux/configs/dnf/90-initd-countme.repo"
+phase  = "pre-packages"
+owner  = "root"
+group  = "root"
+mode   = "0644"
+
 [bootstrap.files."/etc/yum.repos.d/docker-ce.repo"]
 phase   = "pre-packages"
 owner   = "root"
