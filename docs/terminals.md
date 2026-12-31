@@ -78,12 +78,28 @@ Opaque black (`#000000`) on both platforms.
 - `cursor_trail 3` only shows on jumps of more than two cells. The dev box echoes
   each key about 20 ms later, and a trail on every key makes typing look late.
 
-## Why not Ghostty
+## Ghostty on the Mac
 
-Ghostty was the dev box terminal until 2026-12-29, then removed.
+Ghostty is back since 2026-12-31, on personal Macs only, and only for the dev
+box: every window runs `kitty/dev-box.sh`. Config: `macos/configs/ghostty/config`.
+The videv app still opens the box in kitty.
 
-- **Typing felt sticky.** Over SSH on the Linux laptop, keys felt heavy in
-  Ghostty and light in kitty on the same connection. A 2024
+- **Same SSH path as kitty**: same script, same `~/.ssh/config`, same shared
+  connection. Any difference in feel is the terminal's own drawing.
+- **tmux needs its `xterm-ghostty` line** in `terminal-features`, on the box too.
+  Without `sync`, redraws arrive in pieces.
+- **No cursor trail**: on top of the ~20 ms echo it made the cursor visibly late.
+- `font-thicken` and the two `adjust-cell-*` settings match kitty's weight and
+  cell size on a Retina screen (20x39 pixels; Ghostty alone rounds to 19x38).
+- **`window-vsync = false`**: Ghostty's own setting for the lowest typing delay.
+  Its docs warn of macOS kernel panics (14.4 and later) and trouble with
+  DisplayLink monitors, so remove it first if the Mac crashes or a monitor
+  misbehaves. Only new windows pick up a change.
+
+It was the dev box terminal on both platforms until 2026-12-29. On the Linux
+laptop it stays removed:
+
+- **Typing felt sticky** next to kitty on the same connection. A 2024
   [camera test](https://github.com/vizenc/terminal-benchmark) on Hyprland had
   Ghostty at 38 ms from key press to screen and kitty at 18 ms.
 - **It leaked memory.** A shared process went from 81 MB to 261 MB over 10 windows

@@ -188,7 +188,7 @@ shared/lib/bootstrap.sh         ← logging (log_*, require_command), unified mi
 
 ### Managed dotfiles (`mise dotfiles` across all platforms)
 
-All three platforms use `mise`'s native `[dotfiles]` and `[dotfile_groups]` across the layered configs in `shared/configs/mise/.config/mise/` (`config.toml`, `config.desktop.toml`, `config.personal.toml`, `config.desktop-personal.toml`, `config.work.toml`, `config.macos.toml`, `config.macos-personal.toml`, `config.linux.toml`, `config.vm.toml`), selected via `[env_sets]` in `miserc.toml` (`macos-personal`, `macos-work`, `linux-personal`, `vm-personal`; persisted to the gitignored `miserc.local.toml` by `--save-env`). Personal-only links (`~/.ssh/config`, `~/.config/git/signing.gitconfig`) live in `[dotfile_groups]` so `--prune-dotfiles` removes them cleanly on `macos-work` without touching user-owned files.
+All three platforms use `mise`'s native `[dotfiles]` and `[dotfile_groups]` across the layered configs in `shared/configs/mise/.config/mise/` (`config.toml`, `config.desktop.toml`, `config.personal.toml`, `config.desktop-personal.toml`, `config.work.toml`, `config.macos.toml`, `config.macos-personal.toml`, `config.linux.toml`, `config.vm.toml`), selected via `[env_sets]` in `miserc.toml` (`macos-personal`, `macos-work`, `linux-personal`, `vm-personal`; persisted to the gitignored `miserc.local.toml` by `--save-env`). Personal-only links (`~/.ssh/config`, `~/.config/git/signing.gitconfig`, `~/.config/ghostty`) live in `[dotfile_groups]` so `--prune-dotfiles` removes them cleanly on `macos-work` without touching user-owned files.
 
 Paths that cannot be static `[dotfiles]` entries stay in platform hooks:
 - Private Berkeley Mono fonts (`shared/fonts/berkeley-mono` is optional and may not exist yet, and macOS CoreText rejects symlinks): copied by `macos/hooks.sh local-fonts` and linked by `linux/hooks.sh post-dotfiles`.
@@ -275,7 +275,7 @@ Fedora with Hyprland and Quickshell, Wayland only. **Read the component's entry 
 - `docs/bash-primer.md` — repo-specific Bash patterns
 - `docs/fish.md` — fish/bash/zsh syntax comparison
 - `docs/nvim.md` — Neovim plugin setup and Lazy.nvim usage, and why settings are the way they are
-- `docs/terminals.md` — kitty: files, fonts, opacity, speed, and why Ghostty was dropped
+- `docs/terminals.md` — kitty: files, fonts, opacity, speed, and Ghostty as the dev box terminal on the Mac
 - `docs/mise.md` — mise tool management
 - `docs/colima.md` — Colima (Docker without Docker Desktop) setup and daily use
 - `docs/linux-desktop.md` — the Linux desktop, component by component: why each part is the way it is, and what was tried and dropped

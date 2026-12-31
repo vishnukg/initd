@@ -134,6 +134,7 @@ test('mise dotfiles deploys only universal CLI configs on vm-personal and never 
 
     for (const dropped of [
         '.config/kitty',
+        '.config/ghostty',
         '.colima/_templates/default.yaml',
         '.ssh/config',
     ]) {

@@ -157,7 +157,7 @@ platforms:
 | `config.desktop-personal.toml` | Personal `[dotfile_groups.personal]` (`~/.ssh/config`) and `ssh-keys` hook |
 | `config.work.toml` | Prompted `vars.git_email` (empty default) and `skip = true` override for MDM-managed `google-chrome` on work Macs |
 | `config.macos.toml` | Xcode CLT, keyboard defaults, Homebrew formulae/casks, Colima LaunchAgent (`dev.mise.colima`), Fish login shell, macOS dotfiles, and `macos/hooks.sh` hooks |
-| `config.macos-personal.toml` | Personal macOS 1Password commit-signing dotfile group (`~/.config/git/signing.gitconfig`) |
+| `config.macos-personal.toml` | Personal macOS dotfile group: 1Password commit signing (`~/.config/git/signing.gitconfig`) and Ghostty (`~/.config/ghostty`), plus the Ghostty cask |
 | `config.linux.toml` | Fedora COPRs, third-party RPM repos, dnf packages, `/etc` drop-ins with `on_change` reloads, `docker.socket`, Fish login shell, Linux desktop `[dotfiles]`, and `linux/hooks.sh` hooks |
 | `config.vm.toml` | Ubuntu apt config, Fish 4 PPA, `github-cli` deb822 source, headless CLI apt packages, unattended security updates + timers, Fish login shell, and `vm/hooks.sh` hooks |
 

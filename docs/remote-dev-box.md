@@ -8,7 +8,7 @@ personal laptops. Work machines are deliberately left out.
 | Provider | [exe.dev](https://exe.dev), Personal plan, region `syd` |
 | VM name | `videv` (`videv.exe.xyz`), image `exeuntu` (Ubuntu 24.04) |
 | Login user | `exedev`, passwordless sudo |
-| Local shortcut | `SUPER+t` on Linux, the videv app on a Mac (Spotlight or the Dock) |
+| Local shortcut | `SUPER+t` on Linux, Ghostty or the videv app (kitty) on a Mac |
 | Web | `https://videv.exe.xyz` (port 8000); ports 3000–9999 at `https://videv.exe.xyz:<port>/`, private by default |
 
 ## How it fits together
@@ -41,9 +41,9 @@ personal laptops. Work machines are deliberately left out.
   reconnect loop instead of a shell. Hyprland binds it to `SUPER+t`; on a
   personal Mac, `macos/hooks.sh videv-app` creates `~/Applications/videv.app`
   (icon: `macos/configs/videv/`), which starts it in a separate kitty, so `cmd+tab` moves between local and dev
-  box windows. A solid pastel blue `REMOTE` label with the host name, in
-  tmux's status line, marks the box. It was
-  Ghostty until 2026-12-29; [terminals.md](terminals.md) says why. A connection
+  box windows. The blue cloud and host name in tmux's status line mark the box. On a
+  personal Mac every Ghostty window runs the same `dev-box.sh`
+  ([terminals.md](terminals.md)). A connection
   dropped across sleep reconnects in place; a clean detach or last-window exit
   closes the window while the box's tmux keeps the session.
   The wait doubles from 1 s to 30 s, because `ssh` also gives up this way when

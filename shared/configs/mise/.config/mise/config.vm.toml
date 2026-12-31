@@ -41,6 +41,7 @@ fingerprint = "7F38BBB59D064DBCB3D84D725612B36462313325"
 "apt:curl"                = "latest"
 "apt:unzip"               = "latest"
 "apt:kitty-terminfo"      = "latest" # terminfo for bare kitty ssh
+"apt:ncurses-term"        = "latest" # terminfo for xterm-ghostty
 "apt:fish"                = "latest"
 "apt:gh"                  = "latest"
 "apt:unattended-upgrades" = "latest"

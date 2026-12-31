@@ -141,6 +141,7 @@ test('mise dotfiles deploys every macOS personal config, backs up unmanaged file
         ['.colima/_templates/default.yaml', 'shared/configs/colima/.colima/_templates/default.yaml'],
         ['.ssh/config', 'shared/configs/ssh/.ssh/config'],
         ['.config/git/signing.gitconfig', 'macos/configs/git/signing.gitconfig'],
+        ['.config/ghostty', 'macos/configs/ghostty'],
     ];
     for (const [relHome, relSource] of expectedLinks) {
         assert.equal(fs.readlinkSync(path.join(f.home, relHome)), path.join(root, relSource), relHome);
@@ -160,7 +161,7 @@ test('mise dotfiles deploys every macOS personal config, backs up unmanaged file
     // links and renders an empty local.gitconfig so git refuses to commit.
     const applyWorkUnset = f.mise('-E', 'macos-work', '--no-hooks', 'dot', 'apply', '--prune', '--yes');
     assert.equal(applyWorkUnset.status, 0, applyWorkUnset.stderr);
-    for (const rel of ['.ssh/config', '.config/git/signing.gitconfig']) {
+    for (const rel of ['.ssh/config', '.config/git/signing.gitconfig', '.config/ghostty']) {
         assert.equal(fs.lstatSync(path.join(f.home, rel), { throwIfNoEntry: false }), undefined, `${rel} should be pruned on work`);
     }
     assert.equal(fs.readFileSync(localGit, 'utf8'), '');
@@ -211,6 +212,8 @@ test('mise macos-personal declares keyboard defaults and hooks in the right orde
     const workPlan = f.mise('-E', 'macos-work', 'bootstrap', 'plan');
     assert.equal(workPlan.status, 0, workPlan.stderr);
     assert.doesNotMatch(workPlan.stdout, /package:brew-cask:google-chrome\b/, 'google-chrome must be skipped on macos-work');
+    assert.match(personalPlan.stdout, /package:brew-cask:ghostty\b/);
+    assert.doesNotMatch(workPlan.stdout, /package:brew-cask:ghostty\b/, 'Ghostty is only the dev box terminal');
     assert.match(workPlan.stdout, /package:brew-cask:1password\b/);
     assert.match(workPlan.stdout, /package:brew-cask:firefox\b/);
     assert.match(workPlan.stdout, /package:brew:fish\b/);

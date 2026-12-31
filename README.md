@@ -111,6 +111,7 @@ Runtime paths in `$HOME` are symlinks back into this repo. Editing happens **ins
 |---|---|
 | `~/.colima/_templates/default.yaml` | `shared/configs/colima/.colima/_templates/default.yaml` |
 | `~/.config/git/signing.gitconfig` | `macos/configs/git/signing.gitconfig` (1Password SSH commit/tag signing; personal profile only) |
+| `~/.config/ghostty` | `macos/configs/ghostty` (every window is the dev box; personal profile only) |
 
 ### Linux-only
 

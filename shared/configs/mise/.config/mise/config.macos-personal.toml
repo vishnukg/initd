@@ -1,4 +1,4 @@
-# Personal macOS layer: 1Password SSH commit/tag signing (macOS-only because
+# Personal macOS layer: Ghostty (the dev box terminal) and 1Password SSH commit/tag signing (macOS-only because
 # op-ssh-sign lives inside /Applications/1Password.app). Declared as a dotfile
 # group so switching to macos-work with --prune-dotfiles removes the symlink.
 
@@ -7,3 +7,9 @@ root    = "macos/configs/git"
 target  = "~/.config/git"
 mode    = "symlink-each"
 exclude = ["allowed_signers"]
+
+[dotfile_groups.macos_personal.entries]
+"~/.config/ghostty" = { source = "{{ vars.initd_root }}/macos/configs/ghostty", mode = "symlink" }
+
+[bootstrap.packages]
+"brew-cask:ghostty" = "latest" # every window is the dev box
