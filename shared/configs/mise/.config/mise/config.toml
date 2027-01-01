@@ -88,7 +88,6 @@ yarn      = ["latest", "1.22.22"]
 "zoxide"                 = "latest"
 "tree-sitter"         = "latest" # required by nvim treesitter parser compilation
 "claude-code"            = "latest" # native binary via mise registry; the npm package needs a postinstall step mise doesn't run
-"agy"                    = "latest" # Google's Antigravity CLI (Gemini); release binary via the registry's aqua backend
 
 # ── linters / formatters (consumed by nvim/.../user/{conform,lint}.lua) ──
 "stylua"                                   = "latest"

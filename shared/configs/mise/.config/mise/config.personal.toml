@@ -2,3 +2,7 @@
 
 [vars]
 git_email = "vishnukg@gmail.com"
+
+[tools]
+"codex" = "latest" # OpenAI's Codex CLI; release binary via the registry's aqua backend
+"agy"   = "latest" # Google's Antigravity CLI (Gemini); release binary via the registry's aqua backend
