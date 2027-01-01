@@ -36,6 +36,8 @@ gpgcheck=1
 gpgkey=https://download.docker.com/linux/fedora/gpg
 """
 
+# Not yet tested on a fresh Fedora install. Check there that this prints one line:
+# dnf repo list --enabled | grep gh-cli
 [bootstrap.files."/etc/yum.repos.d/gh-cli.repo"]
 phase   = "pre-packages"
 owner   = "root"

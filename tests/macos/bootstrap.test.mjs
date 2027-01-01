@@ -65,13 +65,15 @@ function scriptFixture(t, scriptRel) {
     };
 }
 
-// Isolated HOME with ~/.config/mise linked to this repo's mise config dir so
+// Isolated HOME with ~/.config/mise copied from this repo's mise config dir so
 // real `mise` commands run without touching the developer's home or state.
 function miseFixture(t) {
-    const home = fs.mkdtempSync(path.join(os.tmpdir(), 'initd-mise-macos-'));
+    const home = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'initd-mise-macos-')));
     t.after(() => fs.rmSync(home, { recursive: true, force: true }));
     fs.mkdirSync(path.join(home, '.config'), { recursive: true });
-    fs.symlinkSync(miseConfigSource, path.join(home, '.config/mise'));
+    // A copy without *.local.toml, so this machine's own overrides stay out.
+    const miseConfig = path.join(home, '.config/mise');
+    fs.cpSync(miseConfigSource, miseConfig, { recursive: true, filter: file => !file.endsWith('.local.toml') });
     const env = {
         ...process.env,
         HOME: home,
@@ -89,7 +91,7 @@ function miseFixture(t) {
         delete env[key];
     }
     const mise = (...args) => spawnSync('mise', args, { env, cwd: home, encoding: 'utf8', timeout: 15000 });
-    const trusted = mise('trust', miseConfigSource);
+    const trusted = mise('trust', miseConfig);
     assert.equal(trusted.status, 0, trusted.stderr);
     return { home, env, mise };
 }

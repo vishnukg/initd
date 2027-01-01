@@ -247,7 +247,6 @@ Then re-run `./test.sh`.
 
 - `docs/bash-primer.md` — repo-specific Bash patterns
 - `docs/javascript.md` — JavaScript helpers, tmux update flow, and efficiency boundaries
-- `docs/machine-checkup.md` — checks to run once on each machine, and which are done
 - `docs/fish.md` — fish/bash/zsh syntax comparison
 - `docs/nvim.md` — Neovim setup with Lazy.nvim
 - `docs/mise.md` — mise tool management

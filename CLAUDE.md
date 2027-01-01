@@ -87,10 +87,6 @@ node ~/.config/wallpaper.mjs pick          # or: next, set <image>, rotation on|
 bash update.sh
 ```
 
-## Pending: machine checkup
-
-`docs/machine-checkup.md` lists a few checks to run once per machine, with a table of which machines are done. Follow it when the user asks to check a machine.
-
 ## Architecture
 
 Runtime code lives in four intentionally decoupled directories: `shared/`, `macos/`, `linux/`, and `vm/`. Tests live in the root `tests/` directory; see `docs/testing.md` for test organization and Arrange/Act/Assert conventions. The contract: `shared/` must not branch on OS; if it would need to, push that branch into the platform script.

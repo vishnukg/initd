@@ -66,10 +66,12 @@ function fixture(scriptRel = 'vm/hooks.sh') {
 }
 
 function miseFixture(t) {
-    const home = fs.mkdtempSync(path.join(os.tmpdir(), 'initd-mise-vm-'));
+    const home = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'initd-mise-vm-')));
     t.after(() => fs.rmSync(home, { recursive: true, force: true }));
     fs.mkdirSync(path.join(home, '.config'), { recursive: true });
-    fs.symlinkSync(miseConfigSource, path.join(home, '.config/mise'));
+    // A copy without *.local.toml, so this machine's own overrides stay out.
+    const miseConfig = path.join(home, '.config/mise');
+    fs.cpSync(miseConfigSource, miseConfig, { recursive: true, filter: file => !file.endsWith('.local.toml') });
     const env = {
         ...process.env,
         HOME: home,
@@ -87,7 +89,7 @@ function miseFixture(t) {
         delete env[key];
     }
     const mise = (...args) => spawnSync('mise', args, { env, cwd: home, encoding: 'utf8', timeout: 15000 });
-    const trusted = mise('trust', miseConfigSource);
+    const trusted = mise('trust', miseConfig);
     assert.equal(trusted.status, 0, trusted.stderr);
     return { home, env, mise };
 }
