@@ -91,7 +91,10 @@ box: every window runs `~/.ssh/dev-box.sh`. Config: `macos/configs/ghostty/confi
   Compare only windows that show the cloud label: a local one has no delay.
 - **tmux needs its `xterm-ghostty` line** in `terminal-features`, on the box too.
   Without `sync`, redraws arrive in pieces.
-- **No cursor trail**: on top of the ~20 ms echo it made the cursor visibly late.
+- **Cursor trail** (`shaders/cursor-trail.glsl`) fades over 55 ms on line changes
+  and horizontal jumps over two cells. It leaves the destination cell untouched.
+  The old 120 ms trail felt late over SSH. Remove the `custom-shader` line to
+  disable the trail and the extra redraws while the window is focused.
 - `font-thicken` and the two `adjust-cell-*` settings match kitty's weight and
   cell size on a Retina screen (20x39 pixels; Ghostty alone rounds to 19x38).
 - **`window-vsync = false`**: both were tried on 2026-12-31, and with it on typing

@@ -30,6 +30,8 @@ window-vsync = false
 cursor-style-blink = false
 cursor-color = #ffffff
 cursor-text = #141414
+# Short trail on line changes and longer jumps. Ordinary typing stays crisp.
+custom-shader = shaders/cursor-trail.glsl
 bell-features = no-system,no-audio,no-attention,no-title,no-border
 
 # --- Font ---
