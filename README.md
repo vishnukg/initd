@@ -53,7 +53,7 @@ runs `vm`. You can name it instead (`bootstrap.sh vm`); a platform that doesn't 
 machine is refused before anything is installed. On macOS, add `personal` or `work` to pick
 or switch the profile. Every platform wrapper installs `mise` via `mise.run` if
 missing, links `~/.config/mise`, selects its env set (`macos-personal`/`macos-work`
-on macOS; `linux-personal` on Fedora; `vm-personal` on Ubuntu VM — saved in
+on macOS; `linux-personal` on Fedora; `vm-personal` on Ubuntu VM (`vm-lima` under Lima) — saved in
 gitignored `miserc.local.toml`), and hands off to `mise bootstrap`, which:
 
 - installs system packages (Homebrew bottles/casks on macOS without needing `brew` CLI, `dnf` + COPRs on Fedora, `apt` + PPAs/deb822 sources on Ubuntu)
@@ -158,7 +158,7 @@ If a managed dotfile path already exists and isn't an initd symlink, `mise dotfi
 
 All three platforms are declared across layered mise config files under
 `shared/configs/mise/.config/mise/` and selected via `[env_sets]` in `miserc.toml`:
-`macos-personal`, `macos-work`, `linux-personal`, and `vm-personal` (only macOS
+`macos-personal`, `macos-work`, `linux-personal`, `vm-personal`, and `vm-lima` (only macOS
 has a work profile). The chosen set is saved to the gitignored `miserc.local.toml`
 (`--save-env`), so subsequent `mise` and `update.sh` runs reuse it automatically.
 

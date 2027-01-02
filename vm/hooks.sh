@@ -189,7 +189,9 @@ install_tmux() (
     release="$(gh api repos/tmux/tmux-builds/releases/latest --hostname github.com --jq "$query" 2>/dev/null || true)"
   fi
   if [[ -z "${release}" ]]; then
-    log_warn "Could not read the tmux release (gh not signed in, or GitHub unreachable); keeping the installed tmux."
+    local reason="gh not signed in, or GitHub unreachable"
+    if [[ ${INITD_LIMA:-} == 1 ]]; then reason="GitHub unreachable or rate-limited, or jq missing"; fi
+    log_warn "Could not read the tmux release (${reason}); keeping the installed tmux."
     return 0
   fi
 

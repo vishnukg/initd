@@ -17,6 +17,7 @@ const script = fileURLToPath(new URL('../../vm/hooks.sh', import.meta.url));
 const testRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'initd-tmux-install-'));
 after(() => fs.rmSync(testRoot, { recursive: true, force: true }));
 
+const noJq = spawnSync('jq', ['--version'], { env: { PATH: '/usr/bin:/bin' } }).status !== 0 && 'jq is not installed';
 const DAY = 86400;
 // A stand-in binary: its version is baked in, the server it reports is read
 // from a file beside the test, so one fixture can stage "old server running".
@@ -54,13 +55,20 @@ function fixture({ installed, latest = '3.8', age = DAY, server = '', arch = 'x8
         `#!/bin/bash\necho "${command} $*" >> "${log}"\n${body}\n`, { mode: 0o755 });
     stub('gh', release ? `printf '%s\\n' '${row}'` : 'exit 1');
     // curl -fsSL --max-time N -o <out> <url>: copy the asset named by the URL.
-    stub('curl', `out="$5"; name="\${6##*/}"; [ -f "${assets}/$name" ] || exit 22; cp "${assets}/$name" "$out"`);
+    // With no -o it is the release API call a Lima VM makes instead of gh's.
+    const api = path.join(home, 'release.json');
+    fs.writeFileSync(api, JSON.stringify({
+        tag_name: `v${latest}`,
+        published_at: new Date(Date.now() - age * 1000).toISOString().replace(/\.\d+Z$/, 'Z'),
+        assets: [{ name, digest: digest ?? `sha256:${hash}`, browser_download_url: `https://example.invalid/download/v${latest}/${name}` }],
+    }));
+    stub('curl', `[ "$4" = -o ] || { ${release ? `cat "${api}"; exit 0` : 'exit 22'}; }; out="$5"; name="\${6##*/}"; [ -f "${assets}/$name" ] || exit 22; cp "${assets}/$name" "$out"`);
 
     return {
         dest,
-        run: (entry = 'install_tmux') => spawnSync('bash', ['-c', `source "$1"\n${entry}`, 'tmux-install', script], {
+        run: (entry = 'install_tmux', env = {}) => spawnSync('bash', ['-c', `source "$1"\n${entry}`, 'tmux-install', script], {
             encoding: 'utf8',
-            env: { PATH: `${bin}:/usr/bin:/bin:/sbin`, HOME: home, INITD_TMUX_ARCH: arch, NO_COLOR: '1' },
+            env: { PATH: `${bin}:/usr/bin:/bin:/sbin`, HOME: home, INITD_TMUX_ARCH: arch, NO_COLOR: '1', ...env },
         }),
         // One entry per stub call: the gh query spans lines, so the log is
         // split only where a line starts with a stub's name.
@@ -225,4 +233,31 @@ test('a server already on the installed version gets no restart note', () => {
     // Assert
     assert.equal(result.status, 0, result.stderr);
     assert.doesNotMatch(result.stdout + result.stderr, /kill-server/);
+});
+
+test('a Lima VM looks the release up without gh, which is not signed in there', { skip: noJq }, () => {
+    // Arrange
+    const f = fixture({ arch: 'aarch64' });
+
+    // Act
+    const result = f.run('install_tmux', { INITD_LIMA: '1' });
+
+    // Assert
+    assert.equal(result.status, 0, result.stderr);
+    assert.equal(f.version(), 'tmux 3.8');
+    assert.deepEqual(f.calls().filter(call => call.startsWith('gh ')), []);
+});
+
+test('a failed lookup on a Lima VM does not blame gh', () => {
+    // Arrange
+    const f = fixture({ installed: '3.7c', release: false });
+
+    // Act
+    const result = f.run('install_tmux', { INITD_LIMA: '1' });
+
+    // Assert
+    assert.equal(result.status, 0, result.stderr);
+    assert.match(result.stderr, /GitHub unreachable or rate-limited/);
+    assert.doesNotMatch(result.stderr, /gh not signed in/);
+    assert.equal(f.version(), 'tmux 3.7c');
 });

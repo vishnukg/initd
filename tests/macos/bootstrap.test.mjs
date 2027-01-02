@@ -114,6 +114,7 @@ test('miserc.toml loads the expected layered config files for macos-personal and
         '~/.config/mise/config.personal.toml',
         '~/.config/mise/config.desktop-personal.toml',
         '~/.config/mise/config.macos-personal.toml',
+        '~/.config/mise/config.agents.toml',
     ]);
     assert.deepEqual(files(work.stdout), [
         '~/.config/mise/config.toml',
@@ -208,9 +209,10 @@ test('mise macos-personal declares keyboard defaults and hooks in the right orde
         'post-tools:fisher',
         'post-tools:docker-config',
         'post-tools:tmux-terminfo',
+        'post-tools:prescan-claude',
+        'post-tools:agent-statuslines',
     ]);
 
-    assert.doesNotMatch(personalPlan.stdout, /prescan-claude|agent-statuslines/);
     assert.match(personalPlan.stdout, /package:brew:lima\b/);
     const workPlan = f.mise('-E', 'macos-work', 'bootstrap', 'plan');
     assert.equal(workPlan.status, 0, workPlan.stderr);
@@ -453,7 +455,7 @@ test('macos/bootstrap.sh CLI rejects unknown arguments without running bootstrap
     assert.match(bad.stderr, /Unknown argument: extra/);
 });
 
-test('personal Mac delegates agent tools to Lima', { skip: noMise }, t => {
+test('personal Mac and Lima guests get every agent, a work Mac only Claude Code', { skip: noMise }, t => {
     const f = miseFixture(t);
     const tools = profile => {
         const list = f.mise('-E', profile, 'config', 'ls');
@@ -463,8 +465,10 @@ test('personal Mac delegates agent tools to Lima', { skip: noMise }, t => {
     const mac = tools('macos-personal');
     const guest = tools('vm-lima');
     for (const tool of ['claude-code', 'codex', 'agy']) {
-        assert.ok(!mac.includes(tool), tool);
+        assert.ok(mac.includes(tool), tool);
         assert.ok(guest.includes(tool), tool);
     }
-    assert.ok(tools('macos-work').includes('claude-code'));
+    const work = tools('macos-work');
+    assert.ok(work.includes('claude-code'));
+    assert.ok(!work.includes('codex') && !work.includes('agy'));
 });

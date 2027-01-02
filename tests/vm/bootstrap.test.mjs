@@ -20,6 +20,10 @@ const miseConfigSource = path.join(root, 'shared/configs/mise/.config/mise');
 const hasMise = spawnSync('mise', ['--version'], { encoding: 'utf8' }).status === 0;
 const noMise = !hasMise && 'mise is not installed';
 
+// A Lima VM exports these in every shell; tests that need them set them.
+delete process.env.INITD_LIMA;
+delete process.env.INITD_SKIP_GH_AUTH;
+
 const testRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'initd-vm-'));
 after(() => fs.rmSync(testRoot, { recursive: true, force: true }));
 
@@ -112,6 +116,31 @@ test('miserc.toml loads only CLI and personal layers for vm-personal', { skip: n
         '~/.config/mise/config.personal.toml',
         '~/.config/mise/config.agents.toml',
     ]);
+});
+
+test('vm-lima adds the lima layer, keeps the agents, and turns off the GitHub sign-in', { skip: noMise }, t => {
+    // Arrange
+    const f = miseFixture(t);
+
+    // Act
+    const config = f.mise('-E', 'vm-lima', 'config', 'ls');
+    const tools = f.mise('-E', 'vm-lima', 'ls', '--current', '--json');
+    const env = f.mise('-E', 'vm-lima', 'env', '--json');
+
+    // Assert
+    assert.equal(config.status, 0, config.stderr);
+    assert.deepEqual(config.stdout.trim().split('\n').map(line => line.trim().split(/\s+/)[0]), [
+        '~/.config/mise/config.toml',
+        '~/.config/mise/config.vm.toml',
+        '~/.config/mise/config.personal.toml',
+        '~/.config/mise/config.agents.toml',
+        '~/.config/mise/config.lima.toml',
+    ]);
+    assert.equal(tools.status, 0, tools.stderr);
+    for (const agent of ['claude-code', 'codex', 'agy']) assert.ok(JSON.parse(tools.stdout)[agent], agent);
+    assert.equal(env.status, 0, env.stderr);
+    assert.equal(JSON.parse(env.stdout).INITD_LIMA, '1');
+    assert.equal(JSON.parse(env.stdout).INITD_SKIP_GH_AUTH, '1');
 });
 
 test('mise dotfiles deploys only universal CLI configs on vm-personal and never leaks desktop links', { skip: noMise }, t => {
@@ -394,6 +423,26 @@ test('vm/bootstrap.sh pre_update_platform refreshes apt and post_update_platform
         'apt-get -o DPkg::Lock::Timeout=300 upgrade -y -q',
         'apt-get -o DPkg::Lock::Timeout=300 autoremove -y -q',
     ]);
+});
+
+test('vm/bootstrap.sh picks vm-lima from INITD_LIMA or the marker file', () => {
+    // Arrange
+    const byEnv = fixture('vm/bootstrap.sh');
+    const byMarker = fixture('vm/bootstrap.sh');
+    fs.mkdirSync(path.join(byMarker.home, '.config'));
+    fs.writeFileSync(path.join(byMarker.home, '.config/initd-lima'), '');
+
+    // Act
+    const results = [
+        byEnv.run('resolve_env_set vm </dev/null', { INITD_LIMA: '1' }),
+        byMarker.run('resolve_env_set vm </dev/null'),
+    ];
+
+    // Assert
+    for (const result of results) {
+        assert.equal(result.status, 0, result.stderr);
+        assert.equal(result.stdout.trim(), 'vm-lima');
+    }
 });
 
 test('vm/bootstrap.sh CLI prints usage, resolves vm-personal without prompting, and rejects work/unknown arguments', () => {

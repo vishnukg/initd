@@ -27,3 +27,8 @@ run_at_load       = false
 keep_alive        = false
 stdout_path       = "~/Library/Logs/colima.log"
 stderr_path       = "~/Library/Logs/colima.log"
+
+[bootstrap.hooks]
+post-tools = [
+  '"{{ vars.initd_root }}/macos/hooks.sh" prescan-claude',
+]

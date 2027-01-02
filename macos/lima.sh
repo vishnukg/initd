@@ -17,8 +17,10 @@ check_instance() {
 
 connect() {
   check_instance "$1" || return 1
-  # Fish inside the VM owns the existing atomic tmux attach/create logic.
-  limactl shell --start --workdir / "$1" -- /bin/sh -c 'mkdir -p "$HOME/Dev" && cd "$HOME/Dev" && exec /usr/bin/fish -l'
+  # Fish inside the VM owns the existing atomic tmux attach/create logic. Exit 0
+  # once it has run: limactl passes the guest's status on, and a last command
+  # that failed in there is not a failed connection.
+  limactl shell --start --workdir / "$1" -- /bin/sh -c 'mkdir -p "$HOME/Dev" && cd "$HOME/Dev" && test -x /usr/bin/fish && { /usr/bin/fish -l; exit 0; }'
 }
 
 setup() {
@@ -66,7 +68,9 @@ case "$action" in
   dev|sandbox)
     if [[ ! -e "${LIMA_HOME:-$HOME/.lima}/$action/lima.yaml" ]]; then setup "$action"; fi
     if ! connect "$action"; then
-      echo "Cannot connect to $action. Open macOS Terminal and run bash ~/.config/initd/macos/lima.sh setup $action" >&2
+      echo "Could not connect to $action, or the connection was lost. Try a new window first." >&2
+      echo "Lima's log: ${LIMA_HOME:-$HOME/.lima}/$action/ha.stderr.log" >&2
+      echo "If it keeps failing, open macOS Terminal and run bash ~/.config/initd/macos/lima.sh setup $action" >&2
       if [[ -t 0 ]]; then read -r -p 'Press Return to close. '; fi
       exit 1
     fi ;;

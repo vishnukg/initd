@@ -63,11 +63,13 @@ test('kitty enters guest Fish in dev and never falls back to the Mac on failure'
 
     assert.equal(ok.status, 0, ok.stderr);
     assert.match(ok.stdout, /^shell --start --workdir \/ dev -- .*fish -l/);
-    assert.ok(ok.stdout.includes('mkdir -p "$HOME/Dev" && cd "$HOME/Dev" && exec /usr/bin/fish -l'));
+    assert.ok(ok.stdout.includes('mkdir -p "$HOME/Dev" && cd "$HOME/Dev" && test -x /usr/bin/fish && { /usr/bin/fish -l; exit 0; }'));
     for (const destination of ['mac', 'exe.dev']) {
         assert.equal(run('dev', 0, destination).status, 2);
     }
     assert.notEqual(broken.status, 0);
+    assert.match(broken.stderr, /Could not connect to dev, or the connection was lost/);
+    assert.match(broken.stderr, /\.lima\/dev\/ha\.stderr\.log/);
     assert.notEqual(unsafe.status, 0);
     assert.equal(unsafe.stdout, '');
 });
@@ -78,4 +80,20 @@ test('Lima template disables host integration', () => {
         'forwardAgent: false', 'loadDotSSHPubKeys: false', 'propagateProxyEnv: false']) {
         assert.ok(yaml.split('\n').some(line => line.trim() === setting), setting);
     }
+});
+
+test('a failed last command in the guest shell is not a failed connection', t => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'initd-lima-guest-'));
+    t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+    const fish = path.join(dir, 'fish');
+    const source = fs.readFileSync(path.join(root, 'macos/lima.sh'), 'utf8');
+    const command = source.match(/-- \/bin\/sh -c '([^']+)'/)[1].replaceAll('/usr/bin/fish', fish);
+    const guest = () => spawnSync('/bin/sh', ['-c', command], { env: { HOME: dir, PATH: '/usr/bin:/bin' } }).status;
+
+    const missing = guest();
+    fs.writeFileSync(fish, '#!/bin/sh\nexit 1\n', { mode: 0o755 });
+    const failedLast = guest();
+
+    assert.notEqual(missing, 0, 'no shell at all is still an error');
+    assert.equal(failedLast, 0);
 });

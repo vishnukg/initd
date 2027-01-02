@@ -154,8 +154,8 @@ platforms:
 | `config.toml` | `[settings]`, `[env]`, `[vars]` (`initd_root`, `git_email`), `[tools]` (runtimes, LSPs, CLI tools, linters/formatters), universal CLI `[dotfiles]`, and shared `[bootstrap.hooks]` |
 | `config.desktop.toml` | Cross-platform desktop `[dotfiles]` (kitty) and the private font sync hook |
 | `config.personal.toml` | Personal `vars.git_email` |
-| `config.agents.toml` | Claude Code, Codex, Antigravity and status hooks for Linux and Ubuntu guests |
-| `config.lima.toml` | Lima guest settings for public downloads without GitHub login or SSH key registration |
+| `config.agents.toml` | Claude Code, Codex, Antigravity and status hooks for personal Macs, Linux and Ubuntu guests (a work Mac gets only Claude Code, from `config.work.toml`) |
+| `config.lima.toml` | Lima guest settings for public downloads without GitHub login or SSH key registration. `vm/bootstrap.sh` picks `vm-lima` when `INITD_LIMA=1` is set or `~/.config/initd-lima` exists |
 | `config.desktop-personal.toml` | Personal `[dotfile_groups.personal]` (`~/.ssh/config`, `~/.ssh/dev-box.sh`) and `ssh-keys` hook |
 | `config.work.toml` | Prompted `vars.git_email` (empty default) and `skip = true` override for MDM-managed `google-chrome` on work Macs |
 | `config.macos.toml` | Xcode CLT, keyboard defaults, Homebrew formulae/casks, Colima LaunchAgent (`dev.mise.colima`), Fish login shell, macOS dotfiles, and `macos/hooks.sh` hooks |

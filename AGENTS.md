@@ -156,7 +156,7 @@ update.sh [macos|linux|vm]                    # same, with --update
   ├─ ensure_user_context, ensure_supported_platform, [prepare_platform_env]
   ├─ ensure_mise_local                        # mise.run into ~/.local/bin if missing or too old
   ├─ ensure_mise_config_link                  # ~/.config/mise → shared/configs/mise/.config/mise + mise trust
-  ├─ resolve_env_set                          # macos-personal|macos-work on macOS; linux-personal / vm-personal on Linux/VM (saved to miserc.local.toml)
+  ├─ resolve_env_set                          # macos-personal|macos-work on macOS; linux-personal on Linux; vm-personal, or vm-lima in a Lima VM (saved to miserc.local.toml)
   ├─ [pre_update_platform]                    # vm --update: apt-get update
   ├─ mise [-E <env_set>] bootstrap [--self-update] --upgrade --force-dotfiles --prune-dotfiles [--prompt-vars --save-env] --yes --raw
   │    ├─ macos (config.macos*.toml):
@@ -207,7 +207,7 @@ shared/lib/bootstrap.sh         ← logging (log_*, require_command), unified mi
 
 ### Managed dotfiles (`mise dotfiles` across all platforms)
 
-All three platforms use `mise`'s native `[dotfiles]` and `[dotfile_groups]` across the layered configs in `shared/configs/mise/.config/mise/` (`config.toml`, `config.desktop.toml`, `config.personal.toml`, `config.desktop-personal.toml`, `config.work.toml`, `config.macos.toml`, `config.macos-personal.toml`, `config.linux.toml`, `config.vm.toml`), selected via `[env_sets]` in `miserc.toml` (`macos-personal`, `macos-work`, `linux-personal`, `vm-personal`; persisted to the gitignored `miserc.local.toml` by `--save-env`). Personal-only links (`~/.ssh/config`, `~/.ssh/dev-box.sh`, `~/.config/git/signing.gitconfig`, `~/.config/ghostty`) live in `[dotfile_groups]` so `--prune-dotfiles` removes them cleanly on `macos-work` without touching user-owned files.
+All three platforms use `mise`'s native `[dotfiles]` and `[dotfile_groups]` across the layered configs in `shared/configs/mise/.config/mise/` (`config.toml`, `config.desktop.toml`, `config.personal.toml`, `config.desktop-personal.toml`, `config.work.toml`, `config.macos.toml`, `config.macos-personal.toml`, `config.linux.toml`, `config.vm.toml`, `config.agents.toml`, `config.lima.toml`), selected via `[env_sets]` in `miserc.toml` (`macos-personal`, `macos-work`, `linux-personal`, `vm-personal`, `vm-lima`; persisted to the gitignored `miserc.local.toml` by `--save-env`). Personal-only links (`~/.ssh/config`, `~/.ssh/dev-box.sh`, `~/.config/git/signing.gitconfig`, `~/.config/ghostty`) live in `[dotfile_groups]` so `--prune-dotfiles` removes them cleanly on `macos-work` without touching user-owned files.
 
 Paths that cannot be static `[dotfiles]` entries stay in platform hooks:
 - Private Berkeley Mono fonts (`shared/fonts/berkeley-mono` is optional and may not exist yet, and macOS CoreText rejects symlinks): copied by `macos/hooks.sh local-fonts` and linked by `linux/hooks.sh post-dotfiles`.

@@ -8,7 +8,7 @@ auto_env = false
 # so later `mise bootstrap` and `update.sh` runs remember this machine's role.
 # Only macOS has a work profile; Linux and VM are personal-only.
 [env_sets]
-macos-personal = ["macos", "desktop", "personal", "desktop-personal", "macos-personal"]
+macos-personal = ["macos", "desktop", "personal", "desktop-personal", "macos-personal", "agents"]
 macos-work     = ["macos", "desktop", "work"]
 linux-personal = ["linux", "desktop", "personal", "desktop-personal", "agents"]
 vm-personal    = ["vm", "personal", "agents"]
