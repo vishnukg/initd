@@ -21,7 +21,9 @@ import "bar-logic.mjs" as BarLogic
 Scope {
     id: root
 
-    property bool doNotDisturb: false
+    // On by default: notifications go quietly to the Notification Center, and
+    // only critical ones pop up, until it is turned off for the session.
+    property bool doNotDisturb: true
     // The Notification Center (CalendarPopup) is on screen, listing them all.
     property bool centerOpen: false
     // Extra room above the banners: shell.qml sets it while the volume /
