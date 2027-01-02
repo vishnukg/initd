@@ -6,7 +6,6 @@ import Quickshell
 import Quickshell.Hyprland
 import Quickshell.Io
 import Quickshell.Networking
-import Quickshell.Services.Mpris
 import Quickshell.Services.Pipewire
 import Quickshell.Services.SystemTray
 import Quickshell.Services.UPower
@@ -401,14 +400,6 @@ ShellRoot {
     property var performanceCpus: []
     property var sink: Pipewire.defaultAudioSink
     property var source: Pipewire.defaultAudioSource
-    // Active MPRIS player for the auto-hiding center Now Playing island.
-    readonly property var playingMedia: {
-        const players = Mpris.players.values;
-        for (let i = 0; i < players.length; i++)
-            if (players[i].isPlaying && players[i].trackTitle)
-                return players[i];
-        return null;
-    }
 
     // On-screen indicator (Osd.qml). It exists only while osdShown; each
     // change restarts the 1.5 s hide timer. osdReady holds it back for the
@@ -1274,97 +1265,6 @@ ShellRoot {
                     radius: 14
                     sheenScale: 0.55
 
-                    // Centered Now Playing pill (auto-hides when nothing plays
-                    // or when the bar is too narrow for it to sit cleanly).
-                    Rectangle {
-                        id: mediaPill
-
-                        visible: root.playingMedia !== null
-                            && (workspaceRow.implicitWidth + rightRow.implicitWidth + implicitWidth + 48 < barSurface.width)
-                        anchors.centerIn: parent
-                        height: 30
-                        implicitWidth: Math.min(280, mediaRow.implicitWidth + 18)
-                        radius: 15
-                        color: mediaHover.hovered ? Theme.glassCardHover : Theme.glassCard
-                        border.width: 1
-                        border.color: mediaHover.hovered ? Theme.glassHighlight : Theme.glassBorder
-                        scale: mediaTap.pressed ? 0.96 : 1.0
-
-                        Behavior on color { ColorAnimation { duration: 120; easing.type: Easing.OutCubic } }
-                        Behavior on border.color { ColorAnimation { duration: 120; easing.type: Easing.OutCubic } }
-                        Behavior on scale { NumberAnimation { duration: 110; easing.type: Easing.OutCubic } }
-
-                        RowLayout {
-                            id: mediaRow
-                            anchors {
-                                fill: parent
-                                leftMargin: 6
-                                rightMargin: 10
-                            }
-                            spacing: 8
-
-                            Rectangle {
-                                Layout.preferredWidth: 20
-                                Layout.preferredHeight: 20
-                                radius: 6
-                                color: "#18ffffff"
-                                clip: true
-
-                                Image {
-                                    anchors.fill: parent
-                                    source: root.playingMedia ? root.playingMedia.trackArtUrl : ""
-                                    fillMode: Image.PreserveAspectCrop
-                                    asynchronous: true
-                                    cache: false
-                                    sourceSize.width: 40
-                                    sourceSize.height: 40
-                                    visible: status === Image.Ready
-                                }
-
-                                Text {
-                                    anchors.centerIn: parent
-                                    visible: !(root.playingMedia && root.playingMedia.trackArtUrl)
-                                    text: "\u{f0386}"
-                                    color: Theme.good
-                                    font.family: "FiraCode Nerd Font"
-                                    font.pixelSize: 13
-                                }
-                            }
-
-                            Rectangle {
-                                Layout.preferredWidth: 6
-                                Layout.preferredHeight: 6
-                                radius: 3
-                                color: Theme.good
-                            }
-
-                            Text {
-                                Layout.fillWidth: true
-                                Layout.maximumWidth: 220
-                                text: root.playingMedia
-                                    ? (root.playingMedia.trackTitle
-                                        + (root.playingMedia.trackArtist ? "  ·  " + root.playingMedia.trackArtist : ""))
-                                    : ""
-                                color: Theme.text
-                                elide: Text.ElideRight
-                                font.family: "Inter"
-                                font.pixelSize: 14
-                                font.weight: Font.Medium
-                            }
-                        }
-
-                        HoverHandler { id: mediaHover; cursorShape: Qt.PointingHandCursor }
-                        TapHandler {
-                            id: mediaTap
-                            acceptedButtons: Qt.LeftButton
-                            onTapped: if (root.playingMedia) root.playingMedia.togglePlaying()
-                        }
-                        TapHandler {
-                            acceptedButtons: Qt.RightButton
-                            onTapped: if (root.playingMedia) root.playingMedia.next()
-                        }
-                    }
-
                     RowLayout {
                         id: barRow
                         anchors {
@@ -1379,6 +1279,7 @@ ShellRoot {
                         // Workspaces: morphing Liquid Glass pastel pills on the left.
                         RowLayout {
                             id: workspaceRow
+                            Layout.fillWidth: false
                             spacing: 4
 
                             Repeater {
@@ -1464,6 +1365,7 @@ ShellRoot {
 
                         RowLayout {
                             id: rightRow
+                            Layout.fillWidth: false
                             spacing: 6
 
                         // Outside: weather (macOS-style uni-color white menubar).
@@ -1513,7 +1415,7 @@ ShellRoot {
                         }
 
                         // Unified System telemetry capsule: CPU · RAM (plus Disk when >= 75%).
-                        // Matches the 30px / r15 capsule geometry of workspaces and Now Playing,
+                        // Matches the 30px / r15 capsule geometry of the workspace pills,
                         // with extra flanking breathing space to establish the bar's rhythm.
                         BarGroup {
                             Layout.leftMargin: 6
@@ -1772,7 +1674,7 @@ ShellRoot {
                             onSecondaryClicked: notifications.doNotDisturb = !notifications.doNotDisturb
                         }
 
-                        // Clock & Notification Center capsule (mirrors Telemetry & Now Playing).
+                        // Clock & Notification Center capsule (mirrors Telemetry).
                         Rectangle {
                             id: dateItem
 
