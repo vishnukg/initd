@@ -73,5 +73,4 @@ post-dotfiles = [
 post-tools = [
   '"{{ vars.initd_root }}/macos/hooks.sh" docker-config',
   '"{{ vars.initd_root }}/macos/hooks.sh" tmux-terminfo',
-  '"{{ vars.initd_root }}/macos/hooks.sh" prescan-claude',
 ]

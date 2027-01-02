@@ -16,10 +16,12 @@ same time as Colima, since both fight over the default Docker context/socket.
 
 ## Daily use
 
-Colima runs as a launchd user agent (`dev.mise.colima`, declared under
-`[bootstrap.macos.launchd.agents.colima]` in
-`shared/configs/mise/.config/mise/config.macos.toml`), so the VM is already up
-when you log in — `docker` commands just work, no manual start needed.
+On a personal Mac, use Docker directly inside the Lima development VM.
+Colima stays stopped at login. Its containers, volumes and images are separate
+from the Docker daemon in the guest. For old Mac workloads, run
+`launchctl kickstart gui/$(id -u)/dev.mise.colima` from Terminal.app.
+On a work Mac the LaunchAgent starts at login. The following commands apply
+to the Mac daemon.
 
 ```bash
 docker ps                                                      # normal docker CLI, talking to Colima

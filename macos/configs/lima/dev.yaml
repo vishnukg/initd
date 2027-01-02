@@ -1,0 +1,24 @@
+minimumLimaVersion: 2.3.0
+base:
+- template:_images/ubuntu-24.04
+vmType: vz
+cpus: 6
+memory: 8GiB
+disk: 100GiB
+plain: true
+mounts: []
+networkOpts:
+  hostLoopback: false
+ssh:
+  forwardAgent: false
+  loadDotSSHPubKeys: false
+propagateProxyEnv: false
+
+# Static rules work in plain mode. macOS AirPlay uses host port 5000.
+portForwards:
+- {guestPort: 3000, hostIP: "127.0.0.1", proto: tcp, static: true}
+- {guestPort: 4200, hostIP: "127.0.0.1", proto: tcp, static: true}
+- {guestPort: 5001, hostIP: "127.0.0.1", proto: tcp, static: true}
+- {guestPort: 5173, hostIP: "127.0.0.1", proto: tcp, static: true}
+- {guestPort: 8000, hostIP: "127.0.0.1", proto: tcp, static: true}
+- {guestPort: 8080, hostIP: "127.0.0.1", proto: tcp, static: true}

@@ -1,6 +1,6 @@
 # kitty
 
-kitty is the terminal for local work on both platforms, and for the dev box on
+On a personal Mac, kitty opens the Lima development VM. It opens local shells on work Macs and Linux. It also opens the dev box on
 Linux (`SUPER+t`). On a personal Mac the dev box opens in
 [Ghostty](#ghostty-on-the-mac) ([remote-dev-box.md](remote-dev-box.md)). kitty has no split or tab shortcuts: tmux
 does that, and its panes survive the terminal closing.
@@ -11,7 +11,7 @@ does that, and its panes survive the terminal closing.
 |---|---|
 | `shared/configs/kitty/.config/kitty/kitty.conf` | Everything the platforms share |
 | `…/kitty/macos.conf`, `…/kitty/linux.conf` | What differs, pulled in by `include ${KITTY_OS}.conf` |
-| `…/kitty/start-tmux.sh` | What each kitty window runs |
+| `…/kitty/start-tmux.sh` | Starts local tmux |
 | `shared/configs/ssh/.ssh/dev-box.sh` | The `ssh dev` loop |
 
 The include stays on the last line, because a later value wins.
@@ -23,7 +23,47 @@ kitty does not pick up edits by itself: press `Ctrl+Shift+F5` in each open
 window. Its own watcher (`auto_reload_config`) is off because it keeps a 16 MB
 helper process running for every kitty.
 
-## Starting tmux
+## Personal Mac
+
+The personal mise profile links `~/.config/initd-lima.conf`. The first launch creates
+a VM if missing. New instances use Ubuntu 24.04 Minimal on Apple Silicon.
+Run `bash ~/.config/initd/macos/lima.sh setup dev` from a Mac terminal to retry setup.
+A guest clone of the public initd repository gets the bootstrap files from this checkout
+on first setup. Only the files listed in `macos/lima.sh` are sent.
+
+| Shortcut | Destination |
+|---|---|
+| Cmd+N, Cmd+Enter or Cmd+Shift+N | Development VM |
+| Cmd+M | Native Mac tmux |
+| Cmd+Shift+M | Minimize the current window |
+| Cmd+Shift+P | Pick dev or sandbox |
+
+New sessions start in `~/Dev` inside the selected VM. Reattaching preserves the
+existing session. Use Cmd+M for Mac administration and Ghostty for exe.dev.
+
+Inside the VM use Ctrl+A then S for sessions or Ctrl+A then G for agents.
+Clone projects inside the guest and sign in to each agent there. Run Docker
+and Compose directly in the guest. Mac Colima can stay stopped.
+
+While `dev` runs, Lima reserves TCP ports 3000, 4200, 5001, 5173, 8000 and
+8080 on the Mac's 127.0.0.1 and forwards each to the same guest port.
+Start a server on guest port 5001 and open `http://localhost:5001` on the Mac.
+Port 5000 stays free for AirPlay. For Docker, publish the container port to
+one of these guest ports. The sandbox has no forwarded ports.
+
+Keep the native agent sandbox enabled. Projects in a VM share access to its
+files and credentials. Neither VM has host mounts or a forwarded SSH agent.
+Lima blocks host loopback access. Guest internet and LAN access remain available.
+Only run reviewed changes on the Mac, especially changes to initd itself.
+
+Closing kitty leaves guest jobs running. To save battery after jobs finish, use
+`limactl stop dev` or `limactl stop sandbox` from Terminal.app. Stopping ends guest
+processes, including tmux sessions. Files persist. Reopening starts the VM.
+The sandbox persists until explicitly deleted. For a clean sandbox after untrusted
+work, save anything needed, stop it, then run `limactl delete sandbox` on the Mac.
+Selecting it again creates a fresh guest.
+
+## Starting local tmux
 
 `start-tmux.sh` opens tmux directly instead of loading fish just to start it. It
 takes over a session no window is showing, or makes a new one. It falls back to

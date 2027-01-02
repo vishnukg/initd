@@ -144,6 +144,7 @@ test('mise dotfiles deploys every macOS personal config, backs up unmanaged file
         ['.ssh/config', 'shared/configs/ssh/.ssh/config'],
         ['.ssh/dev-box.sh', 'shared/configs/ssh/.ssh/dev-box.sh'],
         ['.config/git/signing.gitconfig', 'macos/configs/git/signing.gitconfig'],
+        ['.config/initd-lima.conf', 'macos/configs/lima/kitty.conf'],
         ['.config/ghostty', 'macos/configs/ghostty'],
     ];
     for (const [relHome, relSource] of expectedLinks) {
@@ -164,7 +165,7 @@ test('mise dotfiles deploys every macOS personal config, backs up unmanaged file
     // links and renders an empty local.gitconfig so git refuses to commit.
     const applyWorkUnset = f.mise('-E', 'macos-work', '--no-hooks', 'dot', 'apply', '--prune', '--yes');
     assert.equal(applyWorkUnset.status, 0, applyWorkUnset.stderr);
-    for (const rel of ['.ssh/config', '.ssh/dev-box.sh', '.config/git/signing.gitconfig', '.config/ghostty']) {
+    for (const rel of ['.ssh/config', '.ssh/dev-box.sh', '.config/git/signing.gitconfig', '.config/ghostty', '.config/initd-lima.conf']) {
         assert.equal(fs.lstatSync(path.join(f.home, rel), { throwIfNoEntry: false }), undefined, `${rel} should be pruned on work`);
     }
     assert.equal(fs.readFileSync(localGit, 'utf8'), '');
@@ -203,14 +204,14 @@ test('mise macos-personal declares keyboard defaults and hooks in the right orde
         'post-dotfiles:1password-agent',
         'post-dotfiles:local-fonts',
         'post-dotfiles:ssh-keys',
-        'post-tools:agent-statuslines',
         'post-tools:dotnet-prune',
         'post-tools:fisher',
         'post-tools:docker-config',
         'post-tools:tmux-terminfo',
-        'post-tools:prescan-claude',
     ]);
 
+    assert.doesNotMatch(personalPlan.stdout, /prescan-claude|agent-statuslines/);
+    assert.match(personalPlan.stdout, /package:brew:lima\b/);
     const workPlan = f.mise('-E', 'macos-work', 'bootstrap', 'plan');
     assert.equal(workPlan.status, 0, workPlan.stderr);
     assert.doesNotMatch(workPlan.stdout, /package:brew-cask:google-chrome\b/, 'google-chrome must be skipped on macos-work');
@@ -450,4 +451,20 @@ test('macos/bootstrap.sh CLI rejects unknown arguments without running bootstrap
     assert.match(help.stdout, /Usage: bootstrap\.sh/);
     assert.equal(bad.status, 1);
     assert.match(bad.stderr, /Unknown argument: extra/);
+});
+
+test('personal Mac delegates agent tools to Lima', { skip: noMise }, t => {
+    const f = miseFixture(t);
+    const tools = profile => {
+        const list = f.mise('-E', profile, 'config', 'ls');
+        assert.equal(list.status, 0, list.stderr);
+        return list.stdout.split(/[,\s]+/);
+    };
+    const mac = tools('macos-personal');
+    const guest = tools('vm-lima');
+    for (const tool of ['claude-code', 'codex', 'agy']) {
+        assert.ok(!mac.includes(tool), tool);
+        assert.ok(guest.includes(tool), tool);
+    }
+    assert.ok(tools('macos-work').includes('claude-code'));
 });

@@ -150,14 +150,16 @@ platforms:
 
 | File | What it contains |
 |---|---|
-| `miserc.toml` | `auto_env = false` and `[env_sets]` (`macos-personal`, `macos-work`, `linux-personal`, `vm-personal`); `--save-env` writes the chosen set into the gitignored `miserc.local.toml` |
+| `miserc.toml` | `auto_env = false` and `[env_sets]` (`macos-personal`, `macos-work`, `linux-personal`, `vm-personal`, `vm-lima`); `--save-env` writes the chosen set into the gitignored `miserc.local.toml` |
 | `config.toml` | `[settings]`, `[env]`, `[vars]` (`initd_root`, `git_email`), `[tools]` (runtimes, LSPs, CLI tools, linters/formatters), universal CLI `[dotfiles]`, and shared `[bootstrap.hooks]` |
 | `config.desktop.toml` | Cross-platform desktop `[dotfiles]` (kitty) and the private font sync hook |
-| `config.personal.toml` | Personal `vars.git_email` plus the `codex` and `agy` (Antigravity) CLIs |
+| `config.personal.toml` | Personal `vars.git_email` |
+| `config.agents.toml` | Claude Code, Codex, Antigravity and status hooks for Linux and Ubuntu guests |
+| `config.lima.toml` | Lima guest settings for public downloads without GitHub login or SSH key registration |
 | `config.desktop-personal.toml` | Personal `[dotfile_groups.personal]` (`~/.ssh/config`, `~/.ssh/dev-box.sh`) and `ssh-keys` hook |
 | `config.work.toml` | Prompted `vars.git_email` (empty default) and `skip = true` override for MDM-managed `google-chrome` on work Macs |
 | `config.macos.toml` | Xcode CLT, keyboard defaults, Homebrew formulae/casks, Colima LaunchAgent (`dev.mise.colima`), Fish login shell, macOS dotfiles, and `macos/hooks.sh` hooks |
-| `config.macos-personal.toml` | Personal macOS dotfile group: 1Password commit signing (`~/.config/git/signing.gitconfig`) and Ghostty (`~/.config/ghostty`), plus the Ghostty cask |
+| `config.macos-personal.toml` | Personal macOS dotfile group: 1Password commit signing (`~/.config/git/signing.gitconfig`) and Ghostty (`~/.config/ghostty`), plus Ghostty, Lima and the personal kitty launcher |
 | `config.linux.toml` | Fedora COPRs, third-party RPM repos, dnf packages, `/etc` drop-ins with `on_change` reloads, `docker.socket`, Fish login shell, Linux desktop `[dotfiles]`, and `linux/hooks.sh` hooks |
 | `config.vm.toml` | Ubuntu apt config, Fish 4 PPA, `github-cli` deb822 source, headless CLI apt packages, unattended security updates + timers, Fish login shell, and `vm/hooks.sh` hooks |
 

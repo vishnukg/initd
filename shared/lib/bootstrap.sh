@@ -268,6 +268,7 @@ dispatch_mise_bootstrap_cli() {
 # ── Shared mise bootstrap hooks ───────────────────────────────────────────────
 
 ensure_gh_auth() {
+  if [[ ${INITD_SKIP_GH_AUTH:-} == 1 ]]; then return 0; fi
   require_command gh "before authenticating GitHub CLI"
 
   # Pin github.com explicitly: a work machine signed in to GitHub Enterprise

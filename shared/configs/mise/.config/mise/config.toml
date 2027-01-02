@@ -87,7 +87,6 @@ yarn      = ["latest", "1.22.22"]
 "starship"               = "latest"
 "zoxide"                 = "latest"
 "tree-sitter"         = "latest" # required by nvim treesitter parser compilation
-"claude-code"            = "latest" # native binary via mise registry; the npm package needs a postinstall step mise doesn't run
 
 # ── linters / formatters (consumed by nvim/.../user/{conform,lint}.lua) ──
 "stylua"                                   = "latest"
@@ -119,7 +118,6 @@ post-packages = [
   '"{{ vars.initd_root }}/shared/lib/bootstrap.sh" gh-auth',
 ]
 post-tools = [
-  '"{{ vars.initd_root }}/shared/lib/bootstrap.sh" agent-statuslines',
   '"{{ vars.initd_root }}/shared/lib/bootstrap.sh" dotnet-prune',
   '"{{ vars.initd_root }}/shared/lib/bootstrap.sh" fisher',
 ]

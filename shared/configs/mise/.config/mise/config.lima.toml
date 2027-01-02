@@ -1,0 +1,7 @@
+# Agent VMs have no access to the Mac's GitHub credentials.
+[env]
+INITD_SKIP_GH_AUTH = "1"
+INITD_LIMA = "1"
+
+[bootstrap.packages]
+"apt:jq" = "latest"

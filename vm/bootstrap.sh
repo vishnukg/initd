@@ -12,6 +12,7 @@ SHARED_DIR="${ROOT_DIR}/shared"
 
 export BACKUP_ROOT="${BACKUP_ROOT:-${HOME}/.config/initd-backups/$(date +%Y%m%d%H%M%S).$$}"
 INITD_DEFAULT_ENV_SET="vm-personal"
+if [[ ${INITD_LIMA:-} == 1 ]]; then INITD_DEFAULT_ENV_SET="vm-lima"; fi
 
 # shellcheck disable=SC1091
 source "${SHARED_DIR}/lib/bootstrap.sh"

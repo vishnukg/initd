@@ -110,6 +110,7 @@ test('miserc.toml loads only CLI and personal layers for vm-personal', { skip: n
         '~/.config/mise/config.toml',
         '~/.config/mise/config.vm.toml',
         '~/.config/mise/config.personal.toml',
+        '~/.config/mise/config.agents.toml',
     ]);
 });
 
@@ -412,4 +413,18 @@ test('vm/bootstrap.sh CLI prints usage, resolves vm-personal without prompting, 
     assert.match(work.stderr, /Unknown argument: work/);
     assert.equal(resolved.status, 0, resolved.stderr);
     assert.equal(resolved.stdout.trim(), 'vm-personal');
+});
+
+test('Lima skips GitHub login and key registration even when a key is absent', () => {
+    const f = fixture();
+    f.stub('gh', 'exit 1');
+    f.stub('ssh-keygen', 'exit 1');
+
+    const result = f.run('ensure_gh_auth && ensure_github_ssh', {
+        INITD_LIMA: '1', INITD_SKIP_GH_AUTH: '1',
+    });
+
+    assert.equal(result.status, 0, result.stderr);
+    assert.deepEqual(f.calls(), []);
+    assert.equal(fs.existsSync(path.join(f.home, '.ssh')), false);
 });

@@ -91,6 +91,7 @@ test('miserc.toml loads the expected layered config files for linux-personal', {
         '~/.config/mise/config.desktop.toml',
         '~/.config/mise/config.personal.toml',
         '~/.config/mise/config.desktop-personal.toml',
+        '~/.config/mise/config.agents.toml',
     ]);
 });
 

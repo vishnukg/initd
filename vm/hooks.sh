@@ -87,6 +87,7 @@ drop_key_scope() {
 }
 
 ensure_github_ssh() {
+  if [[ ${INITD_LIMA:-} == 1 ]]; then return 0; fi
   local key="${HOME}/.ssh/id_ed25519"
   mkdir -p -m 700 "${HOME}/.ssh"
 
@@ -175,13 +176,18 @@ install_tmux() (
   esac
 
   log "Checking the latest tmux release..."
-  local release
-  release="$(gh api repos/tmux/tmux-builds/releases/latest --hostname github.com --jq '
+  local release query
+  query='
     .tag_name as $tag
     | (now - (.published_at | fromdateiso8601) | floor) as $age
     | .assets[]
     | select(.name == "tmux-\($tag | ltrimstr("v"))-linux-'"${arch}"'.tar.gz")
-    | [$tag, $age, (.digest // "none"), .browser_download_url] | @tsv' 2>/dev/null || true)"
+    | [$tag, $age, (.digest // "none"), .browser_download_url] | @tsv'
+  if [[ ${INITD_LIMA:-} == 1 ]]; then
+    release="$(curl -fsSL --max-time 30 https://api.github.com/repos/tmux/tmux-builds/releases/latest | jq -r "$query" || true)"
+  else
+    release="$(gh api repos/tmux/tmux-builds/releases/latest --hostname github.com --jq "$query" 2>/dev/null || true)"
+  fi
   if [[ -z "${release}" ]]; then
     log_warn "Could not read the tmux release (gh not signed in, or GitHub unreachable); keeping the installed tmux."
     return 0

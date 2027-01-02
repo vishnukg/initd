@@ -10,5 +10,6 @@ auto_env = false
 [env_sets]
 macos-personal = ["macos", "desktop", "personal", "desktop-personal", "macos-personal"]
 macos-work     = ["macos", "desktop", "work"]
-linux-personal = ["linux", "desktop", "personal", "desktop-personal"]
-vm-personal    = ["vm", "personal"]
+linux-personal = ["linux", "desktop", "personal", "desktop-personal", "agents"]
+vm-personal    = ["vm", "personal", "agents"]
+vm-lima        = ["vm", "personal", "agents", "lima"]

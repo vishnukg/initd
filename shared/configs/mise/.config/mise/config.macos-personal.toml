@@ -11,5 +11,19 @@ exclude = ["allowed_signers"]
 [dotfile_groups.macos_personal.entries]
 "~/.config/ghostty" = { source = "{{ vars.initd_root }}/macos/configs/ghostty", mode = "symlink" }
 
+"~/.config/initd-lima.conf" = { source = "{{ vars.initd_root }}/macos/configs/lima/kitty.conf", mode = "symlink" }
+
 [bootstrap.packages]
+"brew:lima" = "latest"
 "brew-cask:ghostty" = "latest" # every window is the dev box
+
+# Docker runs inside Lima. Leave the old Mac Docker data available on demand.
+[bootstrap.macos.launchd.agents.colima]
+program           = "/opt/homebrew/opt/colima/bin/colima"
+args              = ["start", "-f"]
+working_directory = "~"
+environment       = { PATH = "/opt/homebrew/bin:/opt/homebrew/sbin:/usr/bin:/bin:/usr/sbin:/sbin" }
+run_at_load       = false
+keep_alive        = false
+stdout_path       = "~/Library/Logs/colima.log"
+stderr_path       = "~/Library/Logs/colima.log"
