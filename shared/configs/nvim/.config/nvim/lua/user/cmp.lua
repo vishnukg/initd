@@ -1,4 +1,5 @@
 require("blink.cmp").setup({
+	enabled = function() return not vim.b.large_file end,
 	keymap = {
 		preset = "none",
 		["<C-p>"] = { "select_prev", "fallback" },

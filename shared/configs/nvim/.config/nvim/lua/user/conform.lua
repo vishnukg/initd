@@ -44,7 +44,7 @@ require("conform").setup({
 		},
 	},
 	format_on_save = function(buf)
-		if vendored(vim.api.nvim_buf_get_name(buf)) then return end
+		if vim.b[buf].large_file or vendored(vim.api.nvim_buf_get_name(buf)) then return end
 		return {}
 	end,
 })

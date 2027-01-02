@@ -63,6 +63,13 @@ local function on(name, events, callback)
 	})
 end
 
+-- Check once per read, before FileType and plugin callbacks. Keep the typing
+-- and redraw paths free of filesystem calls.
+on("LargeFile", "BufReadPre", function(args)
+	local stat = vim.uv.fs_stat(args.file)
+	vim.b[args.buf].large_file = stat ~= nil and stat.size > 512 * 1024
+end)
+
 -- Neovim reloads a file that changed on disk by itself. Say so, so an agent's
 -- edit to the file on screen is not a silent change under the cursor.
 on("AutoReloadNotice", "FileChangedShellPost", function(args)

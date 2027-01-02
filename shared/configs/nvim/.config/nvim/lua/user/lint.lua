@@ -56,7 +56,7 @@ end
 local function run(buf, saved)
 	if saved then config_cache = {} end
 	local linters = lint.linters_by_ft[vim.bo[buf].filetype]
-	if not linters then return end
+	if not linters or vim.b[buf].large_file then return end
 
 	local path = vim.api.nvim_buf_get_name(buf)
 	if path == "" or vim.bo[buf].buftype ~= "" or vendored(path) then return end
@@ -76,14 +76,15 @@ end
 -- back any that still apply.
 local function forget_edited_line(buf)
 	local linters = lint.linters_by_ft[vim.bo[buf].filetype]
-	if not linters then return end
+	if not linters or vim.b[buf].large_file then return end
 	local row = vim.api.nvim_win_get_cursor(0)[1] - 1
 	for _, name in ipairs(linters) do
 		local ns = lint.get_namespace(name)
-		local all = vim.diagnostic.get(buf, { namespace = ns })
-		if #all > 0 then
+		-- count checks overlapping ranges without copying every diagnostic.
+		if next(vim.diagnostic.count(buf, { namespace = ns, lnum = row })) then
+			local all = vim.diagnostic.get(buf, { namespace = ns })
 			local rest = vim.tbl_filter(function(d) return row < d.lnum or row > (d.end_lnum or d.lnum) end, all)
-			if #rest < #all then vim.diagnostic.set(ns, buf, rest) end
+			vim.diagnostic.set(ns, buf, rest)
 		end
 	end
 end

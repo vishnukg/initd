@@ -693,7 +693,7 @@ The current nvim-treesitter main branch does not support lazy-loading, so its pl
 1. **Startup config runs** — `treesitter.lua` registers a `FileType` autocmd, and schedules the check for parsers that only appear inside other languages (`markdown_inline`, `luadoc`, `jsdoc`, `regex`) onto `VeryLazy` so startup does not `dlopen` them up front.
 2. **`FileType` fires** after detection — the autocmd resolves the parser language and calls `attach(buf, language)`. While Neovim is still starting, that call is scheduled for after the first paint, because compiling a language's highlight queries takes up to ~90 ms (TSX, C#, TypeScript). Neovim's built-in syntax colours the text until then.
 3. Three cases from there:
-   - **File over 512 KiB**: Treesitter is skipped and the built-in syntax stays.
+   - **File over 512 KiB** keeps built-in syntax highlighting. The `LargeFile` autocmd checks size on read. These buffers skip Treesitter, indent guides, Markdown rendering, automatic LSP startup, completion, linting and formatting on save. Use `<leader>fm` to run an available formatter manually.
    - **Parser already on runtimepath** (including one bundled with Neovim): `vim.treesitter.start()` enables highlighting, folding, and supported indentation.
    - **Parser missing but available in the registry**: Treesitter installs it asynchronously and attaches if the originating buffer still exists.
 

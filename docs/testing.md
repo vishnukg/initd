@@ -43,6 +43,7 @@ The individual files are organized as follows:
 | --- | --- |
 | `shared/agent-discovery.test.mjs` | The status line hooks, and which pane shows an agent's data |
 | `shared/enterprise-quota.test.mjs` | Claude quota window selection |
+| `shared/nvim.test.mjs` | Large file guards and editing lint diagnostics with headless Neovim 0.13+ |
 | `shared/status-publisher.test.mjs` | Rendering, publication and Git caching |
 | `shared/tmux-names.test.mjs` | `names.sh`: window emojis and space-themed session names, including the real tmux.conf hooks |
 | `shared/agent-state.test.mjs` | Agent hook transitions, tab dots, the status line and its cross-session agent counts, the picker preview, done-until-seen, `C-a a` and the `C-a g` picker, driven through real tmux clients |

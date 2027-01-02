@@ -1,6 +1,6 @@
 // Fills the @initd-* options that the status pills read. Each agent's status-line
 // hook leaves its model and quota on its own pane; one watcher per tmux server
-// turns those, Git branches and the battery into pills every second.
+// turns those, Git branches and the battery into pills.
 import fs from 'node:fs';
 import path from 'node:path';
 import { execFile, execFileSync } from 'node:child_process';
@@ -231,7 +231,7 @@ function createStatusPublisher({
     let published = new Map();
     return async (now = Date.now() / 1000) => {
         const panes = await readPanes(runCommand);
-        if (!panes.length) return;
+        if (!panes.length) return 1000;
         const directories = new Set(panes.map(([, , directory]) => directory));
         for (const directory of branches.keys()) {
             if (!directories.has(directory)) branches.delete(directory);
@@ -253,11 +253,14 @@ function createStatusPublisher({
             nextPublished.set(key, value);
             if (published.get(key) !== value) commands.push(['set-option', ...args]);
         };
+        let hasAgent = false;
         let activePill = '';
         let activeBranch = '';
         for (const [id, rawAgent, directory, active, data] of panes) {
             const agent = normalizeAgent(rawAgent);
-            const agentPillValue = agentPill(agent, agentValue(agent, data, alive));
+            const known = Object.hasOwn(AGENTS, agent);
+            if (known) hasAgent = true;
+            const agentPillValue = known ? agentPill(agent, agentValue(agent, data, alive)) : '';
             const branch = branches.get(directory).value;
             const branchValue = gitPill(branch);
             if (active === '1') { activePill = agentPillValue; activeBranch = branchValue; }
@@ -275,6 +278,8 @@ function createStatusPublisher({
             (index ? [';'] : []).concat(args.map(arg => arg === ';' ? '\\;' : arg))), true);
         // Commit only after tmux accepts the batch, so a failed write is retried.
         published = nextPublished;
+        // Without an agent, the next Git refresh is the next scheduled work.
+        return hasAgent ? 1000 : 3000;
     };
 }
 async function main() {
@@ -293,14 +298,17 @@ async function main() {
     // this job's output. Write once on startup so tmux gets an initial line and
     // occasionally thereafter to detect a dead pipe; real changes already redraw
     // every client via `tmux set-option` without waking tmux every second.
-    let tick = 0;
+    let heartbeatAt = 0;
     do {
+        let delay = 1000;
         if (claimWatcherLock()) {
-            try { await publish(); } catch { /* tmux was busy: next round */ }
+            try { delay = await publish(); } catch { /* tmux was busy: next round */ }
         }
-        if (tick === 0) process.stdout.write('\n');
-        tick = (tick + 1) % 30;
-        await new Promise(resolve => setTimeout(resolve, 1000));
+        if (Date.now() >= heartbeatAt) {
+            process.stdout.write('\n');
+            heartbeatAt = Date.now() + 30000;
+        }
+        await new Promise(resolve => setTimeout(resolve, delay));
         // tmux restarts the same #() job on its next redraw. Source changes take
         // effect without changing the job key or leaving old worker versions alive.
         if (sourceVersion() !== loadedVersion) return;

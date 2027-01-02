@@ -28,7 +28,11 @@ require("lazy").setup({
 	},
 	{
 		"lukas-reineke/indent-blankline.nvim",
-		main = "ibl",
+		config = function(_, opts)
+			local hooks = require("ibl.hooks")
+			hooks.register(hooks.type.ACTIVE, function(buf) return not vim.b[buf].large_file end)
+			require("ibl").setup(opts)
+		end,
 		event = "VeryLazy",
 		opts = { indent = { char = "╎" } },
 	},
@@ -149,6 +153,7 @@ require("lazy").setup({
 		dependencies = { "nvim-treesitter/nvim-treesitter", "nvim-tree/nvim-web-devicons" },
 		event = { "BufReadPre *.md", "BufNewFile *.md" }, -- not `ft`, which opens Markdown 16 ms slower
 		opts = {
+			max_file_size = 0.5, -- MiB, same cutoff as LargeFile
 			latex = { enabled = false }, -- nothing here can render it
 			completions = { lsp = { enabled = true } },
 			sign = { enabled = false },

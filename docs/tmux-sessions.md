@@ -265,8 +265,10 @@ tmux copy mode lets you scroll and copy from the terminal buffer — works every
 
 The right of the status line shows the model and quota of the agent in the focused pane.
 The agent's status-line hook leaves them on its own pane as a tmux option
-(`@initd-agent-data`), with the agent's process id. The watcher reads those
-options once a second along with the pane list, works out the time left, and sets
+(`@initd-agent-data`), with the agent's process id. The watcher checks the pane list every second while Claude or agy is
+running in any pane. Otherwise it checks every three seconds, so a newly
+started agent's model or a changed directory can take that long to appear.
+It reads the pane options, works out the time left, and sets
 the `@initd-*` options that `status-right` shows (each pane's branch too, which
 the picker reads). If that process has quit, its data is ignored, so a new agent in the
 same pane starts with just its icon.

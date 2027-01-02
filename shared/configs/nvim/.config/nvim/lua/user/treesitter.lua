@@ -15,15 +15,13 @@ vim.api.nvim_create_autocmd("User", {
 })
 
 local indent_disabled = { yaml = true, html = true, cs = true } -- treesitter indents these badly
-local max_filesize = 512 * 1024 -- bundles and lockfiles above this stay plain, so opening them never stalls
 
 -- Turn on highlighting, folds and indentation, installing the parser if needed.
 local function attach(buf, language, retried)
 	-- The buffer can be gone by the time a parser has installed.
 	if not vim.api.nvim_buf_is_loaded(buf) then return end
 
-	local stat = vim.uv.fs_stat(vim.api.nvim_buf_get_name(buf))
-	if stat and stat.size > max_filesize then
+	if vim.b[buf].large_file then
 		-- Neovim 0.13's built-in ftplugins (lua, markdown) start treesitter synchronously.
 		vim.treesitter.stop(buf)
 		return

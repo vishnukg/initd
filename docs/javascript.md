@@ -48,10 +48,11 @@ among its own parent processes, and stores the model and quota on the pane.
 `AGENTS` maps each agent (Claude or agy) to its renderer and to the parts of its
 data to keep.
 
-`main()`, at the bottom, is the watcher. Once a second it calls the function
+`main()`, at the bottom, is the watcher. It calls the function
 returned by `createStatusPublisher()`, which lists the panes, turns what the
 hooks left into text, adds Git and battery values, and sends changed options to
-tmux in one command batch. Its returned function
+tmux in one command batch. The publisher returns the delay before the next
+check, one second with a supported agent and three seconds otherwise. The publisher
 remembers the previous values through a **closure**: local variables survive
 between calls without needing a class or global state.
 

@@ -260,3 +260,22 @@ test('native .git/HEAD reader resolves branches, subdirs, detached HEADs, worktr
     assert.equal(readGitBranch(nonRepo), '');
     assert.equal(gitPill(readGitBranch(nonRepo)), '', 'a directory with no HEAD shows no branch at all');
 });
+
+test('watcher slows down without agents and resumes for any supported pane', async () => {
+    // Arrange
+    let command = 'fish';
+    const publish = createStatusPublisher({
+        runCommand: async (_, args) => args[0] === 'list-panes'
+            ? `%1\t${command}\t/repo\t0\t\n%2\tfish\t/repo\t1\t\n` : '',
+        readBattery: async () => '', readGit: () => '',
+    });
+
+    // Act
+    const delays = [];
+    for (command of ['fish', 'claude', 'agy', 'antigravity', 'fish']) {
+        delays.push(await publish());
+    }
+
+    // Assert
+    assert.deepEqual(delays, [3000, 1000, 1000, 1000, 3000]);
+});
