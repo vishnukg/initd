@@ -28,6 +28,27 @@ keep_alive        = false
 stdout_path       = "~/Library/Logs/colima.log"
 stderr_path       = "~/Library/Logs/colima.log"
 
+# launchd owns the Lima VMs so quitting kitty does not kill them. dev starts at
+# login; macos/lima.sh starts either one on demand. After `limactl stop` a VM
+# stays stopped until then, hence no keep_alive.
+[bootstrap.macos.launchd.agents.lima-dev]
+program      = "/bin/bash"
+args         = ["{{ vars.initd_root }}/macos/lima.sh", "serve", "dev"]
+run_at_load  = true
+keep_alive   = false
+process_type = "Interactive" # the default may throttle CPU and disk
+stdout_path  = "~/Library/Logs/lima-dev.log"
+stderr_path  = "~/Library/Logs/lima-dev.log"
+
+[bootstrap.macos.launchd.agents.lima-sandbox]
+program      = "/bin/bash"
+args         = ["{{ vars.initd_root }}/macos/lima.sh", "serve", "sandbox"]
+run_at_load  = false
+keep_alive   = false
+process_type = "Interactive"
+stdout_path  = "~/Library/Logs/lima-sandbox.log"
+stderr_path  = "~/Library/Logs/lima-sandbox.log"
+
 [bootstrap.hooks]
 post-tools = [
   '"{{ vars.initd_root }}/macos/hooks.sh" prescan-claude',

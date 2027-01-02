@@ -217,6 +217,10 @@ test('mise macos-personal declares keyboard defaults and hooks in the right orde
     const workPlan = f.mise('-E', 'macos-work', 'bootstrap', 'plan');
     assert.equal(workPlan.status, 0, workPlan.stderr);
     assert.doesNotMatch(workPlan.stdout, /package:brew-cask:google-chrome\b/, 'google-chrome must be skipped on macos-work');
+    const agents = env => f.mise('-E', env, 'bootstrap', 'macos', 'launchd-agents', 'status').stdout;
+    assert.match(agents('macos-personal'), /dev\.mise\.lima-dev\b/);
+    assert.match(agents('macos-work'), /dev\.mise\.colima\b/);
+    assert.doesNotMatch(agents('macos-work'), /lima-(dev|sandbox)\b/, 'the Lima VMs are personal');
     assert.match(personalPlan.stdout, /package:brew-cask:ghostty\b/);
     assert.doesNotMatch(workPlan.stdout, /package:brew-cask:ghostty\b/, 'Ghostty is only the dev box terminal');
     assert.match(workPlan.stdout, /package:brew-cask:1password\b/);

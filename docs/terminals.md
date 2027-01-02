@@ -56,9 +56,16 @@ files and credentials. Neither VM has host mounts or a forwarded SSH agent.
 Lima blocks host loopback access. Guest internet and LAN access remain available.
 Only run reviewed changes on the Mac, especially changes to initd itself.
 
-Closing kitty leaves guest jobs running. To save battery after jobs finish, use
-`limactl stop dev` or `limactl stop sandbox` from Terminal.app. Stopping ends guest
-processes, including tmux sessions. Files persist. Reopening starts the VM.
+`dev` starts when you log in to the Mac. `sandbox` starts when you pick it. Both run
+under launchd (`dev.mise.lima-dev`, `dev.mise.lima-sandbox`), because macOS kills
+everything kitty started when kitty quits. So quitting kitty leaves guest jobs running.
+A VM started by hand with `limactl start` belongs to that terminal app instead.
+
+To save battery after jobs finish, use `limactl stop dev` or `limactl stop sandbox`.
+Stopping ends guest processes, including tmux sessions. Files persist. The VM stays
+stopped until you open it from kitty, or for `dev`, log in again.
+If a VM does not start, see `~/Library/Logs/lima-dev.log` and `~/.lima/dev/ha.stderr.log`.
+
 The sandbox persists until explicitly deleted. For a clean sandbox after untrusted
 work, save anything needed, stop it, then run `limactl delete sandbox` on the Mac.
 Selecting it again creates a fresh guest.
