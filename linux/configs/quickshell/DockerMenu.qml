@@ -44,15 +44,8 @@ BarMenu {
         }
     }
 
+    // Also what "Wake daemon" runs: any docker command starts dockerd.
     function refresh() {
-        if (listProcess.running)
-            return;
-        root.loading = true;
-        root.errorText = "";
-        listProcess.running = true;
-    }
-
-    function wakeDaemon() {
         if (listProcess.running)
             return;
         root.loading = true;
@@ -341,7 +334,7 @@ BarMenu {
                 }
 
                 HoverHandler { id: wakeHover; cursorShape: Qt.PointingHandCursor }
-                TapHandler { onTapped: root.wakeDaemon() }
+                TapHandler { onTapped: root.refresh() }
             }
         }
 

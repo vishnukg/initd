@@ -7,7 +7,6 @@ import Quickshell
 PopupWindow {
     id: menu
 
-    required property var barWindow
     required property var anchorItem
     property int menuWidth: 396
     property int maxHeight: 640
@@ -44,7 +43,8 @@ PopupWindow {
     }
 
     anchor {
-        window: menu.barWindow
+        // `item` alone: it implies the window, and setting `window` as well
+        // clears `item`, which crashes Quickshell 0.2.1 (fixed in 0.3.1).
         item: menu.anchorItem
         edges: Edges.Bottom
         gravity: Edges.Bottom

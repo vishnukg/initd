@@ -53,6 +53,7 @@ The individual files are organized as follows:
 | `shared/kitty-start-tmux.test.mjs` | What a kitty window opens: tmux, or fish when tmux is off or fails |
 | `shared/fonts.test.mjs` | Private font sync: clone, update, and every warn-and-continue path |
 | `linux/bar-logic.test.mjs` | Weather icons and colours, load colours, audio device classification, QML call sites |
+| `linux/quickshell-menu.test.mjs` | The bar's dropdowns and tooltips in a real offscreen Quickshell: no crash when their anchor moves or its bar goes away; no raw glyphs in the QML |
 | `linux/display-menu.test.mjs` | The `hyprmoncfg status --json` contract Displays.qml parses |
 | `linux/wallpaper.test.mjs` | Wallpaper collections, ordering, monitor sizing and cache keys |
 | `linux/hyprlock-config.test.mjs` | `hyprlock.conf` parses with no config errors (against a nonexistent display, so nothing locks) |

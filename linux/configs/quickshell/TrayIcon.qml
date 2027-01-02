@@ -10,7 +10,6 @@ Item {
     id: trayItem
 
     required property var modelData
-    required property var barWindow
 
     // Same footprint as a BarItem: icon plus 9px padding each side, so the gaps
     // through the tray match the gaps between every other item.

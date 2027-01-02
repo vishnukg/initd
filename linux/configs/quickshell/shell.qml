@@ -20,13 +20,12 @@ ShellRoot {
     property bool barVisible: true
     onBarVisibleChanged: if (!barVisible) closeMenus()
     property string cpuText: "--%"
-    property string cpuTooltip: "CPU usage unavailable"
     property string memoryText: "--G"
     property string memoryPercent: "--%"
-    property string memoryTooltip: "Memory usage unavailable"
+    property string memoryDetail: "unavailable"
     property string diskText: "--"
     property string diskPercent: "--%"
-    property string diskTooltip: "Disk usage unavailable"
+    property string diskDetail: "unavailable"
     property string dockerText: "0"
     property string weatherTemp: "--"
     property string weatherCondition: "Unavailable"
@@ -40,30 +39,16 @@ ShellRoot {
     readonly property string focusedOutput: Hyprland.focusedMonitor ? Hyprland.focusedMonitor.name : ""
     readonly property bool focusedIsPanel: BarLogic.isInternalOutput(focusedOutput)
     onFocusedOutputChanged: refreshBrightnessSource()
-    readonly property var clockDate: clock.date
 
     // Unified menu state across the whole shell: at most one bar dropdown or
     // top-right sheet is ever open, and closed menus allocate zero QML objects.
     // "" | "weather" | "docker" | "system" | "audio" | "wifi" | "calendar" | "quicksettings"
     property string activeMenu: ""
-    // Per-menu anchor targets, updated only before opening that menu and never
-    // cleared to null while a PopupWindow is tearing down: Quickshell 0.2.1's
-    // PopupAnchor::onItemWindowChanged() segfaults if anchor.item becomes null.
-    property var weatherWindow: null
-    property var weatherAnchor: null
-    property var dockerWindow: null
-    property var dockerAnchor: null
-    property var systemWindow: null
-    property var systemAnchor: null
-    property var audioWindow: null
-    property var audioAnchor: null
-    property var wifiWindow: null
-    property var wifiAnchor: null
-    property var sheetScreen: null
-    // When a menu last closed: a click on its own bar button first clears the
-    // focus grab (closing it), and must not then reopen it in the same click.
-    property string lastClosedMenu: ""
-    property real lastClosedAt: 0
+    // The bar item a dropdown hangs from and the screen a sheet opens on, set
+    // when a menu opens. Never cleared: a closing popup is still bound to its
+    // anchor, and Quickshell 0.2.1 crashes if that becomes null.
+    property var menuAnchor: null
+    property var menuScreen: null
     readonly property bool panelOpen: activeMenu === "quicksettings"
 
     // Shared 5-minute weather details cache for WeatherMenu so reopening is
@@ -85,8 +70,6 @@ ShellRoot {
         // may have moved on its own OSD since it was last asked, so ask once.
         if (activeMenu === "quicksettings" && !focusedIsPanel)
             start(brightnessRefreshProcess);
-        else if (activeMenu === "calendar")
-            notifications.clearBanners();
         else if (activeMenu === "docker" && !dockerActionProcess.running)
             dockerActionError = "";
     }
@@ -103,11 +86,12 @@ ShellRoot {
     // Window switcher (AltTab.qml) on Alt+Tab. The list is the open windows
     // in most-recently-used order, taken once when the row opens so it does
     // not reshuffle under the selection. Every press moves the selection, and
-    // the focus follows 150 ms after the last press (switcherFocus): one
+    // the focus follows 85 ms after the last press (switcherFocus): one
     // Alt+Tab is the previous window, a second Tab while the row is up is
-    // the one before that, and so on, wrapping. The
-    // row closes 0.6 s after the last press (switcherHide: long enough for the next Tab of a run, short enough to be gone when you stop), and with it the
-    // snapshot, so the next Alt+Tab starts from the new order. There is no
+    // the one before that, and so on, wrapping. The row closes 0.48 s after
+    // the last press (switcherHide: long enough for the next Tab of a run,
+    // short enough to be gone when you stop), and with it the snapshot, so the
+    // next Alt+Tab starts from the new order. There is no
     // "release Alt to commit": Hyprland suppresses a bare Alt release bind
     // once Alt+Tab has fired (src/keybinds/Manager.cpp, suppressSubChords),
     // so a release can never be observed from a bind.
@@ -133,7 +117,7 @@ ShellRoot {
             switcherOpen = true;
         }
         switcherIndex = BarLogic.switcherStep(switcherIndex, step, switcherWindows.length);
-        // The selection moves at once; the focus follows 150 ms after the
+        // The selection moves at once; the focus follows 85 ms after the
         // last press, so a run of Tabs lands on one window instead of
         // hopping through each one on the way.
         switcherFocus.restart();
@@ -212,59 +196,36 @@ ShellRoot {
     }
 
     function closeMenus() {
-        if (activeMenu === "")
-            return;
-        lastClosedMenu = activeMenu;
-        lastClosedAt = Date.now();
         activeMenu = "";
-        sheetScreen = null;
     }
 
-    function onMenuClosed(name) {
-        if (activeMenu !== name)
-            return;
-        lastClosedMenu = name;
-        lastClosedAt = Date.now();
-        activeMenu = "";
-        sheetScreen = null;
+    // A menu closed itself (Esc, an outside click, an action). By then another
+    // may be open, and that one stays.
+    function menuDismissed(name) {
+        if (activeMenu === name)
+            activeMenu = "";
     }
 
-    function toggleMenu(name, barWindow, anchorItem) {
+    // No guard is needed against the click that closes a menu reopening it:
+    // Hyprland gives that press to the menu, never to the bar.
+    function toggleMenu(name, screen, anchorItem) {
         if (activeMenu === name) {
             closeMenus();
             return;
         }
-        if (activeMenu === "" && lastClosedMenu === name && Date.now() - lastClosedAt < 280)
-            return;
-        if (activeMenu !== "")
-            activeMenu = "";
-        if (name === "weather") {
-            weatherWindow = barWindow;
-            weatherAnchor = anchorItem;
-        } else if (name === "docker") {
-            dockerWindow = barWindow;
-            dockerAnchor = anchorItem;
-        } else if (name === "system") {
-            systemWindow = barWindow;
-            systemAnchor = anchorItem;
-        } else if (name === "audio") {
-            audioWindow = barWindow;
-            audioAnchor = anchorItem;
-        } else if (name === "wifi") {
-            wifiWindow = barWindow;
-            wifiAnchor = anchorItem;
-        } else {
-            sheetScreen = barWindow ? barWindow.screen : null;
-        }
+        menuScreen = screen || focusedScreen();
+        if (anchorItem)
+            menuAnchor = anchorItem;
         activeMenu = name;
     }
 
-    function togglePanel(barWindow) {
-        toggleMenu("quicksettings", barWindow || null, null);
-    }
-
-    function toggleCalendar(barWindow) {
-        toggleMenu("calendar", barWindow || null, null);
+    // Separates the readouts in the system capsule.
+    component ReadoutDot: Rectangle {
+        anchors.verticalCenter: parent ? parent.verticalCenter : undefined
+        width: 3
+        height: 3
+        radius: 1.5
+        color: "#3cffffff"
     }
 
     function runDockerAction(command, pendingNotice, busyId, busyLabel, stoppingAll) {
@@ -362,6 +323,8 @@ ShellRoot {
     // nm-applet stays, headless, as NetworkManager's secret agent: the Wi-Fi
     // password and VPN prompts are its dialogs.
     readonly property var wifiDevice: Networking.devices.values.find(d => d.type === DeviceType.Wifi) || null
+    // The adapter can go away (suspend, rfkill) with its menu open.
+    onWifiDeviceChanged: if (!wifiDevice) menuDismissed("wifi")
     readonly property var wifiNetwork: wifiDevice
         ? wifiDevice.networks.values.find(n => n.connected) || null : null
 
@@ -376,8 +339,8 @@ ShellRoot {
 
     function systemTooltip() {
         return "CPU: " + cpuText
-            + "\nMemory: " + memoryText + " (" + memoryPercent + ")"
-            + "\nDisk free: " + diskText + " (" + diskPercent + " used)"
+            + "\nMemory: " + memoryDetail
+            + "\nDisk: " + diskDetail
             + "\nClick for cores & processes  ·  Right-click for btop";
     }
 
@@ -474,7 +437,6 @@ ShellRoot {
         if (isNaN(percent))
             return;
         cpuText = percent + "%";
-        cpuTooltip = "CPU usage: " + percent + "%";
     }
 
     function updateMemory(meminfo) {
@@ -483,15 +445,12 @@ ShellRoot {
             return;
         const used = usage.usedGiB.toFixed(1);
         const available = usage.availableGiB.toFixed(1);
-        // Used only. "Used" already excludes page cache and the GPU driver's
-        // buffer pool; the tooltip carries available and total.
+        // The bar shows used only, which already excludes page cache and the
+        // GPU driver's buffer pool; the tooltip adds available and total.
         memoryText = used + "G";
         memoryPercent = usage.percent + "%";
-        memoryTooltip = "Used: " + used + " GiB (" + usage.percent + "%)"
-            + "\nAvailable: " + available + " GiB"
-            + "\nTotal: " + usage.totalGiB.toFixed(1) + " GiB"
-            + "\nCache and GPU buffer pools count as available:"
-            + "\nthe kernel frees them on demand.";
+        memoryDetail = used + " GiB used (" + usage.percent + "%), " + available
+            + " available of " + usage.totalGiB.toFixed(1);
     }
 
     function refreshWeather() {
@@ -540,10 +499,10 @@ ShellRoot {
 
     function powerProfileText() {
         if (PowerProfiles.profile === PowerProfile.PowerSaver)
-            return "󰌪";
+            return "\u{f032a}";
         if (PowerProfiles.profile === PowerProfile.Performance)
-            return "󰓅";
-        return "󰾅";
+            return "\u{f04c5}";
+        return "\u{f0f85}";
     }
 
     function powerProfileName() {
@@ -579,19 +538,19 @@ ShellRoot {
         const device = UPower.displayDevice;
         if (device.state === UPowerDeviceState.Charging
                 || device.state === UPowerDeviceState.PendingCharge)
-            return "󰂄";
+            return "\u{f0084}";
         if (batteryPlugged())
-            return "󰚥";
+            return "\u{f06a5}";
         const percentage = batteryPercentage();
         if (percentage <= 10)
-            return "󰂎";
+            return "\u{f008e}";
         if (percentage <= 30)
-            return "󰁺";
+            return "\u{f007a}";
         if (percentage <= 50)
-            return "󰁾";
+            return "\u{f007e}";
         if (percentage <= 70)
-            return "󰂀";
-        return "󰁹";
+            return "\u{f0080}";
+        return "\u{f0079}";
     }
 
     function batteryPlugged() {
@@ -632,13 +591,13 @@ ShellRoot {
 
     function audioIcon() {
         if (!sink || !sink.audio || sink.audio.muted)
-            return "󰝟";
+            return "\u{f075f}";
         const volume = sink.audio.volume;
         if (volume < 0.34)
-            return "󰕿";
+            return "\u{f057f}";
         if (volume < 0.67)
-            return "󰖀";
-        return "󰕾";
+            return "\u{f0580}";
+        return "\u{f057e}";
     }
 
     // Each workspace keeps its own pastel, so the active pill says which one
@@ -716,11 +675,11 @@ ShellRoot {
         }
 
         function togglePanel(): void {
-            root.togglePanel(null);
+            root.toggleMenu("quicksettings", null, null);
         }
 
         function toggleCalendar(): void {
-            root.toggleCalendar(null);
+            root.toggleMenu("calendar", null, null);
         }
 
         function toggleOverview(): void {
@@ -759,8 +718,10 @@ ShellRoot {
         id: notifications
         // Banners share the top-right corner with the indicator; they step
         // down below it while it is up rather than sitting under it.
-        topOffset: root.osdShown ? 74 : 0
-        suppressBanners: root.activeMenu === "calendar"
+        // Under the open calendar sheet, for the critical ones still shown then.
+        topOffset: calendarLoader.item ? calendarLoader.item.height + 10
+            : root.osdShown ? 74 : 0
+        centerOpen: root.activeMenu === "calendar"
     }
 
     // Monitor profiles (hyprmoncfg): hosted once at ShellRoot and refreshed
@@ -890,78 +851,73 @@ ShellRoot {
         active: root.activeMenu === "quicksettings"
 
         QuickSettings {
-            screen: root.sheetScreen || root.focusedScreen()
+            screen: root.menuScreen
             shell: root
             center: notifications
             displayState: displays
-            onDismissed: root.onMenuClosed("quicksettings")
+            onDismissed: root.menuDismissed("quicksettings")
         }
     }
 
     LazyLoader {
+        id: calendarLoader
         active: root.activeMenu === "calendar"
 
         CalendarPopup {
-            screen: root.sheetScreen || root.focusedScreen()
+            screen: root.menuScreen
             shell: root
             center: notifications
-            onDismissed: root.onMenuClosed("calendar")
+            onDismissed: root.menuDismissed("calendar")
         }
     }
 
     LazyLoader {
-        active: root.activeMenu === "weather" && root.weatherWindow !== null && root.weatherAnchor !== null
+        active: root.activeMenu === "weather"
 
         WeatherMenu {
-            barWindow: root.weatherWindow
-            anchorItem: root.weatherAnchor
+            anchorItem: root.menuAnchor
             shell: root
-            onDismissed: root.onMenuClosed("weather")
+            onDismissed: root.menuDismissed("weather")
         }
     }
 
     LazyLoader {
-        active: root.activeMenu === "docker" && root.dockerWindow !== null && root.dockerAnchor !== null
+        active: root.activeMenu === "docker"
 
         DockerMenu {
-            barWindow: root.dockerWindow
-            anchorItem: root.dockerAnchor
+            anchorItem: root.menuAnchor
             shell: root
-            onDismissed: root.onMenuClosed("docker")
+            onDismissed: root.menuDismissed("docker")
         }
     }
 
     LazyLoader {
-        active: root.activeMenu === "system" && root.systemWindow !== null && root.systemAnchor !== null
+        active: root.activeMenu === "system"
 
         SystemMonitorMenu {
-            barWindow: root.systemWindow
-            anchorItem: root.systemAnchor
+            anchorItem: root.menuAnchor
             shell: root
-            onDismissed: root.onMenuClosed("system")
+            onDismissed: root.menuDismissed("system")
         }
     }
 
     LazyLoader {
-        active: root.activeMenu === "audio" && root.audioWindow !== null && root.audioAnchor !== null
+        active: root.activeMenu === "audio"
 
         AudioMenu {
-            barWindow: root.audioWindow
-            anchorItem: root.audioAnchor
+            anchorItem: root.menuAnchor
             shell: root
-            onDismissed: root.onMenuClosed("audio")
+            onDismissed: root.menuDismissed("audio")
         }
     }
 
     LazyLoader {
-        active: root.activeMenu === "wifi" && root.wifiDevice !== null
-            && root.wifiWindow !== null && root.wifiAnchor !== null
+        active: root.activeMenu === "wifi"
 
         WifiMenu {
-            barWindow: root.wifiWindow
-            anchorItem: root.wifiAnchor
+            anchorItem: root.menuAnchor
             device: root.wifiDevice
-            onDismissed: root.onMenuClosed("wifi")
+            onDismissed: root.menuDismissed("wifi")
         }
     }
 
@@ -1142,9 +1098,8 @@ ShellRoot {
                     return;
                 root.diskText = BarLogic.formatGiB(usage.availableGiB);
                 root.diskPercent = usage.percent + "%";
-                root.diskTooltip = "Free: " + BarLogic.formatGiB(usage.availableGiB)
-                    + " of " + BarLogic.formatGiB(usage.totalGiB)
-                    + "\nUsed: " + usage.percent + "%";
+                root.diskDetail = BarLogic.formatGiB(usage.availableGiB) + " free of "
+                    + BarLogic.formatGiB(usage.totalGiB) + " (" + usage.percent + "% used)";
             }
         }
     }
@@ -1239,9 +1194,7 @@ ShellRoot {
                 WlrLayershell.layer: WlrLayer.Top
 
                 Component.onDestruction: {
-                    if (root.weatherWindow === panel || root.dockerWindow === panel
-                            || root.systemWindow === panel || root.audioWindow === panel
-                            || root.wifiWindow === panel || root.sheetScreen === panel.screen)
+                    if (root.menuScreen === panel.screen)
                         root.closeMenus();
                     if (panel.screen)
                         delete root.quickSettingsButtons[panel.screen.name];
@@ -1368,337 +1321,218 @@ ShellRoot {
                             Layout.fillWidth: false
                             spacing: 6
 
-                        // Outside: weather (macOS-style uni-color white menubar).
-                        BarGroup {
-                            BarItem {
-                                id: weatherItem
+                            // Outside: weather (macOS-style uni-color white menubar).
+                            BarGroup {
+                                BarItem {
+                                    id: weatherItem
 
-                                icon: root.weatherIcon()
-                                iconSize: 26
-                                iconSpacing: 7
-                                text: root.weatherTemp
-                                foreground: Theme.text
-                                barWindow: panel
-                                active: root.activeMenu === "weather"
-                                suppressTooltip: root.activeMenu !== ""
-                                tooltipTitle: "Weather"
-                                tooltipBody: root.weatherTooltip()
-                                clickable: true
-                                onClicked: root.toggleMenu("weather", panel, weatherItem)
-                                secondaryClickable: true
-                                onSecondaryClicked: root.refreshWeather()
+                                    icon: root.weatherIcon()
+                                    iconSize: 26
+                                    iconSpacing: 7
+                                    text: root.weatherTemp
+                                    foreground: Theme.text
+                                    active: root.activeMenu === "weather"
+                                    suppressTooltip: root.activeMenu !== ""
+                                    tooltipTitle: "Weather"
+                                    tooltipBody: root.weatherTooltip()
+                                    clickable: true
+                                    onClicked: root.toggleMenu("weather", panel.screen, weatherItem)
+                                    secondaryClickable: true
+                                    onSecondaryClicked: root.refreshWeather()
+                                }
                             }
-                        }
 
-                        // Dev: dimmed icon when asleep, count shown only while awake.
-                        BarGroup {
-                            BarItem {
-                                id: dockerItem
+                            // Dev: dimmed icon when asleep, count shown only while awake.
+                            BarGroup {
+                                BarItem {
+                                    id: dockerItem
 
-                                readonly property bool asleep: root.dockerText === "–"
-                                icon: "󰡨"
-                                iconSize: 26
-                                text: asleep ? "" : root.dockerText
-                                foreground: asleep ? Theme.textDim : Theme.text
-                                barWindow: panel
-                                active: root.activeMenu === "docker"
-                                suppressTooltip: root.activeMenu !== ""
-                                tooltipTitle: "Docker"
-                                tooltipBody: (asleep
-                                    ? "Daemon asleep (socket-activated)"
-                                    : root.dockerText + " running container"
-                                        + (root.dockerText === "1" ? "" : "s"))
-                                    + "\nClick to manage containers"
-                                clickable: true
-                                onClicked: root.toggleMenu("docker", panel, dockerItem)
+                                    readonly property bool asleep: root.dockerText === "–"
+                                    icon: "\u{f0868}"
+                                    iconSize: 26
+                                    text: asleep ? "" : root.dockerText
+                                    foreground: asleep ? Theme.textDim : Theme.text
+                                    active: root.activeMenu === "docker"
+                                    suppressTooltip: root.activeMenu !== ""
+                                    tooltipTitle: "Docker"
+                                    tooltipBody: (asleep
+                                        ? "Daemon asleep (socket-activated)"
+                                        : root.dockerText + " running container"
+                                            + (root.dockerText === "1" ? "" : "s"))
+                                        + "\nClick to manage containers"
+                                    clickable: true
+                                    onClicked: root.toggleMenu("docker", panel.screen, dockerItem)
+                                }
                             }
-                        }
 
-                        // Unified System telemetry capsule: CPU · RAM (plus Disk when >= 75%).
-                        // Matches the 30px / r15 capsule geometry of the workspace pills,
-                        // with extra flanking breathing space to establish the bar's rhythm.
-                        BarGroup {
-                            Layout.leftMargin: 6
-                            Layout.rightMargin: 6
+                            // Unified System telemetry capsule: CPU · RAM (plus Disk when >= 75%).
+                            // Matches the 30px / r15 capsule geometry of the workspace pills,
+                            // with extra flanking breathing space to establish the bar's rhythm.
+                            BarGroup {
+                                Layout.leftMargin: 6
+                                Layout.rightMargin: 6
 
-                            Rectangle {
-                                id: systemPill
+                                BarCapsule {
+                                    id: systemPill
 
-                                readonly property bool isActive: root.activeMenu === "system"
-                                readonly property bool showDisk: BarLogic.shouldShowDiskOnBar(root.diskPercent)
+                                    readonly property bool showDisk: BarLogic.shouldShowDiskOnBar(root.diskPercent)
 
-                                implicitWidth: sysRow.implicitWidth + 26
-                                implicitHeight: 30
-                                radius: 15
-                                color: isActive
-                                    ? "#28ffffff"
-                                    : (sysHover.hovered ? Theme.glassCardHover : "#0cffffff")
-                                border.width: 1
-                                border.color: isActive || sysHover.hovered ? Theme.glassBorder : "#16ffffff"
-                                scale: sysTap.pressed ? 0.96 : 1.0
-
-                                Behavior on color { ColorAnimation { duration: 120; easing.type: Easing.OutCubic } }
-                                Behavior on border.color { ColorAnimation { duration: 120; easing.type: Easing.OutCubic } }
-                                Behavior on scale { NumberAnimation { duration: 100; easing.type: Easing.OutCubic } }
-
-                                Row {
-                                    id: sysRow
-                                    anchors.centerIn: parent
+                                    horizontalPadding: 13
                                     spacing: 10
+                                    active: root.activeMenu === "system"
+                                    suppressTooltip: root.activeMenu !== ""
+                                    tooltipTitle: "System"
+                                    tooltipBody: root.systemTooltip()
+                                    onClicked: root.toggleMenu("system", panel.screen, systemPill)
+                                    onSecondaryClicked: Quickshell.execDetached(["kitty", "btop"])
 
-                                    Row {
-                                        anchors.verticalCenter: parent.verticalCenter
-                                        spacing: 7
-
-                                        Text {
-                                            width: 21
-                                            horizontalAlignment: Text.AlignHCenter
-                                            anchors.verticalCenter: parent.verticalCenter
-                                            text: "󰍛"
-                                            color: root.loadColor(root.cpuText)
-                                            font.family: "FiraCode Nerd Font"
-                                            font.pixelSize: 21
-                                        }
-
-                                        Text {
-                                            anchors.verticalCenter: parent.verticalCenter
-                                            text: root.cpuText
-                                            color: root.loadColor(root.cpuText)
-                                            font.family: "Inter"
-                                            font.pixelSize: 17
-                                            font.weight: Font.DemiBold
-                                            font.features: { "tnum": 1 }
-                                        }
+                                    BarReadout {
+                                        icon: "\u{f035b}"
+                                        text: root.cpuText
+                                        color: root.loadColor(root.cpuText)
                                     }
 
-                                    Rectangle {
-                                        anchors.verticalCenter: parent.verticalCenter
-                                        width: 3
-                                        height: 3
-                                        radius: 1.5
-                                        color: "#3cffffff"
+                                    ReadoutDot {}
+
+                                    BarReadout {
+                                        icon: "\u{f061a}"
+                                        iconSize: 22
+                                        text: root.memoryText
+                                        color: root.loadColor(root.memoryPercent)
                                     }
 
-                                    Row {
-                                        anchors.verticalCenter: parent.verticalCenter
-                                        spacing: 7
+                                    ReadoutDot { visible: systemPill.showDisk }
 
-                                        Text {
-                                            width: 22
-                                            horizontalAlignment: Text.AlignHCenter
-                                            anchors.verticalCenter: parent.verticalCenter
-                                            text: "󰘚"
-                                            color: root.loadColor(root.memoryPercent)
-                                            font.family: "FiraCode Nerd Font"
-                                            font.pixelSize: 22
-                                        }
-
-                                        Text {
-                                            anchors.verticalCenter: parent.verticalCenter
-                                            text: root.memoryText
-                                            color: root.loadColor(root.memoryPercent)
-                                            font.family: "Inter"
-                                            font.pixelSize: 17
-                                            font.weight: Font.DemiBold
-                                            font.features: { "tnum": 1 }
-                                        }
-                                    }
-
-                                    Rectangle {
+                                    BarReadout {
                                         visible: systemPill.showDisk
-                                        anchors.verticalCenter: parent.verticalCenter
-                                        width: 3
-                                        height: 3
-                                        radius: 1.5
-                                        color: "#3cffffff"
-                                    }
-
-                                    Row {
-                                        visible: systemPill.showDisk
-                                        anchors.verticalCenter: parent.verticalCenter
                                         spacing: 6
-
-                                        Text {
-                                            width: 19
-                                            horizontalAlignment: Text.AlignHCenter
-                                            anchors.verticalCenter: parent.verticalCenter
-                                            text: "\u{f02ca}"
-                                            color: root.loadColor(root.diskPercent)
-                                            font.family: "FiraCode Nerd Font"
-                                            font.pixelSize: 19
-                                        }
-
-                                        Text {
-                                            anchors.verticalCenter: parent.verticalCenter
-                                            text: root.diskText
-                                            color: root.loadColor(root.diskPercent)
-                                            font.family: "Inter"
-                                            font.pixelSize: 17
-                                            font.weight: Font.DemiBold
-                                            font.features: { "tnum": 1 }
-                                        }
+                                        icon: "\u{f02ca}"
+                                        iconSize: 19
+                                        text: root.diskText
+                                        color: root.loadColor(root.diskPercent)
                                     }
                                 }
+                            }
 
-                                HoverHandler { id: sysHover; cursorShape: Qt.PointingHandCursor }
-                                TapHandler {
-                                    id: sysTap
-                                    acceptedButtons: Qt.LeftButton
-                                    onTapped: root.toggleMenu("system", panel, systemPill)
-                                }
-                                TapHandler {
-                                    acceptedButtons: Qt.RightButton
-                                    onTapped: Quickshell.execDetached(["kitty", "btop"])
-                                }
+                            // Tray apps (1Password, ...).
+                            BarGroup {
+                                visible: trayRepeater.count > 0
 
-                                BarTooltip {
-                                    anchorItem: systemPill
-                                    barWindow: panel
-                                    title: "System"
-                                    body: root.systemTooltip()
-                                    active: sysHover.hovered && !sysTap.pressed && root.activeMenu === ""
+                                Repeater {
+                                    id: trayRepeater
+                                    model: ScriptModel {
+                                        values: SystemTray.items.values.filter(function (item) {
+                                            return BarLogic.trayRole(item.id, item.title) === "other";
+                                        })
+                                    }
+
+                                    delegate: TrayIcon {}
                                 }
                             }
-                        }
 
-                        // Tray apps (1Password, ...).
-                        BarGroup {
-                            visible: trayRepeater.count > 0
+                            // Sound (icon-only like Wi-Fi; exact level lives in tooltip, OSD and AudioMenu).
+                            BarGroup {
+                                BarItem {
+                                    id: audioItem
 
-                            Repeater {
-                                id: trayRepeater
-                                model: ScriptModel {
-                                    values: SystemTray.items.values.filter(function (item) {
-                                        return BarLogic.trayRole(item.id, item.title) === "other";
-                                    })
-                                }
-
-                                delegate: TrayIcon {
-                                    barWindow: panel
+                                    icon: root.audioIcon()
+                                    iconSize: 22
+                                    active: root.activeMenu === "audio"
+                                    suppressTooltip: root.activeMenu !== ""
+                                    foreground: root.sink && root.sink.audio && root.sink.audio.muted
+                                        ? Theme.textDisabled
+                                        : Theme.text
+                                    tooltipTitle: "Audio"
+                                    tooltipBody: (root.sink
+                                            ? "Output: " + BarLogic.audioDeviceLabel(root.sink, root.audioPorts)
+                                            : "No audio output")
+                                        + (root.sink && root.sink.audio
+                                            ? "\nVolume: " + Math.round(root.sink.audio.volume * 100) + "%"
+                                                + (root.sink.audio.muted ? " (Muted)" : "")
+                                            : "")
+                                        + "\nClick to pick a device"
+                                        + (root.sink && root.sink.audio
+                                            ? "  ·  Right-click to " + (root.sink.audio.muted ? "unmute" : "mute")
+                                            : "")
+                                    clickable: true
+                                    onClicked: root.toggleMenu("audio", panel.screen, audioItem)
+                                    secondaryClickable: !!(root.sink && root.sink.audio)
+                                    onSecondaryClicked: {
+                                        if (root.sink && root.sink.audio)
+                                            root.sink.audio.muted = !root.sink.audio.muted;
+                                    }
                                 }
                             }
-                        }
 
-                        // Sound (icon-only like Wi-Fi; exact level lives in tooltip, OSD and AudioMenu).
-                        BarGroup {
+                            // Wi-Fi: arcs by signal; dimmed while not connected, struck
+                            // through while off.
+                            BarGroup {
+                                visible: root.wifiDevice !== null
+
+                                BarItem {
+                                    id: wifiItem
+
+                                    drawnIcon: WifiIcon {
+                                        color: wifiItem.foreground
+                                        strength: root.wifiNetwork ? root.wifiNetwork.signalStrength : 1
+                                        off: !Networking.wifiEnabled
+                                    }
+                                    active: root.activeMenu === "wifi"
+                                    suppressTooltip: root.activeMenu !== ""
+                                    foreground: root.wifiNetwork ? Theme.text : Theme.textDisabled
+                                    tooltipTitle: "Wi-Fi"
+                                    tooltipBody: root.wifiTooltip()
+                                    clickable: true
+                                    onClicked: root.toggleMenu("wifi", panel.screen, wifiItem)
+                                    secondaryClickable: true
+                                    onSecondaryClicked: Networking.wifiEnabled = !Networking.wifiEnabled
+                                }
+                            }
+
+                            // Battery.
+                            BarGroup {
+                                BarItem {
+                                    visible: UPower.displayDevice.ready && UPower.displayDevice.isLaptopBattery
+                                    icon: root.batteryIcon()
+                                    iconSize: 20
+                                    iconSpacing: 2
+                                    text: root.batteryPercentage() + "%"
+                                    suppressTooltip: root.activeMenu !== ""
+                                    foreground: root.batteryColor()
+                                    tooltipTitle: "Battery"
+                                    tooltipBody: root.batteryDetails()
+                                }
+                            }
+
+                            // Control Center trigger (pure icon; Notifications live on the Clock).
                             BarItem {
-                                id: audioItem
-
-                                icon: root.audioIcon()
-                                iconSize: 22
-                                barWindow: panel
-                                active: root.activeMenu === "audio"
+                                id: quickSettingsButton
+                                Component.onCompleted: root.quickSettingsButtons[panel.screen.name] = quickSettingsButton
+                                icon: "\u{f1542}"
+                                iconSize: 21
+                                active: root.activeMenu === "quicksettings"
                                 suppressTooltip: root.activeMenu !== ""
-                                foreground: root.sink && root.sink.audio && root.sink.audio.muted
-                                    ? Theme.textDisabled
-                                    : Theme.text
-                                tooltipTitle: "Audio"
-                                tooltipBody: (root.sink
-                                        ? "Output: " + BarLogic.audioDeviceLabel(root.sink, root.audioPorts)
-                                        : "No audio output")
-                                    + (root.sink && root.sink.audio
-                                        ? "\nVolume: " + Math.round(root.sink.audio.volume * 100) + "%"
-                                            + (root.sink.audio.muted ? " (Muted)" : "")
-                                        : "")
-                                    + "\nClick to pick a device"
-                                    + (root.sink && root.sink.audio
-                                        ? "  ·  Right-click to " + (root.sink.audio.muted ? "unmute" : "mute")
-                                        : "")
+                                foreground: Theme.text
                                 clickable: true
-                                onClicked: root.toggleMenu("audio", panel, audioItem)
-                                secondaryClickable: !!(root.sink && root.sink.audio)
-                                onSecondaryClicked: {
-                                    if (root.sink && root.sink.audio)
-                                        root.sink.audio.muted = !root.sink.audio.muted;
-                                }
-                            }
-                        }
-
-                        // Wi-Fi: arcs by signal; dimmed while not connected, struck
-                        // through while off.
-                        BarGroup {
-                            visible: root.wifiDevice !== null
-
-                            BarItem {
-                                id: wifiItem
-
-                                drawnIcon: WifiIcon {
-                                    color: wifiItem.foreground
-                                    strength: root.wifiNetwork ? root.wifiNetwork.signalStrength : 1
-                                    off: !Networking.wifiEnabled
-                                }
-                                barWindow: panel
-                                active: root.activeMenu === "wifi"
-                                suppressTooltip: root.activeMenu !== ""
-                                foreground: root.wifiNetwork ? Theme.text : Theme.textDisabled
-                                tooltipTitle: "Wi-Fi"
-                                tooltipBody: root.wifiTooltip()
-                                clickable: true
-                                onClicked: root.toggleMenu("wifi", panel, wifiItem)
                                 secondaryClickable: true
-                                onSecondaryClicked: Networking.wifiEnabled = !Networking.wifiEnabled
+                                tooltipTitle: "Control Center"
+                                tooltipBody: "Bluetooth, displays, brightness, sound, appearance\nClick to open  ·  Right-click to toggle DND"
+                                onClicked: root.toggleMenu("quicksettings", panel.screen, null)
+                                onSecondaryClicked: notifications.doNotDisturb = !notifications.doNotDisturb
                             }
-                        }
 
-                        // Battery.
-                        BarGroup {
-                            BarItem {
-                                visible: UPower.displayDevice.ready && UPower.displayDevice.isLaptopBattery
-                                icon: root.batteryIcon()
-                                iconSize: 20
-                                iconSpacing: 2
-                                text: root.batteryPercentage() + "%"
-                                barWindow: panel
-                                suppressTooltip: root.activeMenu !== ""
-                                foreground: root.batteryColor()
-                                tooltipTitle: "Battery"
-                                tooltipBody: root.batteryDetails()
-                            }
-                        }
+                            // Clock & Notification Center capsule (mirrors Telemetry).
+                            BarCapsule {
+                                id: dateItem
 
-                        // Control Center trigger (pure icon; Notifications live on the Clock).
-                        BarItem {
-                            id: quickSettingsButton
-                            Component.onCompleted: root.quickSettingsButtons[panel.screen.name] = quickSettingsButton
-                            icon: "\u{f1542}"
-                            iconSize: 21
-                            barWindow: panel
-                            active: root.activeMenu === "quicksettings"
-                            suppressTooltip: root.activeMenu !== ""
-                            foreground: Theme.text
-                            clickable: true
-                            secondaryClickable: true
-                            tooltipTitle: "Control Center"
-                            tooltipBody: "Bluetooth, displays, brightness, sound, appearance\nClick to open  ·  Right-click to toggle DND"
-                            onClicked: root.togglePanel(panel)
-                            onSecondaryClicked: notifications.doNotDisturb = !notifications.doNotDisturb
-                        }
-
-                        // Clock & Notification Center capsule (mirrors Telemetry).
-                        Rectangle {
-                            id: dateItem
-
-                            readonly property bool isActive: root.activeMenu === "calendar"
-
-                            Layout.leftMargin: 6
-                            implicitWidth: dateRow.implicitWidth + 24
-                            implicitHeight: 30
-                            radius: 15
-                            color: isActive
-                                ? "#28ffffff"
-                                : (dateHover.hovered ? Theme.glassCardHover : "#0cffffff")
-                            border.width: 1
-                            border.color: isActive || dateHover.hovered ? Theme.glassBorder : "#16ffffff"
-                            scale: dateTap.pressed ? 0.96 : 1.0
-
-                            Behavior on color { ColorAnimation { duration: 120; easing.type: Easing.OutCubic } }
-                            Behavior on border.color { ColorAnimation { duration: 120; easing.type: Easing.OutCubic } }
-                            Behavior on scale { NumberAnimation { duration: 100; easing.type: Easing.OutCubic } }
-
-                            Row {
-                                id: dateRow
-                                anchors.centerIn: parent
+                                Layout.leftMargin: 6
                                 spacing: 8
+                                active: root.activeMenu === "calendar"
+                                suppressTooltip: root.activeMenu !== ""
+                                tooltipTitle: "Calendar & Notifications"
+                                tooltipBody: root.clockTooltip()
+                                onClicked: root.toggleMenu("calendar", panel.screen, null)
+                                onSecondaryClicked: notifications.doNotDisturb = !notifications.doNotDisturb
 
                                 Text {
                                     anchors.verticalCenter: parent.verticalCenter
@@ -1741,26 +1575,6 @@ ShellRoot {
                                     }
                                 }
                             }
-
-                            HoverHandler { id: dateHover; cursorShape: Qt.PointingHandCursor }
-                            TapHandler {
-                                id: dateTap
-                                acceptedButtons: Qt.LeftButton
-                                onTapped: root.toggleCalendar(panel)
-                            }
-                            TapHandler {
-                                acceptedButtons: Qt.RightButton
-                                onTapped: notifications.doNotDisturb = !notifications.doNotDisturb
-                            }
-
-                            BarTooltip {
-                                anchorItem: dateItem
-                                barWindow: panel
-                                title: "Calendar & Notifications"
-                                body: root.clockTooltip()
-                                active: dateHover.hovered && !dateTap.pressed && root.activeMenu === ""
-                            }
-                        }
                         }
                     }
                 }

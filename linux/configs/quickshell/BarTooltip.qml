@@ -9,7 +9,6 @@ Scope {
     id: root
 
     required property var anchorItem
-    required property var barWindow
     property string title: ""
     property string body: ""
     property bool active: false
@@ -49,7 +48,6 @@ Scope {
             Component.onCompleted: enterAnim.restart()
 
             anchor {
-                window: root.barWindow
                 item: root.anchorItem
                 edges: Edges.Bottom
                 gravity: Edges.Bottom

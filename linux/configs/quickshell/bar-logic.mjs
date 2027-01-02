@@ -536,18 +536,39 @@ export function switcherStep(index, step, count) {
 
 // --- Notifications (Notifications.qml) ---
 
-// How long a banner stays up, in ms. `expireTimeout` is the app's request in
-// seconds as Quickshell reports it (<= 0: "server default"). Critical ones
-// stay until dismissed (0 = no timer); everything else gets the request
-// clamped to 2-8 s, or 3 s by default, so no app can pin a banner. Short on
-// purpose: the history in quick settings keeps what a banner only glances at.
+// How long a banner stays up, in ms. `expireTimeout` is the app's request,
+// also in ms: Quickshell's docs say seconds, but it passes the D-Bus value on
+// unchanged (<= 0: "server default"). Critical ones stay until dismissed (0 =
+// no timer); everything else gets the request clamped to 2-8 s, or 3 s by
+// default, so no app can pin a banner. Short on purpose: the Notification
+// Center keeps what a banner only glances at.
 export function bannerTimeout(expireTimeout, critical) {
     if (critical)
         return 0;
-    const seconds = Number(expireTimeout);
-    if (!(seconds > 0))
+    const requested = Number(expireTimeout);
+    if (!(requested > 0))
         return 3000;
-    return Math.round(Math.min(8, Math.max(2, seconds)) * 1000);
+    return Math.min(8000, Math.max(2000, requested));
+}
+
+// Where an incoming notification goes: `banner` pops it up, `keep` tracks it
+// at all. Critical ones always pop up; the rest do unless Do Not Disturb is on
+// or the Notification Center is open, which lists them itself. Transient ones
+// never enter the history, so one nobody would see is not kept.
+export function notificationRoute(critical, transient, doNotDisturb, centerOpen) {
+    const banner = critical || (!doNotDisturb && !centerOpen);
+    return { banner: banner, keep: banner || centerOpen || !transient };
+}
+
+// At most `limit` banners, dropping the oldest first. Critical ones stay until
+// dismissed, so they give way only to each other.
+export function trimBanners(banners, limit, isCritical) {
+    const kept = banners.slice();
+    while (kept.length > limit) {
+        const oldest = kept.findIndex(n => !isCritical(n));
+        kept.splice(oldest === -1 ? 0 : oldest, 1);
+    }
+    return kept;
 }
 
 // --- Wi-Fi dropdown (WifiMenu.qml) ---

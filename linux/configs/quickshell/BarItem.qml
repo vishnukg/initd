@@ -22,7 +22,6 @@ Rectangle {
     // (brightness) none; items override this to keep crisp breathing room
     // between ink and number.
     property int iconSpacing: 7
-    property var barWindow: null
     property string tooltipTitle: ""
     property string tooltipBody: ""
     signal clicked()
@@ -108,10 +107,8 @@ Rectangle {
 
     BarTooltip {
         anchorItem: root
-        barWindow: root.barWindow
         title: root.tooltipTitle
         body: root.tooltipBody
         active: hover.hovered && !primaryTap.pressed && !root.suppressTooltip
     }
-
 }

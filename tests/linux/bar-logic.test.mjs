@@ -655,10 +655,34 @@ test('bannerTimeout defaults to 3 s, clamps requests to 2-8 s, and pins critical
     assert.equal(BarLogic.bannerTimeout(-1, false), 3000);
     assert.equal(BarLogic.bannerTimeout(0, false), 3000);
     assert.equal(BarLogic.bannerTimeout(undefined, false), 3000);
-    assert.equal(BarLogic.bannerTimeout(1, false), 2000);
-    assert.equal(BarLogic.bannerTimeout(5, false), 5000);
-    assert.equal(BarLogic.bannerTimeout(600, false), 8000);
-    assert.equal(BarLogic.bannerTimeout(8, true), 0);
+    assert.equal(BarLogic.bannerTimeout(1000, false), 2000);
+    assert.equal(BarLogic.bannerTimeout(5000, false), 5000);
+    assert.equal(BarLogic.bannerTimeout(600000, false), 8000);
+    assert.equal(BarLogic.bannerTimeout(8000, true), 0);
+});
+
+for (const [name, [critical, transient, doNotDisturb, centerOpen], route] of [
+    ['normal: banner and history', [false, false, false, false], { banner: true, keep: true }],
+    ['normal, Do Not Disturb: history only', [false, false, true, false], { banner: false, keep: true }],
+    ['normal, center open: listed there', [false, false, false, true], { banner: false, keep: true }],
+    ['transient: banner', [false, true, false, false], { banner: true, keep: true }],
+    ['transient, Do Not Disturb: dropped, nobody would see it', [false, true, true, false], { banner: false, keep: false }],
+    ['transient, center open: listed there', [false, true, true, true], { banner: false, keep: true }],
+    ['critical: banner whatever is on', [true, false, true, true], { banner: true, keep: true }],
+]) {
+    test(`notificationRoute, ${name}`, () => {
+        assert.deepEqual(BarLogic.notificationRoute(critical, transient, doNotDisturb, centerOpen), route);
+    });
+}
+
+test('trimBanners drops the oldest, and critical ones only for other critical ones', () => {
+    // Arrange: upper case is critical.
+    const isCritical = name => name === name.toUpperCase();
+    // Act / Assert
+    assert.deepEqual(BarLogic.trimBanners(['a', 'b'], 4, isCritical), ['a', 'b']);
+    assert.deepEqual(BarLogic.trimBanners(['a', 'b', 'c', 'd', 'e'], 4, isCritical), ['b', 'c', 'd', 'e']);
+    assert.deepEqual(BarLogic.trimBanners(['A', 'b', 'c', 'd', 'e'], 4, isCritical), ['A', 'c', 'd', 'e']);
+    assert.deepEqual(BarLogic.trimBanners(['A', 'B', 'C', 'D', 'E'], 4, isCritical), ['B', 'C', 'D', 'E']);
 });
 
 test('wifiNetworkList dedupes by name and orders connected, saved, then signal', () => {

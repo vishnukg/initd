@@ -59,7 +59,7 @@ Scope {
     }
 
     function monitorIcon(monitor) {
-        return monitor.internal ? "󰌢" : "󰍹";
+        return monitor.internal ? "\u{f0322}" : "\u{f0379}";
     }
 
     function monitorLabel(monitor) {
@@ -142,7 +142,7 @@ Scope {
                 return;
             const reason = applyError.text.trim().split("\n")[0].replace(/^Error:\s*/, "");
             notifyProcess.command = [
-                "notify-send", "-t", "5000", "󰍹  Display profile",
+                "notify-send", "-t", "5000", "\u{f0379}  Display profile",
                 "Could not apply \"" + root.pendingProfile + "\""
                     + (reason !== "" ? "\n" + reason : "")
             ];

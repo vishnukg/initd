@@ -5,13 +5,15 @@ import Quickshell.Wayland
 import "bar-logic.mjs" as BarLogic
 
 // The session's notification server (org.freedesktop.Notifications),
-// replacing dunst: banners top-right under the bar, a history the quick
-// settings panel lists, and Do Not Disturb.
+// replacing dunst: banners top-right under the bar, a history the
+// Notification Center (CalendarPopup.qml) lists, and Do Not Disturb.
 //
-// Every notification is tracked into `history` (capped, newest first) and,
-// unless Do Not Disturb is on, also shown as a banner for bannerTimeout().
-// Critical ones always show, and stay until dismissed. The banner window is
-// created only while a banner is up.
+// Every notification is tracked into `history` (capped, newest first) and
+// shown as a banner for bannerTimeout(), unless Do Not Disturb is on or the
+// Notification Center is open. Critical ones always show, and stay until
+// dismissed. Transient ones go for good once off the screen. The rules are
+// notificationRoute() in bar-logic.mjs. The banner window is created only
+// while a banner is up.
 //
 // dunst stays installed as the fallback: its D-Bus activation file starts it
 // if a notification arrives while qs is down, and initd-quickshell.service
@@ -20,23 +22,42 @@ Scope {
     id: root
 
     property bool doNotDisturb: false
-    // Suppresses overlapping banner toasts while the Notification Center itself
-    // (CalendarPopup) is open on screen.
-    property bool suppressBanners: false
+    // The Notification Center (CalendarPopup) is on screen, listing them all.
+    property bool centerOpen: false
     // Extra room above the banners: shell.qml sets it while the volume /
-    // brightness indicator occupies the same corner.
+    // brightness indicator or the calendar sheet occupies the same corner.
     property int topOffset: 0
     // Live banners, oldest first.
     property var banners: []
     readonly property var history: server.trackedNotifications.values.slice().reverse()
     readonly property int historyLimit: 50
 
-    function removeBanner(notification) {
-        banners = banners.filter(n => n !== notification);
+    onBannersChanged: dropTransients()
+    onCenterOpenChanged: {
+        if (centerOpen)
+            banners = banners.filter(isCritical);
+        else
+            dropTransients();
     }
 
-    function clearBanners() {
-        banners = [];
+    function isCritical(notification) {
+        return notification.urgency === NotificationUrgency.Critical;
+    }
+
+    function removeBanner(notification) {
+        if (banners.includes(notification))
+            banners = banners.filter(n => n !== notification);
+    }
+
+    // Transient ones never stay in the history: they go once their banner has,
+    // or, if the Notification Center was listing them, once that closes.
+    function dropTransients() {
+        if (centerOpen)
+            return;
+        const tracked = server.trackedNotifications.values.slice();
+        for (let i = 0; i < tracked.length; i++)
+            if (tracked[i].transient && !banners.includes(tracked[i]))
+                tracked[i].dismiss();
     }
 
     function clearAll() {
@@ -58,19 +79,23 @@ Scope {
         bodyMarkupSupported: false
 
         onNotification: notification => {
+            const route = BarLogic.notificationRoute(root.isCritical(notification),
+                notification.transient, root.doNotDisturb, root.centerOpen);
+            // Left untracked, the server closes it.
+            if (!route.keep)
+                return;
             notification.tracked = true;
             // Cap the history: dismiss the oldest beyond the limit.
             const tracked = server.trackedNotifications.values;
             for (let i = 0; i < tracked.length - root.historyLimit; i++)
                 tracked[i].dismiss();
-            const critical = notification.urgency === NotificationUrgency.Critical;
-            if ((!root.doNotDisturb && !root.suppressBanners) || critical)
-                root.banners = root.banners.concat([notification]).slice(-4);
+            if (route.banner)
+                root.banners = BarLogic.trimBanners(root.banners.concat([notification]), 4, root.isCritical);
         }
     }
 
     LazyLoader {
-        active: root.banners.length > 0 && !root.suppressBanners
+        active: root.banners.length > 0
 
         PanelWindow {
             id: window
@@ -131,16 +156,10 @@ Scope {
                         Timer {
                             readonly property int timeout: BarLogic.bannerTimeout(
                                 banner.modelData.expireTimeout,
-                                banner.modelData.urgency === NotificationUrgency.Critical)
+                                root.isCritical(banner.modelData))
                             interval: timeout
                             running: timeout > 0 && !banner.hovered
-                            onTriggered: {
-                                const n = banner.modelData;
-                                root.removeBanner(n);
-                                // Transient ones never enter the history.
-                                if (n && n.transient)
-                                    n.dismiss();
-                            }
+                            onTriggered: root.removeBanner(banner.modelData)
                         }
                     }
                 }

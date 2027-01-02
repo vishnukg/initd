@@ -1087,9 +1087,7 @@ PanelWindow {
         id: hbtn
         property string glyph: ""
         property int size: 32
-        property bool active: false
         property bool accentFill: false
-        property bool destructive: false
         signal clicked()
 
         implicitWidth: size
@@ -1097,26 +1095,16 @@ PanelWindow {
         radius: size / 2
         color: accentFill
             ? (hbtnHover.hovered ? Qt.lighter(Theme.accent, 1.1) : Theme.accent)
-            : active
-                ? (destructive ? "#2be0788a" : "#268cc8f2")
-                : hbtnHover.hovered
-                    ? (destructive ? "#20e0788a" : "#1effffff")
-                    : "#0effffff"
+            : (hbtnHover.hovered ? "#1effffff" : "#0effffff")
         border.width: accentFill ? 0 : 1
-        border.color: active
-            ? (destructive ? "#50e0788a" : "#488cc8f2")
-            : (hbtnHover.hovered ? "#24ffffff" : "#14ffffff")
+        border.color: hbtnHover.hovered ? "#24ffffff" : "#14ffffff"
 
         Behavior on color { ColorAnimation { duration: 85 } }
 
         Text {
             anchors.centerIn: parent
             text: hbtn.glyph
-            color: hbtn.accentFill
-                ? Theme.onAccent
-                : (hbtn.active && hbtn.destructive)
-                    ? Theme.bad
-                    : Theme.text
+            color: hbtn.accentFill ? Theme.onAccent : Theme.text
             font.family: "FiraCode Nerd Font"
             font.pixelSize: 16
         }
