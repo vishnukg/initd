@@ -5,32 +5,22 @@ import Quickshell.Networking
 import "bar-logic.mjs" as BarLogic
 
 // Wi-Fi dropdown anchored to the bar's Wi-Fi item: on/off switch, the networks
-// in range (click to connect or disconnect) and NetworkManager's editor, in the
-// same frosted cards as AudioMenu.qml.
-Scope {
+// in range (click to connect or disconnect) and NetworkManager's editor. Scans
+// only while this lazily loaded popup is alive.
+BarMenu {
     id: root
 
-    required property var anchorItem
-    required property var barWindow
-    // The Wi-Fi adapter (null without one), found once in shell.qml.
     required property var device
 
-    readonly property var networks: root.opened && root.device
+    readonly property var networks: root.device
         ? BarLogic.wifiNetworkList(root.device.networks.values) : []
-    property bool opened: false
 
-    // Scan only while the menu is open, never in the background.
-    onOpenedChanged: if (root.device) root.device.scannerEnabled = root.opened
-    // The bar goes away with its monitor, possibly with the menu still open.
-    Component.onDestruction: if (root.opened && root.device) root.device.scannerEnabled = false
+    menuWidth: 396
+    maxHeight: 540
+    contentHeight: menuColumn.implicitHeight
 
-    function open() {
-        root.opened = true;
-    }
-
-    function close() {
-        root.opened = false;
-    }
+    Component.onCompleted: if (root.device) root.device.scannerEnabled = true
+    Component.onDestruction: if (root.device) root.device.scannerEnabled = false
 
     function networkTag(network) {
         if (network.connected)
@@ -53,153 +43,101 @@ Scope {
         network.connect();
     }
 
-    LazyLoader {
-        active: root.opened
+    Column {
+        id: menuColumn
 
-        PopupWindow {
-            id: popup
+        width: parent.width
+        spacing: 10
 
-            visible: true
-            color: "transparent"
-            grabFocus: true
-            implicitWidth: 396
-            implicitHeight: menuColumn.implicitHeight + 24
+        // --- Header ---
+        RowLayout {
+            width: parent.width
+            spacing: 8
 
-            Component.onCompleted: enterAnim.restart()
-
-            onVisibleChanged: {
-                if (!visible)
-                    root.opened = false;
+            WifiIcon {
+                size: 24
+                color: Networking.wifiEnabled ? Theme.accent : Theme.textDisabled
+                off: !Networking.wifiEnabled
             }
 
-            anchor {
-                window: root.barWindow
-                item: root.anchorItem
-                edges: Edges.Top
-                gravity: Edges.Top
-                adjustment: PopupAdjustment.SlideX | PopupAdjustment.FlipY
+            Text {
+                Layout.fillWidth: true
+                text: "Wi-Fi"
+                color: Theme.text
+                font.family: "Inter"
+                font.pixelSize: 16
+                font.weight: Font.DemiBold
             }
 
-            ParallelAnimation {
-                id: enterAnim
-                NumberAnimation { target: cardRoot; property: "opacity"; from: 0; to: 1; duration: 115; easing.type: Easing.OutCubic }
-                NumberAnimation { target: cardRoot; property: "scale"; from: 0.97; to: 1.0; duration: 145; easing.type: Easing.OutCubic }
-                NumberAnimation { target: cardRoot; property: "y"; from: -5; to: 0; duration: 145; easing.type: Easing.OutCubic }
+            ToggleSwitch {
+                on: Networking.wifiEnabled
+                onToggled: Networking.wifiEnabled = !Networking.wifiEnabled
             }
+        }
 
-            GlassSurface {
-                id: cardRoot
+        Text {
+            visible: !Networking.wifiEnabled || root.networks.length === 0
+            width: parent.width
+            topPadding: 12
+            bottomPadding: 12
+            horizontalAlignment: Text.AlignHCenter
+            text: !Networking.wifiEnabled ? "Wi-Fi is off" : "Looking for networks…"
+            color: Theme.textDim
+            font.family: "Inter"
+            font.pixelSize: 12
+        }
+
+        // --- Networks in range ---
+        Flickable {
+            visible: Networking.wifiEnabled && root.networks.length > 0
+            width: parent.width
+            height: visible ? Math.min(networkList.implicitHeight, 372) : 0
+            contentHeight: networkList.implicitHeight
+            clip: true
+            boundsBehavior: Flickable.StopAtBounds
+
+            Column {
+                id: networkList
                 width: parent.width
-                height: parent.height
-                radius: 18
-                transformOrigin: Item.Top
+                spacing: 6
 
-                focus: true
-                Keys.onEscapePressed: root.close()
-
-                Column {
-                    id: menuColumn
-
-                    anchors {
-                        top: parent.top
-                        left: parent.left
-                        right: parent.right
-                        margins: 12
-                    }
-                    spacing: 10
-
-                    // --- Header ---
-                    RowLayout {
-                        width: parent.width
-                        spacing: 8
-
-                        WifiIcon {
-                            size: 24
-                            color: Networking.wifiEnabled ? Theme.accent : Theme.textDisabled
-                            off: !Networking.wifiEnabled
-                        }
-
-                        Text {
-                            Layout.fillWidth: true
-                            text: "Wi-Fi"
-                            color: Theme.text
-                            font.family: "Inter"
-                            font.pixelSize: 16
-                            font.weight: Font.DemiBold
-                        }
-
-                        ToggleSwitch {
-                            on: Networking.wifiEnabled
-                            onToggled: Networking.wifiEnabled = !Networking.wifiEnabled
-                        }
+                Repeater {
+                    model: ScriptModel {
+                        values: root.networks
                     }
 
-                    Text {
-                        visible: !Networking.wifiEnabled || root.networks.length === 0
-                        width: parent.width
-                        topPadding: 12
-                        bottomPadding: 12
-                        horizontalAlignment: Text.AlignHCenter
-                        text: !Networking.wifiEnabled ? "Wi-Fi is off" : "Looking for networks…"
-                        color: Theme.textDim
-                        font.family: "Inter"
-                        font.pixelSize: 12
-                    }
-
-                    // --- Networks in range ---
-                    Flickable {
-                        visible: Networking.wifiEnabled && root.networks.length > 0
-                        width: parent.width
-                        height: Math.min(networkList.implicitHeight, 372)
-                        contentHeight: networkList.implicitHeight
-                        clip: true
-                        boundsBehavior: Flickable.StopAtBounds
-
-                        Column {
-                            id: networkList
-                            width: parent.width
-                            spacing: 6
-
-                            Repeater {
-                                model: ScriptModel {
-                                    values: root.networks
-                                }
-
-                                delegate: MenuRow {
-                                    id: networkRow
-                                    required property var modelData
-                                    width: networkList.width
-                                    drawnIcon: WifiIcon {
-                                        size: 21
-                                        color: networkRow.iconColor
-                                        strength: networkRow.modelData.signalStrength
-                                    }
-                                    label: modelData.name
-                                    tag: root.networkTag(modelData)
-                                    trailing: modelData.security === WifiSecurityType.Open ? "" : "\u{f033e}"
-                                    checked: modelData.connected
-                                    onActivated: root.activate(modelData)
-                                }
-                            }
+                    delegate: MenuRow {
+                        id: networkRow
+                        required property var modelData
+                        width: networkList.width
+                        drawnIcon: WifiIcon {
+                            size: 21
+                            color: networkRow.iconColor
+                            strength: networkRow.modelData.signalStrength
                         }
-                    }
-
-                    Rectangle {
-                        width: parent.width
-                        height: 1
-                        color: "#18ffffff"
-                    }
-
-                    MenuRow {
-                        width: parent.width
-                        icon: "\u{f0493}"
-                        label: "Network settings…"
-                        onActivated: {
-                            Quickshell.execDetached(["nm-connection-editor"]);
-                            root.close();
-                        }
+                        label: modelData.name
+                        tag: root.networkTag(modelData)
+                        trailing: modelData.security === WifiSecurityType.Open ? "" : "\u{f033e}"
+                        checked: modelData.connected
+                        onActivated: root.activate(modelData)
                     }
                 }
+            }
+        }
+
+        Rectangle {
+            width: parent.width
+            height: 1
+            color: "#18ffffff"
+        }
+
+        MenuRow {
+            width: parent.width
+            icon: "\u{f0493}"
+            label: "Network settings…"
+            onActivated: {
+                Quickshell.execDetached(["nm-connection-editor"]);
+                root.close();
             }
         }
     }

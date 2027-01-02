@@ -228,16 +228,21 @@ export function graphPoints(loads, capacity, width, height) {
 // sits around 1.9 GB, so without it the bar (and `free`) read ~4.3 GB used
 // for ~2.4 GB of real use. Kernels without the GPUReclaim line fall back to
 // plain MemAvailable. /proc/meminfo is in kB (KiB).
+const MEM_TOTAL_RE = /^MemTotal:\s+(\d+)/m;
+const MEM_AVAILABLE_RE = /^MemAvailable:\s+(\d+)/m;
+const GPU_RECLAIM_RE = /^GPUReclaim:\s+(\d+)/m;
+
 export function memoryUsage(meminfo) {
-    function read(key) {
-        const match = new RegExp("^" + key + ":\\s+(\\d+)", "m").exec(meminfo || "");
+    const text = meminfo || "";
+    function read(re) {
+        const match = re.exec(text);
         return match ? Number(match[1]) : NaN;
     }
-    const total = read("MemTotal");
-    const memAvailable = read("MemAvailable");
+    const total = read(MEM_TOTAL_RE);
+    const memAvailable = read(MEM_AVAILABLE_RE);
     if (!(total > 0) || isNaN(memAvailable))
         return null;
-    const gpuReclaim = read("GPUReclaim");
+    const gpuReclaim = read(GPU_RECLAIM_RE);
     const available = Math.min(total, memAvailable + (isNaN(gpuReclaim) ? 0 : gpuReclaim));
     const used = Math.max(0, total - available);
     return {
@@ -398,6 +403,13 @@ export const THEME_DEFAULTS = {
 // Balanced macOS 27 Liquid Glass default: crisp obsidian translucency and
 // 2-pass kawase blur that stays light on the integrated GPU.
 export const GLASS_DEFAULT_INTENSITY = 0.42;
+
+export const GLASS_PRESETS = [
+    { label: 'Frosted', value: 0.0 },
+    { label: 'Balanced', value: 0.42 },
+    { label: 'Liquid', value: 0.65 },
+    { label: 'Crystal', value: 0.95 },
+];
 
 export function clampGlassIntensity(value) {
     const num = Number(value);
@@ -820,4 +832,104 @@ export function filterApplications(entries, query, limit) {
     for (let i = 0; i < count; i++)
         out.push(scored[i].entry);
     return out;
+}
+
+// --- Shared Audio device presentation (shell.qml, AudioMenu.qml, QuickSettings.qml) ---
+
+const ALSA_PORT_RE = /__(.+?)__/;
+
+// Look up the ALSA port entry emitted by audio-ports.mjs for a PipeWire node name.
+export function audioPortInfo(nodeName, ports) {
+    if (!ports)
+        return null;
+    const match = ALSA_PORT_RE.exec(nodeName || "");
+    if (!match)
+        return null;
+    return ports[match[1]] || null;
+}
+
+// Unlisted nodes (Bluetooth, AirPlay, virtual, unknown availability) fail open.
+export function audioDeviceAttached(nodeName, ports) {
+    const port = audioPortInfo(nodeName, ports);
+    return port ? !!port.attached : true;
+}
+
+// Prefer the attached display's EDID/ELD product name, then PipeWire nickname,
+// then description, then raw node name.
+export function audioDeviceLabel(node, ports) {
+    if (!node)
+        return "Unknown";
+    const port = audioPortInfo(node.name, ports);
+    if (port && port.name)
+        return port.name;
+    return node.nickname || node.description || node.name || "Unknown";
+}
+
+export function audioDeviceIcon(nodeName, isOutput) {
+    switch (deviceKind(nodeName)) {
+    case "Bluetooth":
+        return "\u{f00af}";
+    case "AirPlay":
+        return "\u{f0119}";
+    case "HDMI":
+        return "\u{f07e1}";
+    case "USB":
+        return "\u{f0533}";
+    case "Virtual":
+        return "\u{f062e}";
+    default:
+        return isOutput ? "\u{f04c3}" : "\u{f036c}";
+    }
+}
+
+// Filter PipeWire nodes to attached non-stream endpoints matching `wantedFlag`,
+// keeping the active default even if its port briefly reports empty, then sort
+// by kindRank -> label so Built-in stays pinned at the top.
+export function audioEndpoints(nodes, wantedFlag, defaultId, ports) {
+    const result = [];
+    const list = nodes || [];
+    for (let i = 0; i < list.length; i++) {
+        const node = list[i];
+        if (!node || node.isStream || (node.type & wantedFlag) !== wantedFlag)
+            continue;
+        const isDefault = defaultId !== null && defaultId !== undefined && node.id === defaultId;
+        if (!audioDeviceAttached(node.name, ports) && !isDefault)
+            continue;
+        result.push(node);
+    }
+    return result.sort(function (a, b) {
+        const rank = kindRank(a.name) - kindRank(b.name);
+        if (rank !== 0)
+            return rank;
+        return audioDeviceLabel(a, ports).localeCompare(audioDeviceLabel(b, ports));
+    });
+}
+
+// --- Control Center & Bar progressive disclosure ---
+
+// Subtitle for the Control Center Bluetooth tile: show the connected device
+// name when one is active, a count when several are, or On/Off/Unavailable.
+export function bluetoothSummary(hasAdapter, enabled, devices) {
+    if (!hasAdapter)
+        return "Unavailable";
+    if (!enabled)
+        return "Off";
+    const connected = [];
+    const list = devices || [];
+    for (let i = 0; i < list.length; i++) {
+        if (list[i] && list[i].connected)
+            connected.push(list[i]);
+    }
+    if (connected.length === 1)
+        return connected[0].name || connected[0].address || "1 connected";
+    if (connected.length > 1)
+        return connected.length + " connected";
+    return "On";
+}
+
+// Keep the bar calm while disk space is plentiful; surface Disk inline once
+// usage hits 75% (it always stays visible in the System Monitor dropdown).
+export function shouldShowDiskOnBar(percentReading) {
+    const percent = parseInt(percentReading, 10);
+    return !isNaN(percent) && percent >= 75;
 }

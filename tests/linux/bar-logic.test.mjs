@@ -994,3 +994,76 @@ test('glassMetrics scales Kawase blur vibrancy and surface translucency monotoni
     assert.ok(frosted.vibrancy < balanced.vibrancy && balanced.vibrancy < crystal.vibrancy);
     assert.match(BarLogic.renderGlassLua(0.42), /^hl\.config\(\{ decoration = \{ blur = \{ variant = "kawase", size = \d+, passes = 2, vibrancy = [0-9.]+ \} \} \}\)$/);
 });
+
+test('audioPortInfo and audioDeviceLabel prefer the attached display ELD name and fail open', () => {
+    // Arrange
+    const ports = {
+        HDMI1: { attached: true, name: 'BenQ RD320U' },
+        HDMI2: { attached: false, name: '' },
+    };
+    const hdmi1 = { name: 'alsa_output.pci-0000_00_1f.3.HiFi__HDMI1__sink', nickname: 'HDMI 1', description: 'Built-in HDMI' };
+    const hdmi2 = { name: 'alsa_output.pci-0000_00_1f.3.HiFi__HDMI2__sink', nickname: 'HDMI 2' };
+    const speaker = { name: 'alsa_output.pci-0000_00_1f.3.HiFi__Speaker__sink', nickname: 'Speaker', description: 'SOF Speaker' };
+    const bt = { name: 'bluez_output.AA_BB_CC.1', description: 'AirPods Pro' };
+
+    // Act / Assert
+    assert.equal(BarLogic.audioDeviceLabel(hdmi1, ports), 'BenQ RD320U');
+    assert.equal(BarLogic.audioDeviceAttached(hdmi1.name, ports), true);
+    assert.equal(BarLogic.audioDeviceAttached(hdmi2.name, ports), false);
+    assert.equal(BarLogic.audioDeviceLabel(speaker, ports), 'Speaker');
+    assert.equal(BarLogic.audioDeviceAttached(speaker.name, ports), true);
+    assert.equal(BarLogic.audioDeviceLabel(bt, ports), 'AirPods Pro');
+    assert.equal(BarLogic.audioDeviceAttached(bt.name, ports), true);
+    assert.equal(BarLogic.audioDeviceLabel(null, ports), 'Unknown');
+});
+
+test('audioEndpoints drops streams and unplugged ports, keeps the default, and sorts by kindRank', () => {
+    // Arrange
+    const SINK = 1;
+    const SOURCE = 2;
+    const ports = {
+        HDMI1: { attached: false, name: '' },
+        HDMI2: { attached: false, name: '' },
+    };
+    const nodes = [
+        { id: 1, type: SINK, isStream: true, name: 'stream.brave', nickname: 'Brave' },
+        { id: 2, type: SOURCE, isStream: false, name: 'alsa_input.pci.HiFi__Mic__source', nickname: 'Mic' },
+        { id: 3, type: SINK, isStream: false, name: 'bluez_output.1', nickname: 'AirPods' },
+        { id: 4, type: SINK, isStream: false, name: 'alsa_output.pci.HiFi__HDMI1__sink', nickname: 'HDMI 1' },
+        { id: 5, type: SINK, isStream: false, name: 'alsa_output.pci.HiFi__HDMI2__sink', nickname: 'HDMI 2' },
+        { id: 6, type: SINK, isStream: false, name: 'alsa_output.pci.HiFi__Speaker__sink', nickname: 'Speaker' },
+    ];
+
+    // Act: HDMI2 is unplugged but is still the current default, so it stays; HDMI1 is dropped.
+    const outputs = BarLogic.audioEndpoints(nodes, SINK, 5, ports);
+
+    // Assert
+    assert.deepEqual(outputs.map(n => n.id), [6, 5, 3]);
+    assert.equal(BarLogic.audioDeviceIcon('bluez_output.1', true), '\u{f00af}');
+    assert.equal(BarLogic.audioDeviceIcon('alsa_output.pci.HiFi__Speaker__sink', true), '\u{f04c3}');
+    assert.equal(BarLogic.audioDeviceIcon('alsa_input.pci.HiFi__Mic__source', false), '\u{f036c}');
+});
+
+test('bluetoothSummary names a single connected device, counts multiples, and falls back cleanly', () => {
+    assert.equal(BarLogic.bluetoothSummary(false, false, []), 'Unavailable');
+    assert.equal(BarLogic.bluetoothSummary(true, false, [{ name: 'MX', connected: true }]), 'Off');
+    assert.equal(BarLogic.bluetoothSummary(true, true, []), 'On');
+    assert.equal(BarLogic.bluetoothSummary(true, true, [{ name: 'MX', connected: false }]), 'On');
+    assert.equal(BarLogic.bluetoothSummary(true, true, [{ name: 'MX Anywhere 3S', connected: true }]), 'MX Anywhere 3S');
+    assert.equal(
+        BarLogic.bluetoothSummary(true, true, [
+            { name: 'MX', connected: true },
+            { name: 'AirPods', connected: true },
+        ]),
+        '2 connected',
+    );
+});
+
+test('shouldShowDiskOnBar hides Disk while plentiful and surfaces it at 75% and above', () => {
+    assert.equal(BarLogic.shouldShowDiskOnBar('5%'), false);
+    assert.equal(BarLogic.shouldShowDiskOnBar('74%'), false);
+    assert.equal(BarLogic.shouldShowDiskOnBar('75%'), true);
+    assert.equal(BarLogic.shouldShowDiskOnBar('92%'), true);
+    assert.equal(BarLogic.shouldShowDiskOnBar('--%'), false);
+    assert.equal(BarLogic.shouldShowDiskOnBar(''), false);
+});

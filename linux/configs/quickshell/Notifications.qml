@@ -20,6 +20,9 @@ Scope {
     id: root
 
     property bool doNotDisturb: false
+    // Suppresses overlapping banner toasts while the Notification Center itself
+    // (CalendarPopup) is open on screen.
+    property bool suppressBanners: false
     // Extra room above the banners: shell.qml sets it while the volume /
     // brightness indicator occupies the same corner.
     property int topOffset: 0
@@ -30,6 +33,10 @@ Scope {
 
     function removeBanner(notification) {
         banners = banners.filter(n => n !== notification);
+    }
+
+    function clearBanners() {
+        banners = [];
     }
 
     function clearAll() {
@@ -57,13 +64,13 @@ Scope {
             for (let i = 0; i < tracked.length - root.historyLimit; i++)
                 tracked[i].dismiss();
             const critical = notification.urgency === NotificationUrgency.Critical;
-            if (!root.doNotDisturb || critical)
+            if ((!root.doNotDisturb && !root.suppressBanners) || critical)
                 root.banners = root.banners.concat([notification]).slice(-4);
         }
     }
 
     LazyLoader {
-        active: root.banners.length > 0
+        active: root.banners.length > 0 && !root.suppressBanners
 
         PanelWindow {
             id: window

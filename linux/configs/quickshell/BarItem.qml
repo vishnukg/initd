@@ -11,15 +11,17 @@ Rectangle {
     // Optional distinct icon tint (defaults to foreground).
     property color iconColor: foreground
     property color background: "transparent"
+    property bool active: false
+    property bool suppressTooltip: false
     property bool clickable: false
     property bool secondaryClickable: false
-    property int horizontalPadding: 9
+    property int horizontalPadding: 10
     property int iconSize: 21
     // Icon-to-text gap. Glyphs sit in a square box of iconSize, so a narrow
     // one (battery) carries wide side bearings and a full-width one
-    // (brightness) none; items override this to keep ~10 device px of
-    // visible gap between ink and number.
-    property int iconSpacing: 6
+    // (brightness) none; items override this to keep crisp breathing room
+    // between ink and number.
+    property int iconSpacing: 7
     property var barWindow: null
     property string tooltipTitle: ""
     property string tooltipBody: ""
@@ -27,10 +29,12 @@ Rectangle {
     signal secondaryClicked()
 
     implicitWidth: content.implicitWidth + horizontalPadding * 2
-    implicitHeight: 32
-    radius: 11
-    color: hover.hovered ? Theme.glassCardHover : background
-    border.width: hover.hovered ? 1 : 0
+    implicitHeight: 30
+    radius: 15
+    color: root.active
+        ? "#26ffffff"
+        : (hover.hovered ? Theme.glassCardHover : background)
+    border.width: root.active || hover.hovered ? 1 : 0
     border.color: Theme.glassBorder
     scale: primaryTap.pressed ? 0.95 : 1.0
 
@@ -107,7 +111,7 @@ Rectangle {
         barWindow: root.barWindow
         title: root.tooltipTitle
         body: root.tooltipBody
-        active: hover.hovered
+        active: hover.hovered && !primaryTap.pressed && !root.suppressTooltip
     }
 
 }

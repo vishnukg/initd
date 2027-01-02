@@ -4,9 +4,9 @@ import Quickshell
 import Quickshell.Services.Notifications
 
 // One notification: app icon or image, app name, summary, body, and its
-// action buttons. Used for the banners (Notifications.qml) and the history in
-// the quick settings panel. Clicking the card runs its default action, if the
-// app gave one, and dismisses it.
+// action buttons. Used for the banners (Notifications.qml) and the Notification
+// Center inside CalendarPopup.qml. Clicking the card runs its default action,
+// if the app gave one, and dismisses it.
 GlassSurface {
     id: card
 
@@ -83,6 +83,7 @@ GlassSurface {
                 source: card.iconSource
                 fillMode: Image.PreserveAspectCrop
                 asynchronous: true
+                cache: false
                 sourceSize.width: 80
                 sourceSize.height: 80
                 visible: status === Image.Ready

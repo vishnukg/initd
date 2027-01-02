@@ -5,25 +5,32 @@ import Quickshell.Bluetooth
 import Quickshell.Hyprland
 import Quickshell.Io
 import Quickshell.Services.Mpris
-import Quickshell.Services.UPower
+import Quickshell.Services.Pipewire
 import Quickshell.Wayland
 import "bar-logic.mjs" as BarLogic
 
-// Quick settings Control Center: translucent glass cards, circular icon badges,
-// unified volume/brightness card, media player, power drawer and notification
-// history — matching the frosted card language of DockerMenu, AudioMenu,
-// WeatherMenu and CalendarPopup. Opened by the bar's button or $mod+a
-// (`qs ipc call bar togglePanel`); Esc or a click outside closes it.
+// Control Center: clear sectioned Liquid Glass layout with equal-prominence
+// Bluetooth & Displays cards, full-label 2x2 quick toggles, labeled Display
+// Brightness & Sound sliders (with named output picker pill), Appearance &
+// Wallpaper subpage, and Now Playing. Notifications live with Calendar under
+// the clock so this sheet stays compact and predictable.
+//
+// Runs on WlrLayer.Overlay, so every clickable control uses MouseArea rather
+// than TapHandler.
 PanelWindow {
     id: sheet
 
     required property var shell
-    // The Notifications scope. Not called `notifications`: inside the
-    // LazyLoader that creates this, `notifications: notifications` would bind
-    // the property to itself (undefined) before reaching shell.qml's id.
+    // The Notifications scope (used only for Do Not Disturb). Not called
+    // `notifications`: inside LazyLoader, same-named bindings self-bind.
     required property var center
+    // Hosted on shell.qml so applyProfile survives closing this sheet.
+    // Not called `displays`: inside LazyLoader, same-named bindings self-bind.
+    required property var displayState
+    signal dismissed()
 
     readonly property var sink: shell.sink
+    readonly property var source: shell.source
     readonly property var player: {
         const players = Mpris.players.values;
         let fallback = null;
@@ -37,17 +44,65 @@ PanelWindow {
     }
     readonly property var adapter: Bluetooth.defaultAdapter
 
-    // "main", or a detail page opened by a tile's arrow: "bluetooth" | "displays".
+    // "main" | "bluetooth" | "displays" | "audio" | "appearance"
     property string page: "main"
+    property real pageSlideFrom: 14
+    property bool isClosing: false
+    // Power actions need a second click within 3 s.
+    property string armed: ""
+
     readonly property var btDevices: Bluetooth.devices.values
         .filter(d => d.paired || d.bonded)
         .sort(BarLogic.compareBluetoothDevices)
+    readonly property var audioOutputs: sheet.page === "audio"
+        ? BarLogic.audioEndpoints(Pipewire.nodes.values, PwNodeType.AudioSink,
+            sink ? sink.id : null, shell.audioPorts)
+        : []
+    readonly property var audioInputs: sheet.page === "audio"
+        ? BarLogic.audioEndpoints(Pipewire.nodes.values, PwNodeType.AudioSource,
+            source ? source.id : null, shell.audioPorts)
+        : []
+
+    Component.onCompleted: displayState.refresh()
+
+    function navigateTo(nextPage) {
+        if (page === nextPage)
+            return;
+        pageSlideFrom = nextPage === "main" ? -14 : 14;
+        page = nextPage;
+        if (nextPage === "audio")
+            shell.refreshAudioPorts();
+        else if (nextPage === "displays")
+            displayState.refresh();
+        pageAnim.restart();
+    }
 
     function back() {
         if (page !== "main")
-            page = "main";
+            navigateTo("main");
         else
             close();
+    }
+
+    function close() {
+        if (isClosing)
+            return;
+        isClosing = true;
+        dismissed();
+    }
+
+    function run(command) {
+        Quickshell.execDetached(command);
+        close();
+    }
+
+    function power(action, command) {
+        if (armed === action) {
+            run(command);
+            return;
+        }
+        armed = action;
+        disarm.restart();
     }
 
     function btTag(device) {
@@ -73,31 +128,34 @@ PanelWindow {
             device.connect();
     }
 
-    // Power actions need a second click within 3 s, so a stray click never
-    // shuts the machine down.
-    property string armed: ""
-
-    function close() {
-        shell.panelOpen = false;
-    }
-
-    function run(command) {
-        Quickshell.execDetached(command);
-        close();
-    }
-
-    function power(action, command) {
-        if (armed === action) {
-            run(command);
-            return;
+    function displaysSubtitle() {
+        const count = displayState.profiles.length;
+        if (displayState.activeProfile !== "") {
+            return count > 1
+                ? displayState.activeProfile + "  ·  " + count + " profiles"
+                : displayState.activeProfile;
         }
-        armed = action;
-        disarm.restart();
+        if (count > 0)
+            return count + (count === 1 ? " profile" : " profiles");
+        return displayState.enabledCount
+            + (displayState.enabledCount === 1 ? " display" : " displays");
+    }
+
+    function selectAudio(node, isOutput) {
+        if (isOutput)
+            Pipewire.preferredDefaultAudioSink = node;
+        else
+            Pipewire.preferredDefaultAudioSource = node;
+    }
+
+    function isDefaultAudio(node, isOutput) {
+        const current = isOutput ? sink : source;
+        return !!current && current.id === node.id;
     }
 
     color: "transparent"
     exclusionMode: ExclusionMode.Ignore
-    implicitWidth: 432
+    implicitWidth: 444
     implicitHeight: body.implicitHeight + 28
 
     anchors {
@@ -112,15 +170,7 @@ PanelWindow {
 
     WlrLayershell.namespace: "quickshell-panel"
     WlrLayershell.layer: WlrLayer.Overlay
-    // Exclusive so Esc reaches it; Hyprland's own binds still work, and the
-    // focus grab below closes the sheet on any click outside it.
     WlrLayershell.keyboardFocus: WlrKeyboardFocus.Exclusive
-
-    // Monitor profiles (hyprmoncfg). Lives as long as the sheet: one status
-    // call per opening.
-    Displays {
-        id: displays
-    }
 
     HyprlandFocusGrab {
         windows: [sheet]
@@ -132,6 +182,7 @@ PanelWindow {
         id: rotateFile
         property bool on: false
         path: Quickshell.env("HOME") + "/.local/state/initd/wallpaper-rotate"
+        printErrors: false
         onLoaded: on = true
         onLoadFailed: on = false
     }
@@ -144,6 +195,7 @@ PanelWindow {
 
     GlassSurface {
         id: panelSurface
+
         anchors.fill: parent
         radius: 22
         transformOrigin: Item.TopRight
@@ -156,74 +208,59 @@ PanelWindow {
             NumberAnimation { target: panelSurface; property: "scale"; from: 0.97; to: 1.0; duration: 155; easing.type: Easing.OutCubic }
         }
 
+        ParallelAnimation {
+            id: pageAnim
+            NumberAnimation { target: pageSlide; property: "x"; from: sheet.pageSlideFrom; to: 0; duration: 150; easing.type: Easing.OutCubic }
+            NumberAnimation { target: body; property: "opacity"; from: 0.25; to: 1.0; duration: 135; easing.type: Easing.OutCubic }
+        }
+
         focus: true
         Keys.onEscapePressed: sheet.back()
 
         ColumnLayout {
             id: body
-            anchors { left: parent.left; right: parent.right; top: parent.top; margins: 14 }
+
+            anchors {
+                left: parent.left
+                right: parent.right
+                top: parent.top
+                margins: 14
+            }
             spacing: 0
+            transform: Translate { id: pageSlide; x: 0 }
 
             // =================================================================
-            // MAIN PAGE
+            // MAIN PAGE — CLEAR SECTIONED CONTROL CENTER
             // =================================================================
             ColumnLayout {
                 Layout.fillWidth: true
                 visible: sheet.page === "main"
-                spacing: 12
+                spacing: 10
 
-                // --- Header: status pill + Lock & Power buttons ---
+                // --- Header: title + clear Lock & Power pills ---
                 RowLayout {
                     Layout.fillWidth: true
                     spacing: 8
 
-                    Rectangle {
-                        implicitWidth: statusPillRow.implicitWidth + 18
-                        implicitHeight: 32
-                        radius: 16
-                        color: Theme.glassCard
-                        border.width: 1
-                        border.color: Theme.glassInnerRim
-
-                        Row {
-                            id: statusPillRow
-                            anchors.centerIn: parent
-                            spacing: 7
-
-                            Text {
-                                anchors.verticalCenter: parent.verticalCenter
-                                text: UPower.displayDevice.isLaptopBattery
-                                    ? sheet.shell.batteryIcon() : "\u{f00ed}"
-                                color: UPower.displayDevice.isLaptopBattery
-                                    ? sheet.shell.batteryColor() : Theme.text
-                                font.family: "FiraCode Nerd Font"
-                                font.pixelSize: 16
-                            }
-
-                            Text {
-                                anchors.verticalCenter: parent.verticalCenter
-                                text: UPower.displayDevice.isLaptopBattery
-                                    ? sheet.shell.batteryPercentage() + "%"
-                                        + (sheet.shell.batteryPlugged() ? "  ·  Charging" : "")
-                                    : Qt.formatDateTime(sheet.shell.clockDate, "ddd, d MMM")
-                                color: Theme.text
-                                font.family: "Inter"
-                                font.pixelSize: 14
-                                font.weight: Font.DemiBold
-                                font.features: { "tnum": 1 }
-                            }
-                        }
+                    Text {
+                        text: "Control Center"
+                        color: Theme.text
+                        font.family: "Inter"
+                        font.pixelSize: 16
+                        font.weight: Font.DemiBold
                     }
 
                     Item { Layout.fillWidth: true }
 
-                    HeaderButton {
+                    HeaderPillButton {
                         glyph: "\u{f033e}"
+                        label: "Lock"
                         onClicked: sheet.run(["loginctl", "lock-session"])
                     }
 
-                    HeaderButton {
+                    HeaderPillButton {
                         glyph: "\u{f0425}"
+                        label: "Power"
                         destructive: true
                         active: powerRow.visible
                         onClicked: {
@@ -257,15 +294,13 @@ PanelWindow {
                             radius: 13
                             color: isArmed
                                 ? Theme.bad
-                                : powerHover.hovered ? "#22e0788a" : "#0effffff"
+                                : powerHover.hovered ? "#22e0788a" : Theme.glassCard
                             border.width: 1
                             border.color: isArmed
                                 ? Theme.bad
-                                : powerHover.hovered ? "#40e0788a" : "#14ffffff"
+                                : powerHover.hovered ? "#40e0788a" : Theme.glassInnerRim
 
-                            Behavior on color {
-                                ColorAnimation { duration: 110 }
-                            }
+                            Behavior on color { ColorAnimation { duration: 110 } }
 
                             Column {
                                 anchors.centerIn: parent
@@ -289,11 +324,7 @@ PanelWindow {
                                 }
                             }
 
-                            HoverHandler {
-                                id: powerHover
-                                cursorShape: Qt.PointingHandCursor
-                            }
-
+                            HoverHandler { id: powerHover; cursorShape: Qt.PointingHandCursor }
                             MouseArea {
                                 anchors.fill: parent
                                 cursorShape: Qt.PointingHandCursor
@@ -303,29 +334,55 @@ PanelWindow {
                     }
                 }
 
-                // --- Quick toggles grid (tinted glass cards + circular icon badges) ---
+                // --- Devices & Displays (equal 50/50 prominence with clear drill-down chevrons) ---
+                GroupTitle { text: "DEVICES & DISPLAYS" }
+
                 GridLayout {
                     Layout.fillWidth: true
                     columns: 2
-                    rowSpacing: 8
                     columnSpacing: 8
+                    rowSpacing: 8
+                    uniformCellWidths: true
 
                     Tile {
-                        // Five tiles in two columns: this one takes a full row.
-                        Layout.columnSpan: 2
                         glyph: sheet.adapter && sheet.adapter.enabled ? "\u{f00af}" : "\u{f00b2}"
                         title: "Bluetooth"
-                        detail: !sheet.adapter ? "Unavailable" : sheet.adapter.enabled ? "On" : "Off"
+                        detail: BarLogic.bluetoothSummary(
+                            !!sheet.adapter,
+                            !!sheet.adapter && sheet.adapter.enabled,
+                            sheet.btDevices)
                         on: !!sheet.adapter && sheet.adapter.enabled
                         accentColor: Theme.accent
                         expandable: true
                         onClicked: if (sheet.adapter) sheet.adapter.enabled = !sheet.adapter.enabled
-                        onExpanded: sheet.page = "bluetooth"
+                        onExpanded: sheet.navigateTo("bluetooth")
                     }
 
                     Tile {
+                        glyph: "\u{f0379}"
+                        title: "Displays"
+                        detail: sheet.displaysSubtitle()
+                        on: sheet.displayState.activeProfile !== ""
+                        accentColor: Theme.accent
+                        expandable: true
+                        wholeCardExpands: true
+                        onExpanded: sheet.navigateTo("displays")
+                    }
+                }
+
+                // --- Quick Toggles (full titles + explicit On/Off states) ---
+                GroupTitle { text: "QUICK TOGGLES" }
+
+                GridLayout {
+                    Layout.fillWidth: true
+                    columns: 2
+                    columnSpacing: 8
+                    rowSpacing: 8
+                    uniformCellWidths: true
+
+                    Tile {
                         glyph: "\u{f0335}"
-                        title: "Night light"
+                        title: "Night Light"
                         detail: sheet.shell.nightLightOn ? "Warm · 4500K" : "Off"
                         on: sheet.shell.nightLightOn
                         accentColor: Theme.accent
@@ -343,7 +400,7 @@ PanelWindow {
 
                     Tile {
                         glyph: sheet.shell.powerProfileText()
-                        title: "Power mode"
+                        title: "Power Mode"
                         detail: sheet.shell.powerProfileName()
                         on: true
                         accentColor: sheet.shell.powerProfileColor()
@@ -352,7 +409,7 @@ PanelWindow {
 
                     Tile {
                         glyph: "\u{f0176}"
-                        title: "Keep awake"
+                        title: "Keep Awake"
                         detail: sheet.shell.keepAwake ? "No auto-lock" : "Off"
                         on: sheet.shell.keepAwake
                         accentColor: Theme.good
@@ -360,198 +417,12 @@ PanelWindow {
                     }
                 }
 
-                // --- Compact utility strip: Displays + Wallpaper (with inline Rotate toggle) ---
-                ColumnLayout {
-                    Layout.fillWidth: true
-                    spacing: 6
+                // --- Labeled Display Brightness & Sound Sliders ---
+                GroupTitle { text: "DISPLAY & SOUND" }
 
-                    // Displays row
-                    Rectangle {
-                        Layout.fillWidth: true
-                        implicitHeight: 50
-                        radius: 14
-                        color: displayRowHover.hovered ? Theme.glassCardHover : Theme.glassCard
-                        border.width: 1
-                        border.color: displayRowHover.hovered ? Theme.glassBorder : Theme.glassInnerRim
-
-                        Behavior on color { ColorAnimation { duration: 115; easing.type: Easing.OutCubic } }
-
-                        RowLayout {
-                            anchors { fill: parent; leftMargin: 11; rightMargin: 11 }
-                            spacing: 10
-
-                            Rectangle {
-                                Layout.preferredWidth: 32
-                                Layout.preferredHeight: 32
-                                radius: 16
-                                color: "#14ffffff"
-
-                                Text {
-                                    anchors.centerIn: parent
-                                    text: "\u{f0379}"
-                                    color: Theme.text
-                                    font.family: "FiraCode Nerd Font"
-                                    font.pixelSize: 17
-                                }
-                            }
-
-                            Text {
-                                text: "Displays"
-                                color: Theme.text
-                                font.family: "Inter"
-                                font.pixelSize: 14
-                                font.weight: Font.DemiBold
-                            }
-
-                            Item { Layout.fillWidth: true }
-
-                            Rectangle {
-                                implicitWidth: dispBadge.implicitWidth + 14
-                                implicitHeight: 24
-                                radius: 12
-                                color: "#14ffffff"
-
-                                Text {
-                                    id: dispBadge
-                                    anchors.centerIn: parent
-                                    text: displays.activeProfile !== "" ? displays.activeProfile
-                                        : displays.enabledCount + (displays.enabledCount === 1 ? " display" : " displays")
-                                    color: Theme.textMuted
-                                    font.family: "Inter"
-                                    font.pixelSize: 12
-                                    font.weight: Font.DemiBold
-                                }
-                            }
-
-                            Text {
-                                text: "\u{f0142}"
-                                color: Theme.textDim
-                                font.family: "FiraCode Nerd Font"
-                                font.pixelSize: 17
-                            }
-                        }
-
-                        HoverHandler { id: displayRowHover; cursorShape: Qt.PointingHandCursor }
-                        MouseArea {
-                            anchors.fill: parent
-                            cursorShape: Qt.PointingHandCursor
-                            onClicked: sheet.page = "displays"
-                        }
-                    }
-
-                    // Wallpaper row + inline hourly rotation pill
-                    Rectangle {
-                        Layout.fillWidth: true
-                        implicitHeight: 52
-                        radius: 14
-                        color: wallRowHover.hovered ? Theme.glassCardHover : Theme.glassCard
-                        border.width: 1
-                        border.color: wallRowHover.hovered ? Theme.glassBorder : Theme.glassInnerRim
-
-                        Behavior on color { ColorAnimation { duration: 115; easing.type: Easing.OutCubic } }
-
-                        MouseArea {
-                            anchors.fill: parent
-                            cursorShape: Qt.PointingHandCursor
-                            onClicked: sheet.run(["node", Quickshell.env("HOME") + "/.config/wallpaper.mjs", "pick"])
-                        }
-
-                        HoverHandler { id: wallRowHover; cursorShape: Qt.PointingHandCursor }
-
-                        RowLayout {
-                            anchors { fill: parent; leftMargin: 11; rightMargin: 8 }
-                            spacing: 10
-
-                            Rectangle {
-                                Layout.preferredWidth: 32
-                                Layout.preferredHeight: 32
-                                radius: 16
-                                color: "#14ffffff"
-
-                                Text {
-                                    anchors.centerIn: parent
-                                    text: "\u{f0e09}"
-                                    color: Theme.text
-                                    font.family: "FiraCode Nerd Font"
-                                    font.pixelSize: 17
-                                }
-                            }
-
-                            ColumnLayout {
-                                Layout.fillWidth: true
-                                spacing: 0
-
-                                Text {
-                                    text: "Wallpaper"
-                                    color: Theme.text
-                                    font.family: "Inter"
-                                    font.pixelSize: 14
-                                    font.weight: Font.DemiBold
-                                }
-
-                                Text {
-                                    text: "Choose background…"
-                                    color: Theme.textDim
-                                    font.family: "Inter"
-                                    font.pixelSize: 12
-                                }
-                            }
-
-                            // Inline rotation toggle pill
-                            Rectangle {
-                                implicitWidth: rotPillRow.implicitWidth + 16
-                                implicitHeight: 30
-                                radius: 15
-                                color: rotateFile.on
-                                    ? (rotHover.hovered ? "#308cc8f2" : "#228cc8f2")
-                                    : (rotHover.hovered ? "#1cffffff" : "#0effffff")
-                                border.width: 1
-                                border.color: rotateFile.on ? "#508cc8f2" : "#18ffffff"
-
-                                Behavior on color { ColorAnimation { duration: 85 } }
-
-                                Row {
-                                    id: rotPillRow
-                                    anchors.centerIn: parent
-                                    spacing: 5
-
-                                    Text {
-                                        anchors.verticalCenter: parent.verticalCenter
-                                        text: "\u{f0456}"
-                                        color: rotateFile.on ? Theme.accent : Theme.textMuted
-                                        font.family: "FiraCode Nerd Font"
-                                        font.pixelSize: 14
-                                    }
-
-                                    Text {
-                                        anchors.verticalCenter: parent.verticalCenter
-                                        text: rotateFile.on ? "Hourly" : "Rotate"
-                                        color: rotateFile.on ? Theme.accent : Theme.textMuted
-                                        font.family: "Inter"
-                                        font.pixelSize: 12
-                                        font.weight: Font.DemiBold
-                                    }
-                                }
-
-                                HoverHandler { id: rotHover; cursorShape: Qt.PointingHandCursor }
-                                MouseArea {
-                                    anchors.fill: parent
-                                    cursorShape: Qt.PointingHandCursor
-                                    onClicked: {
-                                        rotateFile.on = !rotateFile.on;
-                                        Quickshell.execDetached(["node", Quickshell.env("HOME") + "/.config/wallpaper.mjs",
-                                            "rotation", rotateFile.on ? "on" : "off"]);
-                                    }
-                                }
-                            }
-                        }
-                    }
-                }
-
-                // --- Unified Sliders card (Volume + Brightness + macOS 27 Liquid Glass) ---
                 Rectangle {
                     Layout.fillWidth: true
-                    implicitHeight: slidersCol.implicitHeight + 22
+                    implicitHeight: slidersCol.implicitHeight + 24
                     radius: 16
                     color: Theme.glassCard
                     border.width: 1
@@ -559,11 +430,33 @@ PanelWindow {
 
                     ColumnLayout {
                         id: slidersCol
-                        anchors { fill: parent; margins: 11 }
-                        spacing: 11
+                        anchors { fill: parent; margins: 12 }
+                        spacing: 13
 
-                        SliderRow {
+                        LabeledSlider {
                             Layout.fillWidth: true
+                            title: sheet.shell.focusedIsPanel
+                                ? "Display Brightness"
+                                : "External Display (" + sheet.shell.focusedOutput + ")"
+                            glyph: "\u{f00df}"
+                            value: sheet.shell.backlightValue
+                            minimum: 0.02
+                            accentColor: Theme.accent
+                            onMoved: v => sheet.shell.setBrightness(v)
+                        }
+
+                        Rectangle {
+                            Layout.fillWidth: true
+                            implicitHeight: 1
+                            color: "#12ffffff"
+                        }
+
+                        LabeledSlider {
+                            Layout.fillWidth: true
+                            title: "Sound"
+                            actionLabel: sheet.sink
+                                ? BarLogic.audioDeviceLabel(sheet.sink, sheet.shell.audioPorts)
+                                : "Output"
                             glyph: sheet.shell.audioIcon()
                             value: sheet.sink && sheet.sink.audio ? sheet.sink.audio.volume : 0
                             muted: !sheet.sink || !sheet.sink.audio || sheet.sink.audio.muted
@@ -575,27 +468,106 @@ PanelWindow {
                                     sheet.sink.audio.volume = v;
                                 }
                             }
+                            onActionClicked: sheet.navigateTo("audio")
+                        }
+                    }
+                }
+
+                // --- Appearance & Wallpaper row ---
+                Rectangle {
+                    Layout.fillWidth: true
+                    implicitHeight: 54
+                    radius: 15
+                    color: appRowHover.hovered ? Theme.glassCardHover : Theme.glassCard
+                    border.width: 1
+                    border.color: appRowHover.hovered ? Theme.glassBorder : Theme.glassInnerRim
+                    scale: appRowArea.pressed ? 0.985 : 1.0
+
+                    Behavior on color { ColorAnimation { duration: 115; easing.type: Easing.OutCubic } }
+                    Behavior on scale { NumberAnimation { duration: 100; easing.type: Easing.OutCubic } }
+
+                    RowLayout {
+                        anchors { fill: parent; leftMargin: 11; rightMargin: 10 }
+                        spacing: 10
+
+                        Rectangle {
+                            Layout.preferredWidth: 34
+                            Layout.preferredHeight: 34
+                            radius: 17
+                            color: "#1a8fd6b8"
+                            border.width: 1
+                            border.color: "#368fd6b8"
+
+                            Text {
+                                anchors.centerIn: parent
+                                text: "\u{f05cc}"
+                                color: Theme.accentAlt
+                                font.family: "FiraCode Nerd Font"
+                                font.pixelSize: 17
+                            }
                         }
 
-                        SliderRow {
+                        ColumnLayout {
                             Layout.fillWidth: true
-                            glyph: "\u{f00df}"
-                            value: sheet.shell.backlightValue
-                            minimum: 0.02
-                            accentColor: Theme.accent
-                            onMoved: v => sheet.shell.setBrightness(v)
+                            spacing: 1
+
+                            Text {
+                                text: "Appearance & Wallpaper"
+                                color: Theme.text
+                                font.family: "Inter"
+                                font.pixelSize: 14
+                                font.weight: Font.DemiBold
+                            }
+
+                            Text {
+                                text: "Liquid Glass · Background · Rotation"
+                                color: Theme.textDim
+                                font.family: "Inter"
+                                font.pixelSize: 12
+                            }
                         }
 
-                        SliderRow {
-                            Layout.fillWidth: true
-                            glyph: "\u{f05cc}"
-                            value: Theme.glassIntensity
-                            minimum: 0.0
-                            accentColor: Theme.accentAlt
-                            valueLabel: Theme.glassLabel
-                            onGlyphClicked: sheet.shell.cycleGlassPreset()
-                            onMoved: v => sheet.shell.setGlassIntensity(v)
+                        Rectangle {
+                            implicitWidth: glassTag.implicitWidth + 14
+                            implicitHeight: 24
+                            radius: 12
+                            color: "#1a8fd6b8"
+                            border.width: 1
+                            border.color: "#358fd6b8"
+
+                            Text {
+                                id: glassTag
+                                anchors.centerIn: parent
+                                text: Theme.glassLabel
+                                color: Theme.accentAlt
+                                font.family: "Inter"
+                                font.pixelSize: 12
+                                font.weight: Font.DemiBold
+                            }
                         }
+
+                        Rectangle {
+                            Layout.preferredWidth: 26
+                            Layout.preferredHeight: 26
+                            radius: 13
+                            color: appRowHover.hovered ? "#22ffffff" : "#10ffffff"
+
+                            Text {
+                                anchors.centerIn: parent
+                                text: "\u{f0142}"
+                                color: Theme.textMuted
+                                font.family: "FiraCode Nerd Font"
+                                font.pixelSize: 16
+                            }
+                        }
+                    }
+
+                    HoverHandler { id: appRowHover; cursorShape: Qt.PointingHandCursor }
+                    MouseArea {
+                        id: appRowArea
+                        anchors.fill: parent
+                        cursorShape: Qt.PointingHandCursor
+                        onClicked: sheet.navigateTo("appearance")
                     }
                 }
 
@@ -627,6 +599,7 @@ PanelWindow {
                                 source: sheet.player ? sheet.player.trackArtUrl : ""
                                 fillMode: Image.PreserveAspectCrop
                                 asynchronous: true
+                                cache: false
                                 sourceSize.width: 100
                                 sourceSize.height: 100
                             }
@@ -676,127 +649,6 @@ PanelWindow {
                         }
                     }
                 }
-
-                Rectangle {
-                    Layout.fillWidth: true
-                    implicitHeight: 1
-                    color: "#16ffffff"
-                }
-
-                // --- Notifications ---
-                RowLayout {
-                    Layout.fillWidth: true
-                    spacing: 6
-
-                    Text {
-                        text: "Notifications"
-                        color: Theme.text
-                        font.family: "Inter"
-                        font.pixelSize: 15
-                        font.weight: Font.DemiBold
-                    }
-
-                    Rectangle {
-                        visible: sheet.center.history.length > 0
-                        implicitWidth: notifCountText.implicitWidth + 12
-                        implicitHeight: 20
-                        radius: 10
-                        color: "#22ffffff"
-
-                        Text {
-                            id: notifCountText
-                            anchors.centerIn: parent
-                            text: String(sheet.center.history.length)
-                            color: Theme.text
-                            font.family: "Inter"
-                            font.pixelSize: 12
-                            font.weight: Font.DemiBold
-                        }
-                    }
-
-                    Item { Layout.fillWidth: true }
-
-                    Rectangle {
-                        visible: sheet.center.history.length > 0
-                        implicitWidth: clearLabel.implicitWidth + 16
-                        implicitHeight: 24
-                        radius: 12
-                        color: clearHover.hovered ? "#22ffffff" : "#10ffffff"
-
-                        Behavior on color { ColorAnimation { duration: 100 } }
-
-                        Text {
-                            id: clearLabel
-                            anchors.centerIn: parent
-                            text: "Clear all"
-                            color: clearHover.hovered ? Theme.text : Theme.textMuted
-                            font.family: "Inter"
-                            font.pixelSize: 12
-                            font.weight: Font.DemiBold
-                        }
-
-                        HoverHandler { id: clearHover; cursorShape: Qt.PointingHandCursor }
-                        MouseArea {
-                            anchors.fill: parent
-                            cursorShape: Qt.PointingHandCursor
-                            onClicked: sheet.center.clearAll()
-                        }
-                    }
-                }
-
-                Row {
-                    Layout.alignment: Qt.AlignHCenter
-                    visible: sheet.center.history.length === 0
-                    topPadding: 4
-                    bottomPadding: 6
-                    spacing: 7
-
-                    Text {
-                        anchors.verticalCenter: parent.verticalCenter
-                        text: "\u{f009a}"
-                        color: Theme.textDisabled
-                        font.family: "FiraCode Nerd Font"
-                        font.pixelSize: 14
-                    }
-
-                    Text {
-                        anchors.verticalCenter: parent.verticalCenter
-                        text: "You're all caught up"
-                        color: Theme.textDim
-                        font.family: "Inter"
-                        font.pixelSize: 12
-                    }
-                }
-
-                Flickable {
-                    Layout.fillWidth: true
-                    visible: sheet.center.history.length > 0
-                    implicitHeight: Math.min(list.implicitHeight, 300)
-                    contentHeight: list.implicitHeight
-                    clip: true
-                    boundsBehavior: Flickable.StopAtBounds
-
-                    Column {
-                        id: list
-                        width: parent.width
-                        spacing: 6
-
-                        Repeater {
-                            model: ScriptModel {
-                                values: sheet.center.history
-                            }
-
-                            delegate: NotificationCard {
-                                required property var modelData
-                                notification: modelData
-                                width: list.width
-                                compact: true
-                                elevated: false
-                                radius: 14
-                            }
-                        }
-                    }
-                }
             }
 
             // =================================================================
@@ -811,7 +663,7 @@ PanelWindow {
                     title: "Bluetooth"
                     on: !!sheet.adapter && sheet.adapter.enabled
                     onToggled: if (sheet.adapter) sheet.adapter.enabled = !sheet.adapter.enabled
-                    onBack: sheet.page = "main"
+                    onBack: sheet.navigateTo("main")
                 }
 
                 Text {
@@ -875,44 +727,62 @@ PanelWindow {
                 spacing: 6
 
                 PageHeader {
-                    title: "Displays"
+                    title: "Displays & Profiles"
                     showSwitch: false
-                    onBack: sheet.page = "main"
+                    onBack: sheet.navigateTo("main")
                 }
 
-                SectionLabel { text: "Connected" }
+                SectionLabel { text: "Connected monitors" }
 
                 Repeater {
-                    model: displays.monitors.filter(m => m.enabled)
+                    model: sheet.displayState.monitors.filter(m => m.enabled)
 
                     delegate: ListRow {
                         required property var modelData
                         Layout.fillWidth: true
-                        glyph: displays.monitorIcon(modelData)
-                        label: displays.monitorLabel(modelData)
-                        tag: displays.monitorTag(modelData)
+                        glyph: sheet.displayState.monitorIcon(modelData)
+                        label: sheet.displayState.monitorLabel(modelData)
+                        tag: sheet.displayState.monitorTag(modelData)
                         interactive: false
                     }
                 }
 
                 SectionLabel {
-                    text: "Profiles"
-                    visible: displays.profiles.length > 0
+                    text: "Switch display profile"
+                    visible: sheet.displayState.profiles.length > 0
                 }
 
-                Repeater {
-                    model: displays.profiles
+                Flickable {
+                    Layout.fillWidth: true
+                    visible: sheet.displayState.profiles.length > 0
+                    implicitHeight: Math.min(profilesCol.implicitHeight, 320)
+                    contentHeight: profilesCol.implicitHeight
+                    clip: true
+                    interactive: contentHeight > height
+                    boundsBehavior: Flickable.StopAtBounds
 
-                    delegate: ListRow {
-                        required property var modelData
-                        Layout.fillWidth: true
-                        glyph: modelData.active ? "\u{f012c}" : "\u{f0379}"
-                        label: modelData.name
-                        tag: displays.profileTag(modelData)
-                        highlighted: modelData.active
-                        onClicked: {
-                            displays.applyProfile(modelData.name);
-                            sheet.close();
+                    Column {
+                        id: profilesCol
+                        width: parent.width
+                        spacing: 6
+
+                        Repeater {
+                            model: sheet.displayState.profiles
+
+                            delegate: ListRow {
+                                required property var modelData
+                                width: profilesCol.width
+                                glyph: "\u{f0379}"
+                                label: modelData.name
+                                tag: modelData.active
+                                    ? "Active  ·  " + sheet.displayState.profileTag(modelData)
+                                    : sheet.displayState.profileTag(modelData)
+                                highlighted: modelData.active
+                                onClicked: {
+                                    sheet.displayState.applyProfile(modelData.name);
+                                    sheet.close();
+                                }
+                            }
                         }
                     }
                 }
@@ -925,12 +795,293 @@ PanelWindow {
                     onClicked: sheet.run(["kitty", "-e", "hyprmoncfg", "tui"])
                 }
             }
+
+            // =================================================================
+            // SOUND OUTPUT & INPUT SUBPAGE
+            // =================================================================
+            ColumnLayout {
+                Layout.fillWidth: true
+                visible: sheet.page === "audio"
+                spacing: 6
+
+                PageHeader {
+                    title: "Sound Output & Input"
+                    showSwitch: false
+                    onBack: sheet.navigateTo("main")
+                }
+
+                SectionLabel { text: "Output" }
+
+                Flickable {
+                    Layout.fillWidth: true
+                    implicitHeight: Math.min(audioListCol.implicitHeight, 400)
+                    contentHeight: audioListCol.implicitHeight
+                    clip: true
+                    interactive: contentHeight > height
+                    boundsBehavior: Flickable.StopAtBounds
+
+                    Column {
+                        id: audioListCol
+                        width: parent.width
+                        spacing: 6
+
+                        Repeater {
+                            model: sheet.audioOutputs
+
+                            delegate: ListRow {
+                                required property var modelData
+                                width: audioListCol.width
+                                glyph: BarLogic.audioDeviceIcon(modelData.name, true)
+                                label: BarLogic.audioDeviceLabel(modelData, sheet.shell.audioPorts)
+                                tag: BarLogic.deviceKind(modelData.name)
+                                highlighted: sheet.isDefaultAudio(modelData, true)
+                                onClicked: sheet.selectAudio(modelData, true)
+                            }
+                        }
+
+                        SectionLabel {
+                            width: audioListCol.width
+                            text: "Input"
+                            visible: sheet.audioInputs.length > 0
+                        }
+
+                        Repeater {
+                            model: sheet.audioInputs
+
+                            delegate: ListRow {
+                                required property var modelData
+                                width: audioListCol.width
+                                glyph: BarLogic.audioDeviceIcon(modelData.name, false)
+                                label: BarLogic.audioDeviceLabel(modelData, sheet.shell.audioPorts)
+                                tag: BarLogic.deviceKind(modelData.name)
+                                highlighted: sheet.isDefaultAudio(modelData, false)
+                                onClicked: sheet.selectAudio(modelData, false)
+                            }
+                        }
+                    }
+                }
+            }
+
+            // =================================================================
+            // APPEARANCE & WALLPAPER SUBPAGE
+            // =================================================================
+            ColumnLayout {
+                Layout.fillWidth: true
+                visible: sheet.page === "appearance"
+                spacing: 8
+
+                PageHeader {
+                    title: "Appearance & Wallpaper"
+                    showSwitch: false
+                    onBack: sheet.navigateTo("main")
+                }
+
+                SectionLabel { text: "Liquid Glass" }
+
+                Rectangle {
+                    Layout.fillWidth: true
+                    implicitHeight: glassCardCol.implicitHeight + 24
+                    radius: 15
+                    color: Theme.glassCard
+                    border.width: 1
+                    border.color: Theme.glassInnerRim
+
+                    ColumnLayout {
+                        id: glassCardCol
+                        anchors { fill: parent; margins: 12 }
+                        spacing: 11
+
+                        LabeledSlider {
+                            Layout.fillWidth: true
+                            title: "Glass Translucency"
+                            glyph: "\u{f05cc}"
+                            value: Theme.glassIntensity
+                            minimum: 0.0
+                            accentColor: Theme.accentAlt
+                            valueLabel: Theme.glassLabel
+                            onGlyphClicked: sheet.shell.cycleGlassPreset()
+                            onMoved: v => sheet.shell.setGlassIntensity(v)
+                        }
+
+                        RowLayout {
+                            Layout.fillWidth: true
+                            spacing: 6
+
+                            Repeater {
+                                model: BarLogic.GLASS_PRESETS
+
+                                delegate: Rectangle {
+                                    required property var modelData
+                                    readonly property bool active: Theme.glassLabel === modelData.label
+
+                                    Layout.fillWidth: true
+                                    implicitHeight: 30
+                                    radius: 10
+                                    color: active
+                                        ? "#268fd6b8"
+                                        : presetHover.hovered ? "#1effffff" : "#0effffff"
+                                    border.width: 1
+                                    border.color: active
+                                        ? "#588fd6b8"
+                                        : presetHover.hovered ? Theme.glassBorder : Theme.glassInnerRim
+
+                                    Behavior on color { ColorAnimation { duration: 100 } }
+
+                                    Text {
+                                        anchors.centerIn: parent
+                                        text: modelData.label
+                                        color: active ? Theme.accentAlt : Theme.textMuted
+                                        font.family: "Inter"
+                                        font.pixelSize: 12
+                                        font.weight: Font.DemiBold
+                                    }
+
+                                    HoverHandler { id: presetHover; cursorShape: Qt.PointingHandCursor }
+                                    MouseArea {
+                                        anchors.fill: parent
+                                        cursorShape: Qt.PointingHandCursor
+                                        onClicked: sheet.shell.setGlassIntensity(modelData.value)
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+
+                SectionLabel { text: "Wallpaper" }
+
+                ListRow {
+                    Layout.fillWidth: true
+                    glyph: "\u{f0e09}"
+                    label: "Choose wallpaper…"
+                    tag: "Browse collections"
+                    onClicked: sheet.run(["node", Quickshell.env("HOME") + "/.config/wallpaper.mjs", "pick"])
+                }
+
+                ListRow {
+                    Layout.fillWidth: true
+                    glyph: "\u{f04ad}"
+                    label: "Next in collection"
+                    onClicked: sheet.run(["node", Quickshell.env("HOME") + "/.config/wallpaper.mjs", "next"])
+                }
+
+                Rectangle {
+                    Layout.fillWidth: true
+                    implicitHeight: 48
+                    radius: 13
+                    color: Theme.glassCard
+                    border.width: 1
+                    border.color: Theme.glassInnerRim
+
+                    RowLayout {
+                        anchors { fill: parent; leftMargin: 11; rightMargin: 11 }
+                        spacing: 10
+
+                        Text {
+                            Layout.preferredWidth: 22
+                            horizontalAlignment: Text.AlignHCenter
+                            text: "\u{f0456}"
+                            color: rotateFile.on ? Theme.accent : Theme.textMuted
+                            font.family: "FiraCode Nerd Font"
+                            font.pixelSize: 18
+                        }
+
+                        Text {
+                            Layout.fillWidth: true
+                            text: "Hourly rotation"
+                            color: Theme.text
+                            font.family: "Inter"
+                            font.pixelSize: 14
+                            font.weight: Font.Medium
+                        }
+
+                        ToggleSwitch {
+                            on: rotateFile.on
+                            onToggled: {
+                                rotateFile.on = !rotateFile.on;
+                                Quickshell.execDetached([
+                                    "node",
+                                    Quickshell.env("HOME") + "/.config/wallpaper.mjs",
+                                    "rotation",
+                                    rotateFile.on ? "on" : "off",
+                                ]);
+                            }
+                        }
+                    }
+                }
+            }
         }
     }
 
     // =========================================================================
     // COMPONENTS
     // =========================================================================
+
+    component GroupTitle: Text {
+        Layout.fillWidth: true
+        Layout.topMargin: 2
+        Layout.bottomMargin: -4
+        leftPadding: 4
+        color: Theme.textDim
+        font.family: "Inter"
+        font.pixelSize: 11
+        font.weight: Font.DemiBold
+        font.letterSpacing: 0.7
+    }
+
+    component HeaderPillButton: Rectangle {
+        id: hpbtn
+        property string glyph: ""
+        property string label: ""
+        property bool active: false
+        property bool destructive: false
+        signal clicked()
+
+        implicitWidth: hpRow.implicitWidth + 18
+        implicitHeight: 30
+        radius: 15
+        color: active
+            ? (destructive ? "#2be0788a" : "#268cc8f2")
+            : hpHover.hovered
+                ? (destructive ? "#20e0788a" : "#1effffff")
+                : "#10ffffff"
+        border.width: 1
+        border.color: active
+            ? (destructive ? "#50e0788a" : "#488cc8f2")
+            : (hpHover.hovered ? "#28ffffff" : "#16ffffff")
+
+        Behavior on color { ColorAnimation { duration: 90 } }
+
+        Row {
+            id: hpRow
+            anchors.centerIn: parent
+            spacing: 5
+
+            Text {
+                anchors.verticalCenter: parent.verticalCenter
+                text: hpbtn.glyph
+                color: hpbtn.active && hpbtn.destructive ? Theme.bad : Theme.text
+                font.family: "FiraCode Nerd Font"
+                font.pixelSize: 14
+            }
+
+            Text {
+                anchors.verticalCenter: parent.verticalCenter
+                text: hpbtn.label
+                color: hpbtn.active && hpbtn.destructive ? Theme.bad : Theme.textMuted
+                font.family: "Inter"
+                font.pixelSize: 12
+                font.weight: Font.DemiBold
+            }
+        }
+
+        HoverHandler { id: hpHover; cursorShape: Qt.PointingHandCursor }
+        MouseArea {
+            anchors.fill: parent
+            cursorShape: Qt.PointingHandCursor
+            onClicked: hpbtn.clicked()
+        }
+    }
 
     component HeaderButton: Rectangle {
         id: hbtn
@@ -978,8 +1129,8 @@ PanelWindow {
         }
     }
 
-    // macOS 27 Liquid Glass Control Center tile: luminous circular icon badge,
-    // subtle glass bevel, and accent-tinted optical fill when active.
+    // Clear Control Center tile: circular icon badge, full title, live status
+    // subtitle, and optional framed chevron button for detail pages.
     component Tile: Rectangle {
         id: tile
         property string glyph: ""
@@ -987,19 +1138,20 @@ PanelWindow {
         property string detail: ""
         property bool on: false
         property bool expandable: false
+        property bool wholeCardExpands: false
         property color accentColor: Theme.accent
         signal clicked()
         signal expanded()
 
         Layout.fillWidth: true
-        implicitHeight: 62
-        radius: 16
+        implicitHeight: 60
+        radius: 15
         color: on
-            ? Qt.rgba(accentColor.r, accentColor.g, accentColor.b, tileHover.hovered ? 0.25 : 0.17)
+            ? Qt.rgba(accentColor.r, accentColor.g, accentColor.b, tileHover.hovered ? 0.24 : 0.16)
             : (tileHover.hovered ? Theme.glassCardHover : Theme.glassCard)
         border.width: 1
         border.color: on
-            ? Qt.rgba(accentColor.r, accentColor.g, accentColor.b, tileHover.hovered ? 0.58 : 0.38)
+            ? Qt.rgba(accentColor.r, accentColor.g, accentColor.b, tileHover.hovered ? 0.56 : 0.36)
             : (tileHover.hovered ? Theme.glassBorder : Theme.glassInnerRim)
         scale: tileArea.pressed ? 0.97 : 1.0
         clip: true
@@ -1008,7 +1160,6 @@ PanelWindow {
         Behavior on border.color { ColorAnimation { duration: 120; easing.type: Easing.OutCubic } }
         Behavior on scale { NumberAnimation { duration: 100; easing.type: Easing.OutCubic } }
 
-        // Subtle glass catch-light across the top of each tile.
         Rectangle {
             anchors {
                 top: parent.top
@@ -1023,14 +1174,13 @@ PanelWindow {
         }
 
         RowLayout {
-            anchors { fill: parent; leftMargin: 11; rightMargin: tile.expandable ? 36 : 11 }
+            anchors { fill: parent; leftMargin: 10; rightMargin: tile.expandable ? 36 : 10 }
             spacing: 10
 
-            // Circular icon badge
             Rectangle {
-                Layout.preferredWidth: 36
-                Layout.preferredHeight: 36
-                radius: 18
+                Layout.preferredWidth: 34
+                Layout.preferredHeight: 34
+                radius: 17
                 color: tile.on ? tile.accentColor : "#18ffffff"
                 border.width: tile.on ? 1 : 0
                 border.color: "#55ffffff"
@@ -1042,7 +1192,7 @@ PanelWindow {
                     text: tile.glyph
                     color: tile.on ? Theme.onAccent : Theme.textMuted
                     font.family: "FiraCode Nerd Font"
-                    font.pixelSize: 18
+                    font.pixelSize: 17
                 }
             }
 
@@ -1077,29 +1227,32 @@ PanelWindow {
             id: tileArea
             anchors.fill: parent
             cursorShape: Qt.PointingHandCursor
-            onClicked: tile.clicked()
+            onClicked: tile.wholeCardExpands ? tile.expanded() : tile.clicked()
         }
 
+        // Clearly framed chevron affordance for expandable cards.
         Rectangle {
             visible: tile.expandable
-            anchors { right: parent.right; verticalCenter: parent.verticalCenter; rightMargin: 6 }
+            anchors { right: parent.right; verticalCenter: parent.verticalCenter; rightMargin: 7 }
             width: 26
-            height: 36
-            radius: 9
-            color: arrowArea.containsMouse ? "#20ffffff" : "transparent"
+            height: 26
+            radius: 13
+            color: chevronArea.containsMouse ? "#2cffffff" : "#14ffffff"
+            border.width: 1
+            border.color: chevronArea.containsMouse ? "#38ffffff" : "#1cffffff"
 
             Behavior on color { ColorAnimation { duration: 100 } }
 
             Text {
                 anchors.centerIn: parent
                 text: "\u{f0142}"
-                color: tile.on ? Theme.text : Theme.textDim
+                color: tile.on || chevronArea.containsMouse ? Theme.text : Theme.textMuted
                 font.family: "FiraCode Nerd Font"
                 font.pixelSize: 16
             }
 
             MouseArea {
-                id: arrowArea
+                id: chevronArea
                 anchors.fill: parent
                 hoverEnabled: true
                 cursorShape: Qt.PointingHandCursor
@@ -1199,6 +1352,16 @@ PanelWindow {
                     font.pixelSize: 12
                 }
             }
+
+            Text {
+                visible: row.highlighted
+                Layout.preferredWidth: 18
+                horizontalAlignment: Text.AlignHCenter
+                text: "\u{f012c}"
+                color: Theme.accent
+                font.family: "FiraCode Nerd Font"
+                font.pixelSize: 16
+            }
         }
 
         MouseArea {
@@ -1221,8 +1384,12 @@ PanelWindow {
         font.weight: Font.DemiBold
     }
 
-    component SliderRow: RowLayout {
+    // Labeled Control Center slider: clear title + optional named device pill
+    // + right-aligned percentage above a macOS Liquid Glass capsule track.
+    component LabeledSlider: ColumnLayout {
         id: slider
+        property string title: ""
+        property string actionLabel: ""
         property string glyph: ""
         property real value: 0
         property real minimum: 0
@@ -1231,113 +1398,172 @@ PanelWindow {
         property string valueLabel: ""
         signal moved(real v)
         signal glyphClicked()
+        signal actionClicked()
 
         readonly property real clamped: Math.max(0, Math.min(1, value))
-        spacing: 10
+        spacing: 7
 
-        Rectangle {
-            Layout.preferredWidth: 28
-            Layout.preferredHeight: 28
-            radius: 14
-            color: glyphHover.hovered ? Theme.glassCardHover : "transparent"
-
-            Behavior on color { ColorAnimation { duration: 110; easing.type: Easing.OutCubic } }
+        RowLayout {
+            Layout.fillWidth: true
+            spacing: 8
 
             Text {
-                anchors.centerIn: parent
-                text: slider.glyph
-                color: slider.muted ? Theme.textDim : Theme.textMuted
-                font.family: "FiraCode Nerd Font"
-                font.pixelSize: 17
+                text: slider.title
+                color: Theme.text
+                font.family: "Inter"
+                font.pixelSize: 13
+                font.weight: Font.DemiBold
             }
-
-            HoverHandler { id: glyphHover; cursorShape: Qt.PointingHandCursor }
-            MouseArea {
-                anchors.fill: parent
-                cursorShape: Qt.PointingHandCursor
-                onClicked: slider.glyphClicked()
-            }
-        }
-
-        // macOS 27 Control Center Liquid Glass capsule slider with luminous
-        // floating glass thumb.
-        Item {
-            id: track
-            Layout.fillWidth: true
-            implicitHeight: 24
 
             Rectangle {
-                id: trackGroove
-                anchors.verticalCenter: parent.verticalCenter
-                width: parent.width
-                height: 20
-                radius: 10
-                color: "#1cffffff"
+                visible: slider.actionLabel !== ""
+                implicitWidth: Math.min(185, actRow.implicitWidth + 14)
+                implicitHeight: 22
+                radius: 11
+                color: actHover.hovered ? "#288cc8f2" : "#188cc8f2"
                 border.width: 1
-                border.color: trackHover.hovered || trackArea.pressed ? Theme.glassBorder : Theme.glassInnerRim
-                clip: true
+                border.color: actHover.hovered ? "#588cc8f2" : "#348cc8f2"
 
-                Behavior on border.color { ColorAnimation { duration: 110 } }
+                Behavior on color { ColorAnimation { duration: 100 } }
 
-                Rectangle {
-                    id: fillBar
-                    height: parent.height
-                    radius: 10
-                    width: Math.max(height, parent.width * slider.clamped)
-                    color: slider.muted ? Theme.textDisabled : slider.accentColor
-                    Behavior on width { NumberAnimation { duration: 65; easing.type: Easing.OutCubic } }
+                Row {
+                    id: actRow
+                    anchors.centerIn: parent
+                    spacing: 3
 
-                    // Glass gloss gradient across the active slider fill.
-                    Rectangle {
-                        anchors.fill: parent
-                        radius: parent.radius
-                        gradient: Gradient {
-                            GradientStop { position: 0.0; color: "#42ffffff" }
-                            GradientStop { position: 0.55; color: "transparent" }
-                            GradientStop { position: 1.0; color: "#14000000" }
-                        }
+                    Text {
+                        anchors.verticalCenter: parent.verticalCenter
+                        width: Math.min(implicitWidth, 148)
+                        text: slider.actionLabel
+                        elide: Text.ElideRight
+                        color: Theme.accent
+                        font.family: "Inter"
+                        font.pixelSize: 11
+                        font.weight: Font.DemiBold
+                    }
+
+                    Text {
+                        anchors.verticalCenter: parent.verticalCenter
+                        text: "\u{f0142}"
+                        color: Theme.accent
+                        font.family: "FiraCode Nerd Font"
+                        font.pixelSize: 13
                     }
                 }
 
-                // Luminous white macOS circular thumb seated inside the fill tip.
-                Rectangle {
-                    width: 16
-                    height: 16
-                    radius: 8
-                    anchors.verticalCenter: parent.verticalCenter
-                    x: Math.max(2, Math.min(parent.width - width - 2, fillBar.width - width - 2))
-                    color: "#f6f9ff"
-                    border.width: 1
-                    border.color: "#44000000"
-                    scale: trackArea.pressed ? 1.08 : (trackHover.hovered ? 1.04 : 1.0)
-                    Behavior on scale { NumberAnimation { duration: 100; easing.type: Easing.OutCubic } }
+                HoverHandler { id: actHover; cursorShape: Qt.PointingHandCursor }
+                MouseArea {
+                    anchors.fill: parent
+                    cursorShape: Qt.PointingHandCursor
+                    onClicked: slider.actionClicked()
                 }
             }
 
-            HoverHandler { id: trackHover; cursorShape: Qt.PointingHandCursor }
-            MouseArea {
-                id: trackArea
-                anchors.fill: parent
-                cursorShape: Qt.PointingHandCursor
-                function apply(x) {
-                    slider.moved(Math.max(slider.minimum, Math.min(1, x / width)));
-                }
-                onPressed: mouse => apply(mouse.x)
-                onPositionChanged: mouse => { if (pressed) apply(mouse.x); }
+            Item { Layout.fillWidth: true }
+
+            Text {
+                text: slider.valueLabel !== ""
+                    ? slider.valueLabel
+                    : (slider.muted ? "Muted" : Math.round(slider.clamped * 100) + "%")
+                color: slider.muted ? Theme.textDim : Theme.textMuted
+                font.family: "Inter"
+                font.pixelSize: 12
+                font.weight: Font.DemiBold
+                font.features: { "tnum": 1 }
             }
         }
 
-        Text {
-            Layout.preferredWidth: 56
-            horizontalAlignment: Text.AlignRight
-            text: slider.valueLabel !== ""
-                ? slider.valueLabel
-                : (slider.muted ? "Mute" : Math.round(slider.clamped * 100) + "%")
-            color: slider.muted ? Theme.textDim : Theme.textMuted
-            font.family: "Inter"
-            font.pixelSize: 13
-            font.weight: Font.DemiBold
-            font.features: { "tnum": 1 }
+        RowLayout {
+            Layout.fillWidth: true
+            spacing: 9
+
+            Rectangle {
+                Layout.preferredWidth: 26
+                Layout.preferredHeight: 26
+                radius: 13
+                color: glyphHover.hovered ? Theme.glassCardHover : "transparent"
+
+                Behavior on color { ColorAnimation { duration: 110; easing.type: Easing.OutCubic } }
+
+                Text {
+                    anchors.centerIn: parent
+                    text: slider.glyph
+                    color: slider.muted ? Theme.textDim : Theme.textMuted
+                    font.family: "FiraCode Nerd Font"
+                    font.pixelSize: 17
+                }
+
+                HoverHandler { id: glyphHover; cursorShape: Qt.PointingHandCursor }
+                MouseArea {
+                    anchors.fill: parent
+                    cursorShape: Qt.PointingHandCursor
+                    onClicked: slider.glyphClicked()
+                }
+            }
+
+            Item {
+                id: track
+                Layout.fillWidth: true
+                implicitHeight: 22
+
+                Rectangle {
+                    id: trackGroove
+                    anchors.verticalCenter: parent.verticalCenter
+                    width: parent.width
+                    height: 20
+                    radius: 10
+                    color: "#1cffffff"
+                    border.width: 1
+                    border.color: trackHover.hovered || trackArea.pressed ? Theme.glassBorder : Theme.glassInnerRim
+                    clip: true
+
+                    Behavior on border.color { ColorAnimation { duration: 110 } }
+
+                    Rectangle {
+                        id: fillBar
+                        height: parent.height
+                        radius: 10
+                        width: Math.max(height, parent.width * slider.clamped)
+                        color: slider.muted ? Theme.textDisabled : slider.accentColor
+                        Behavior on width { NumberAnimation { duration: 65; easing.type: Easing.OutCubic } }
+
+                        Rectangle {
+                            anchors.fill: parent
+                            radius: parent.radius
+                            gradient: Gradient {
+                                GradientStop { position: 0.0; color: "#42ffffff" }
+                                GradientStop { position: 0.55; color: "transparent" }
+                                GradientStop { position: 1.0; color: "#14000000" }
+                            }
+                        }
+                    }
+
+                    Rectangle {
+                        width: 16
+                        height: 16
+                        radius: 8
+                        anchors.verticalCenter: parent.verticalCenter
+                        x: Math.max(2, Math.min(parent.width - width - 2, fillBar.width - width - 2))
+                        color: "#f6f9ff"
+                        border.width: 1
+                        border.color: "#44000000"
+                        scale: trackArea.pressed ? 1.08 : (trackHover.hovered ? 1.04 : 1.0)
+                        Behavior on scale { NumberAnimation { duration: 100; easing.type: Easing.OutCubic } }
+                    }
+                }
+
+                HoverHandler { id: trackHover; cursorShape: Qt.PointingHandCursor }
+                MouseArea {
+                    id: trackArea
+                    anchors.fill: parent
+                    cursorShape: Qt.PointingHandCursor
+                    function apply(x) {
+                        slider.moved(Math.max(slider.minimum, Math.min(1, x / width)));
+                    }
+                    onPressed: mouse => apply(mouse.x)
+                    onPositionChanged: mouse => { if (pressed) apply(mouse.x); }
+                }
+            }
         }
     }
 }

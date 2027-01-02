@@ -3,9 +3,10 @@ import Quickshell
 import Quickshell.Io
 
 // Monitor profiles (hyprmoncfg): the readout and the switch behind quick
-// settings' Displays page. Logic only -- QuickSettings.qml draws the page and
-// creates this with it, so the one `hyprmoncfg status --json` runs when the
-// panel opens, not in the background.
+// settings' Displays page. Hosted at ShellRoot and refreshed only when Quick
+// Settings opens (never at startup, never polled), so applying a profile and
+// immediately closing Quick Settings never kills applyProcess before it
+// finishes or reports an error.
 Scope {
     id: root
 
@@ -158,6 +159,4 @@ Scope {
         interval: 2000
         onTriggered: root.refresh()
     }
-
-    Component.onCompleted: root.refresh()
 }
